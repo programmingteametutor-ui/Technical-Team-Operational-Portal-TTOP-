@@ -207,3 +207,13 @@ test('no Import Review: every import adds directly and the interview card carrie
   assert.doesNotMatch(cp, /Import Review/);
   assert.match(cp, /var canRs = !done && s\.sameRound;/);
 });
+
+test('Call Pilots: handlers cannot change the fixed call details; a new role is left empty', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261129000001_callpilots_fixed_fields.sql'), 'utf8');
+  assert.ok(sql.includes("if not adm and (f ? 'date' or f ? 'time' or f ? 'duration' or f ? 'round' or f ? 'type') then"));
+  assert.ok(sql.includes('v_role_left := v_role; v_role := null;'));
+  assert.ok(sql.includes("'roleLeftEmpty', v_role_left"));
+  const cp = fs.readFileSync(path.join(__dirname, '..', 'portals', 'callpilots', 'index.html'), 'utf8');
+  assert.ok(cp.includes("var fx = ME.isAdmin ? '' : ' disabled"));
+  assert.ok(cp.includes('s.roleLeftEmpty'));
+});
