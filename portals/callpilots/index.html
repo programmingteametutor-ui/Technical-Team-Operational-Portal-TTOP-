@@ -668,7 +668,8 @@ var CORE = (function () {
   }
 
   /* Edit a call. Admin: everything (candidate, client, Tool Drive, Call Support too).
-     Handler: their own calls (role, status, notes, feedback); date, time, duration, round and type are fixed. */
+     Handler: their own calls (role, status, notes, feedback). Date, time, duration, round and type are
+     fixed for everyone: they come from the interview list (change them in TTOP). */
   var TYPES = ["Recruiter","Technical","Hiring Manager","Leadership","Director","Coding","System Design","Assessment","Presentation","Cultural Fit","Onsite"];
   var ROUNDS = ["Round 1","Round 2","Round 3","Round 4","Round 5","Final","Loop"];
   var STATUSES = ["Scheduled","Completed","Cancelled","Date Pending"];
@@ -680,7 +681,7 @@ var CORE = (function () {
         return '<select id="' + id + '"><option value="">' + label + '</option>' + mem.map(function (m) {
           return '<option value="' + m.id + '"' + (String(m.id) === String(v) ? " selected" : "") + '>' + esc(m.name) + (m.team ? " · " + esc(m.team) : "") + '</option>'; }).join("") + '</select>';
       };
-      var fx = ME.isAdmin ? '' : ' disabled title="Fixed from the interview list. Ask an admin to change it."';   // handlers: Date, Time, Duration, Round, Type are fixed
+      var fx = ' disabled title="Fixed from the interview list. Change it in TTOP if it is wrong."';   // Date, Time, Duration, Round, Type: fixed for everyone
       var rounds = ROUNDS.indexOf(c.round) >= 0 ? ROUNDS : ROUNDS.concat([c.round]);
       var sts = STATUSES.indexOf(c.status) >= 0 ? STATUSES : [c.status].concat(STATUSES);
       var d = document.createElement("dialog"); d.className = "wide";
@@ -706,10 +707,7 @@ var CORE = (function () {
       d.querySelector("#d_c").onclick = close;
       d.querySelector("#d_s").onclick = function () {
         var f = {}, put = function (k, nv, ov) { if (nv !== null && String(nv) !== String(ov == null ? "" : ov)) f[k] = nv; };
-        if (ME.isAdmin) {   // fixed for handlers: never sent (the database refuses them too)
-          put("date", v("e_date"), c.date); put("time", v("e_time"), c.time); put("duration", v("e_dur"), c.duration);
-          put("round", v("e_round"), c.round); put("type", v("e_type"), c.type);
-        }
+        // date, time, duration, round and type are fixed: never sent (the database refuses them too)
         put("status", v("e_status"), c.status);
         put("role", v("e_role"), c.role); put("notes", v("e_notes"), c.notes); put("feedback", d.querySelector("#e_fb").value.replace(/\s+$/, ""), c.feedback);
         if (ME.isAdmin) {

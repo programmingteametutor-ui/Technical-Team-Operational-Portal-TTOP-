@@ -1,10 +1,11 @@
 -- =====================================================================
 -- Call Pilots: fixed call details and roles from the list (2026-11-29)
 --
---   * Edit call: a handler (user) may no longer change the date, time, duration, round or type;
---     they come from the interview list. Admins still can. (The page already greys them out.)
+--   * Edit call: nobody (admins included) changes the date, time, duration, round or type in
+--     Call Pilots; they come from the interview list (change them in TTOP if they are wrong).
 --   * Add Interviews: a role that is not used on any interview yet is left empty and the
---     interview is still added; the preview shows "Role left empty: <role>".
+--     interview is still added; the preview shows "Role left empty: <role>" and the interview's
+--     notes keep "Role in list: <role>".
 -- Run after 20261126000006. Safe to run again.
 -- Supabase > SQL Editor > New query > paste this whole file > Run.
 -- =====================================================================
@@ -34,8 +35,8 @@ begin
   if not adm and (f ? 'candidate' or f ? 'client' or f ? 'toolDriveMemberId' or f ? 'support1' or f ? 'support2') then
     raise exception 'Only an admin can change the candidate, client, Tool Drive or Call Support' using errcode = '42501';
   end if;
-  if not adm and (f ? 'date' or f ? 'time' or f ? 'duration' or f ? 'round' or f ? 'type') then
-    raise exception 'Date, time, duration, round and type are fixed from the interview list. Ask an admin to change them' using errcode = '42501';
+  if f ? 'date' or f ? 'time' or f ? 'duration' or f ? 'round' or f ? 'type' then
+    raise exception 'Date, time, duration, round and type are fixed from the interview list (change them in TTOP)' using errcode = '42501';
   end if;
 
   v_date   := case when f ? 'date' then nullif(f->>'date', '')::date else i.interview_date end;
@@ -251,7 +252,8 @@ begin
                 values (c_id, cl_id, v_role, case when v_time is null then null else v_date end, v_time, v_dur, v_round,
                         v_type, 'Direct', 'Pending',
                         case when v_time is null then 'Date Pending' when v_date < today then 'Completed' else 'Scheduled' end,
-                        public.cp_clean(concat_ws(' · ', v_notes, case when v_time is null then 'Time not in list (' || v_date || ')' end)),
+                        public.cp_clean(concat_ws(' · ', v_notes, case when v_time is null then 'Time not in list (' || v_date || ')' end,
+                                        case when v_role_left is not null then 'Role in list: ' || v_role_left end)),
                         case when has_prev then ex.id end, today,
                         v_tech and v_round = 'Round 1', case when v_tech and v_round = 'Round 1' then 'Call Pilots import' end,
                         case when v_newcand or v_newclient or v_newrole or v_dupe then jsonb_strip_nulls(jsonb_build_object(

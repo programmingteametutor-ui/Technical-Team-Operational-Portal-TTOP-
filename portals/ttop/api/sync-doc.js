@@ -63,18 +63,6 @@ function candFind(name, pool, hint) {
   if (m.length > 1) { const e = m.filter(c => strip(c.name).split(' ')[0] == P[0]); if (e.length == 1) m = e }
   return m.length == 1 ? { c: m[0] } : m.length ? { amb: m } : {};
 }
-/* An existing role that looks like the same title written differently ("Java developer" / "Java Developer ",
-   "Data Analyst" / "Data Anaylst"): used only to suggest a correction on Import Review. */
-function similarRole(role, roles) {
-  const k = rn(role); if (!k) return '';
-  const ks = k.replace(/[^a-z0-9]/g, '');
-  for (const r of roles) {
-    const q = rn(r); if (!q || q == k) continue;
-    const qs = q.replace(/[^a-z0-9]/g, '');
-    if (qs == ks || (ks.length >= 6 && qs.length >= 6 && lev(qs, ks) <= 2)) return String(r).trim();
-  }
-  return '';
-}
 function clientCanon(name, list) {
   const n = (name || '').trim(), k = ckey(n); if (!k) return n;
   return list.find(c => nm(c) == nm(n)) || list.find(c => ckey(c) == k || dbKey(c) == dbKey(n)) || (k.length >= 6 && list.find(c => { const q = ckey(c); return q.length >= 6 && lev(q, k) <= 1 })) || n;
@@ -205,8 +193,9 @@ async function runSync(dry) {
       else { try { cl = (await rest('clients', { method: 'POST', body: { name: clean(cn) }, prefer: 'return=representation' }))[0] } catch (e) { const f = (await all('clients', 'id,name')).find(x => nm(x.name) == nm(cn) || ckey(x.name) == ckey(cn)); if (!f) { S.failed++; S.errors.push(cn + ': ' + e.message); continue } cl = f } }
       CL.push(cl); S.newClients++; newClient = true;
     }
-    // role: never stops the line; a role never used before is flagged on the card
-    const simRole = similarRole(row.role, roleList);
+    // role: never stops the line; a role not used on any interview yet is left empty and kept in
+    // the notes ("Role in list: ...")
+    const roleNew = !!clean(row.role) && !roleList.some(q => nm(q) == nm(row.role));
     const noT = !row.time, mine = I.filter(x => x.candidate_id == c.id && x.client_id == cl.id && x.round == row.round);
     // already in the portal in any status (so a cancelled or deleted interview is not brought back)
     { const ex = mine.find(x => noT ? !x.interview_date : x.interview_date == row.date && x.interview_time == row.time); if (ex) { S.already++; seen.add(key); seenAdd.push({ key, action: 'already', interview_id: ex.id > 0 ? ex.id : null }); continue } }
@@ -223,21 +212,19 @@ async function runSync(dry) {
     // same candidate + client + round already exists and the doc does not say "reschedule": added as a
     // separate interview; the card asks "Is this a reschedule?"
     const dupe = x && !rs ? x : null;
-    const newRole = !!clean(row.role) && !roleList.some(q => nm(q) == nm(row.role));
-    const chk = newCand || newClient || newRole || simRole || dupe
-      ? Object.fromEntries(Object.entries({ newCandidate: newCand || undefined, newClient: newClient || undefined, newRole: newRole || undefined,
-          role: simRole || undefined, dupe: dupe && dupe.id > 0 ? dupe.id : undefined, src: 'Google Doc' }).filter(e => e[1] !== undefined)) : null;
+    const chk = newCand || newClient || dupe
+      ? Object.fromEntries(Object.entries({ newCandidate: newCand || undefined, newClient: newClient || undefined,
+          dupe: dupe && dupe.id > 0 ? dupe.id : undefined, src: 'Google Doc' }).filter(e => e[1] !== undefined)) : null;
     const body = {
-      candidate_id: c.id, role: clean(row.role) || null, client_id: cl.id, interview_date: noT ? null : row.date, interview_time: noT ? null : row.time,
+      candidate_id: c.id, role: roleNew ? null : clean(row.role) || null, client_id: cl.id, interview_date: noT ? null : row.date, interview_time: noT ? null : row.time,
       duration_minutes: row.dur, round: row.round, interview_type: row.type, source: 'Direct', prep_status: row.prep, interview_status: status,
-      notes: clean([row.notes, noT ? 'Time not in doc (' + row.date + ')' : ''].filter(Boolean).join(' · ')) || null, rescheduled_from: rs ? rs.id : null, sheet_date: sheetDate,
+      notes: clean([row.notes, noT ? 'Time not in doc (' + row.date + ')' : '', roleNew ? 'Role in list: ' + clean(row.role) : ''].filter(Boolean).join(' · ')) || null, rescheduled_from: rs ? rs.id : null, sheet_date: sheetDate,
       ...(row.tech ? { is_technical: true, marked_technical_by: 'Google Doc' } : {}),
       ...(chk ? { import_check: chk } : {})
     };
-    const ph = { id: 0, candidate_id: c.id, client_id: cl.id, role: row.role, round: row.round, interview_date: body.interview_date, interview_time: body.interview_time || '', interview_status: status };
+    const ph = { id: 0, candidate_id: c.id, client_id: cl.id, role: roleNew ? '' : row.role, round: row.round, interview_date: body.interview_date, interview_time: body.interview_time || '', interview_status: status };
     I.push(ph); seen.add(key);
     plans.push({ row, key, body, ph, rs, chk });
-    if (row.role && !roleList.includes(row.role)) roleList.push(row.role);
   }
 
   // insert new interviews in batches (falls back to one at a time if a batch is refused)

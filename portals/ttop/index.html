@@ -821,14 +821,15 @@ const noT=!r.time,st=noT?'Date Pending':(r.date<TODAY?'Completed':'Scheduled'),k
 if(noT?pend.has(k):exact.has(k+'|'+r.date+'|'+r.time)){skd++;return}
 let newC=false;if(!c){const pn=r.poc||tp||'';c={id:++cid,name:r.cand.trim(),email:'',phone:'',loc:r.loc||'',exp:'',domains:'',poc:pn,mkt:'',active:true,doj:'',c1n:'',c1s:'',c2n:'',c2s:'',vt:'',vs:'',ve:''};C.push(c);cmap.set(cn,c);nc++;newC=true;L('Added candidate '+c.name+' (Add Interview)')}
 /* nothing waits: a new candidate / client is created, and the card asks to check it */
-const newCl=!cset.has(nm(r.client)),simR=prSimRole(r.role),newR=!!String(r.role||'').trim()&&!prRoleKnown(r.role);
+/* a role not used on any interview yet is left empty (kept in the notes as "Role in list: ...") */
+const newCl=!cset.has(nm(r.client)),roleNew=!!String(r.role||'').trim()&&!prRoleKnown(r.role);
 if(r.poc&&!pdone.has(r.poc)){pdone.add(r.poc);const m=pfind(r.poc)||team[team.push({name:r.poc,email:r.poc.toLowerCase().replace(/\s+/g,'.')+'@ttop.demo',poc:1,td:0,cs:0})-1];m.poc=1;if(!users.some(u=>u.email==m.email))users.push({email:m.email,name:m.name,role:'User',ok:1})}
 const ck=nm(r.client);if(!cset.has(ck)){cset.add(ck);clients.push(r.client);ncl++}
 const x=r.round=='Loop'?null:(byR.get(k)||[]).find(q=>roleEq(q.role,r.role));let o=null,dupe=null;const rs0=r.rsId?I.find(q=>q.id==r.rsId&&act(q)):null;
 if(rs0)o=rs0;else if(x&&x.status=='Date Pending'&&!noT){x.date=r.date;x.time=r.time;x.status=st;L(`Set date for ${x.cand} (${x.client}, ${x.round}) from the list`);add++;return}
 else if(x&&['Scheduled','Date Pending','Completed'].includes(x.status)&&/resched/i.test(r.notes||''))o=x;else if(x)dupe=x;
-const chk=newC||newCl||newR||simR||dupe?Object.fromEntries(Object.entries({newCandidate:newC||0,newClient:newCl||0,newRole:newR||0,role:simR||0,dupe:dupe&&dupe.id>0?dupe.id:0,src:'Pasted list'}).filter(e=>e[1])):null;
-const n={id:++iid,cand:c.name,role:r.role,client:r.client,date:noT?'':r.date,time:noT?'':r.time,dur:r.dur,round:r.round,type:r.type,tech:!!r.tech&&r.round=='Round 1',techBy:r.tech?(r.by=='Auto sync'?'Google Doc':'Doc line'):'',source:'Direct',assess:'',td:r.td,cs1:'',cs2:'',prep:r.prep,status:st,placement:'—',prev:o?o.id:'',notes:[r.notes,noT?'Time not in list ('+r.date+')':''].filter(Boolean).join(' · '),sheet:BPSD||'',chk:chk&&ckKeys(chk).length?chk:null};
+const chk=newC||newCl||dupe?Object.fromEntries(Object.entries({newCandidate:newC||0,newClient:newCl||0,dupe:dupe&&dupe.id>0?dupe.id:0,src:'Pasted list'}).filter(e=>e[1])):null;
+const n={id:++iid,cand:c.name,role:roleNew?'':r.role,client:r.client,date:noT?'':r.date,time:noT?'':r.time,dur:r.dur,round:r.round,type:r.type,tech:!!r.tech&&r.round=='Round 1',techBy:r.tech?(r.by=='Auto sync'?'Google Doc':'Doc line'):'',source:'Direct',assess:'',td:r.td,cs1:'',cs2:'',prep:r.prep,status:st,placement:'—',prev:o?o.id:'',notes:[r.notes,noT?'Time not in list ('+r.date+')':'',roleNew?'Role in list: '+String(r.role).trim():''].filter(Boolean).join(' · '),sheet:BPSD||'',chk:chk&&ckKeys(chk).length?chk:null};
 I.push(n);if(o){o.status='Rescheduled';rsn++}if(n.chk)nck++;reg(n);add++});
 regen();L(`Imported ${add} interviews from a pasted list${skd?', '+skd+' skipped (identical already exists)':''}${skp.length?', '+skp.length+' not imported':''}`);BP=[];saved();go('int');
 if(nck){AG='chk';try{localStorage.setItem('ttop_ag','chk')}catch(e){}}

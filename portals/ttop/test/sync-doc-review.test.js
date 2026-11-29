@@ -40,7 +40,7 @@ global.fetch = async (url, o = {}) => {
   return res(201, null);
 };
 
-test('every line is added directly; new candidate / client / role and same round are flagged on the interview', async () => {
+test('every line is added directly; new candidate, client and same round are flagged; a new role is left empty', async () => {
   const { S } = await runSync(false);
   assert.equal(posts.import_review, undefined);                                   // nothing goes to Import Review
   assert.equal(S.added, 6);
@@ -52,12 +52,17 @@ test('every line is added directly; new candidate / client / role and same round
   assert.equal(at('16:00').import_check, undefined);                              // all known: nothing to check
   assert.equal(at('17:00').import_check.newClient, true);
   assert.equal(at('17:00').client_id, 11);
-  assert.equal(at('18:00').import_check.newRole, true);
+  // a role not used on any interview yet is left empty, kept in the notes, and not flagged
+  assert.equal(at('18:00').role, null);
+  assert.match(at('18:00').notes, /Role in list: Rust Wizard/);
+  assert.equal(at('18:00').import_check, undefined);
+  assert.equal(at('20:00').role, null);
+  assert.match(at('20:00').notes, /Role in list: Java Develper/);
+  assert.equal(at('16:00').role, 'Java Developer');                               // a known role is kept
   assert.equal(at('19:00').import_check.newCandidate, true);
   assert.equal(at('19:00').candidate_id, 101);
-  assert.equal(at('20:00').import_check.role, 'Java Developer');
   assert.equal(at('21:00').import_check.dupe, 500);
   assert.equal(at('21:00').rescheduled_from, null);                               // separate interview until someone says reschedule
   assert.ok(added.filter(x => x.import_check).every(x => x.import_check.src === 'Google Doc'));
-  assert.equal(S.review, 5);                                                       // 5 cards ask for a check
+  assert.equal(S.review, 3);                                                       // 3 cards ask for a check
 });
