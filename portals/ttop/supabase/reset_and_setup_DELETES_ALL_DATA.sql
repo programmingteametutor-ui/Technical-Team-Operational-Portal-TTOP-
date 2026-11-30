@@ -1503,7 +1503,7 @@ grant execute on function public.is_admin(), public.is_approved(), public.my_mem
   public.owns_candidate(bigint), public.is_team_name(text),
   public.propose_incentive_edit(bigint, numeric, text, text),
   public.review_incentive(bigint, boolean), public.import_closers(date, jsonb),
-  public.name_key(text), public.phone_key(text), public.client_key(text), public.find_or_create_client(text), public.update_closer(bigint, text, text, text, date), public.delete_closer(bigint) to authenticated;
+  public.name_key(text), public.phone_key(text), public.client_key(text), public.find_or_create_client(text), public.update_closer(bigint, text, text, text, date), public.delete_closer(bigint), public.claim_candidate(bigint) to authenticated;
 
 
 -- =====================================================================
