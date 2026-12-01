@@ -353,7 +353,8 @@ var CORE = (function () {
       var r = { k: k, e: e, call: null, member: null, fromTeam: false, ok: false, msg: "" };
       var mine = (calls || []).filter(function (c) { return sameName(e.name, c.candidate); });
       var at = mine.filter(function (c) { return c.time === e.time; });
-      if (at.length > 1) { r.msg = "Several interviews at this time: " + at.map(function (c) { return c.client; }).join(", "); return r; }
+      // several interviews at this time: the page asks which one (r.choices), then matches that one
+      if (at.length > 1) { r.choices = at; r.msg = "Several interviews at this time: " + at.map(function (c) { return c.client; }).join(", ") + ". Pick the interview"; return r; }
       if (at.length === 1) r.call = at[0];
       else if (mine.length === 1) { r.call = mine[0]; r.msg = "Time differs (portal " + time12(mine[0].time) + ")"; }
       else { r.msg = mine.length ? "No interview at this time" : "No interview for this candidate on this date"; return r; }
@@ -880,6 +881,7 @@ var CORE = (function () {
     var ent = C.parseToolDriveList(ASG.text), el = document.getElementById("s_r");
     if (!ent.length) { el.innerHTML = '<div class="card"><div class="cb err">No lines found. Each line should look like: Name (UK) - 1:30 (*Tool Drive name*)</div></div>'; return; }
     el.innerHTML = '<div class="card"><div class="empty">Matching…</div></div>';
+    ASG.mem = mem;
     rpc("cp_day_calls", { p_date: ASG.date }).then(function (calls) {
       ASG.rows = C.matchToolDrive(ent, calls, mem, ASG.leads).map(function (r) { r.sel = r.ok && !/^Time differs/.test(r.msg); return r; });
       ASG.done = null; drawAssign();
@@ -895,13 +897,22 @@ var CORE = (function () {
         var res = done ? (done[r.k] || {}) : null;
         return '<tr><td>' + (done ? '' : '<input type="checkbox" data-k="' + r.k + '"' + (r.sel ? " checked" : "") + (r.ok ? "" : " disabled") + '>') + '</td><td data-l="Team">' + esc(r.e.grp || "—") + '</td>' +
           '<td data-l="Candidate"><b>' + esc(r.call ? r.call.candidate : r.e.name) + '</b>' + (r.e.first ? ' <small class="muted">(1st interview)</small>' : '') + '</td><td data-l="Time">' + C.time12(r.e.time) + '</td>' +
-          '<td data-l="Interview">' + (r.call ? esc(r.call.client) + ' · ' + esc(r.call.round) + ' · ' + C.time12(r.call.time) : '—') + '</td><td data-l="Now">' + esc((r.call && r.call.toolDrive) || "—") + '</td>' +
+          '<td data-l="Interview">' + (r.choices && !done
+              ? '<select data-pick="' + r.k + '" aria-label="Which interview"><option value="">Pick the interview…</option>' + r.choices.map(function (c, j) {
+                  return '<option value="' + j + '"' + (r.call && r.call.id === c.id ? ' selected' : '') + '>' + esc(c.client) + ' · ' + esc(c.round) + ' · ' + C.time12(c.time) + (c.toolDrive ? ' · TD ' + esc(c.toolDrive) : '') + '</option>'; }).join("") + '</select>'
+              : r.call ? esc(r.call.client) + ' · ' + esc(r.call.round) + ' · ' + C.time12(r.call.time) : '—') + '</td><td data-l="Now">' + esc((r.call && r.call.toolDrive) || "—") + '</td>' +
           '<td data-l="New">' + esc(r.member ? r.member.name : r.e.tool || "—") + (r.fromTeam ? ' <small class="muted">(team)</small>' : '') + '</td>' +
           '<td data-l="Result">' + (res ? '<span class="pill ' + (res.result === "assigned" || res.result === "changed" ? "assigned" : res.result === "unchanged" || res.result === "kept_existing" ? "mute" : "bad") + '">' + esc(String(res.result || "not applied").replace(/_/g, " ")) + '</span>' + (res.clashWith ? '<div class="muted" style="font-size:12px">Also has another call at this time</div>' : '')
             : '<small class="' + (r.ok ? "ok" : "muted") + '">' + (r.ok ? "Can be set" : r.same ? "" : "Skipped") + (r.msg ? (r.ok ? ". " : ": ") + esc(r.msg) : '') + '</small>') + '</td></tr>';
       }).join("") + '</tbody></table></div></div>';
     el.innerHTML = h;
     Array.prototype.forEach.call(el.querySelectorAll("[data-k]"), function (c) { c.onchange = function () { ASG.rows[+c.dataset.k].sel = c.checked; drawAssign(); }; });
+    Array.prototype.forEach.call(el.querySelectorAll("[data-pick]"), function (s) { s.onchange = function () {
+      var k = +s.dataset.pick, old = ASG.rows[k], c = s.value === "" ? null : old.choices[+s.value], r;
+      if (c) { r = C.matchToolDrive([old.e], [c], ASG.mem, ASG.leads)[0]; r.sel = r.ok; }
+      else r = { e: old.e, call: null, member: null, ok: false, sel: false, msg: "Pick the interview" };
+      r.k = k; r.choices = old.choices; ASG.rows[k] = r; drawAssign();
+    }; });
     var go = document.getElementById("s_go");
     if (go) go.onclick = function () {
       var sl = ASG.rows.filter(function (r) { return r.sel && r.ok; });

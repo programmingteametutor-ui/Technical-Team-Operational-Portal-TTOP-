@@ -150,6 +150,18 @@ test('a heading that is itself a team row is used before the chosen lead', () =>
   const r = CORE.matchToolDrive(CORE.parseToolDriveList('*HYD Team*\nSri Charan S (UK) - 11:30'), calls, m2, { HYD: members[3] });
   assert.equal(r[0].member.id, 9);
 });
+test('two interviews at the same time: not set until one is picked, then matched like a single one', () => {
+  const calls = [
+    { id: 41, candidate: 'Sri Charan S', client: 'Initrode', round: 'Round 2', time: '23:30', toolDrive: '', toolDriveMemberId: null },
+    { id: 42, candidate: 'Sri Charan S', client: 'Intervieew', round: 'Round 2', time: '23:30', toolDrive: '', toolDriveMemberId: null },
+  ];
+  const ent = CORE.parseToolDriveList('*HYD Team*\nSri Charan S (UK) - 11:30');
+  const r = CORE.matchToolDrive(ent, calls, members, { HYD: members[3] })[0];
+  assert.equal(r.ok, false); assert.equal(r.call, null);
+  assert.deepEqual(r.choices.map(c => c.id), [41, 42]); assert.match(r.msg, /Initrode, Intervieew\. Pick the interview/);
+  const p = CORE.matchToolDrive([r.e], [r.choices[0]], members, { HYD: members[3] })[0];   // what the page does on pick
+  assert.equal(p.ok, true); assert.equal(p.call.id, 41); assert.equal(p.member.id, 4);
+});
 
 /* ---------- page and SQL ---------- */
 test('every inline script on the page parses', () => {
