@@ -824,11 +824,15 @@ var CORE = (function () {
      "Needs a Tool Drive": nobody set, a name that is not on the Tool Drive list, or the team
      itself as a placeholder (like "HYD Team", only shown for that team). */
   var ASG = { date: "", pick: {}, done: null };
-  function needsTd(c, mem, team) {
+  function needsTd(c, mem, teams) {
     if (c.status === "Cancelled" || c.status === "Rescheduled") return false;
-    if (!c.toolDriveMemberId) return true;
-    var m = mem.find(function (x) { return x.id === c.toolDriveMemberId; });
-    return !!m && !m.isCallPilot && /\bteam\b/i.test(m.name) && (!team || m.team === team);
+    var m = c.toolDriveMemberId ? mem.find(function (x) { return x.id === c.toolDriveMemberId; }) : null;
+    var name = String((m && m.name) || c.toolDrive || "").trim();
+    if (!name) return true;                                        // nobody yet: every team sees it
+    if (m && m.isCallPilot) return false;                          // a real handler already drives it
+    // the team itself as a placeholder ("HYD Team", "Pradeep Anna Team"): only that team sees it;
+    // other teams' placeholders ("Marketing Team") and other people's names are not ours
+    return /\bteam\b/i.test(name) && teams.indexOf(C.teamOf(name, teams)) >= 0;
   }
   function pAssign() {
     ASG.date = ASG.date || C.listToday();
@@ -839,7 +843,7 @@ var CORE = (function () {
       var mem = r[0], day = r[1];
       var people = mem.filter(function (m) { return m.isCallPilot && (team ? m.team === team : (ME.teams || []).indexOf(m.team) >= 0); })
         .sort(function (a, b) { return (a.team || "").localeCompare(b.team || "") || a.name.localeCompare(b.name); });
-      var L = day.filter(function (c) { return needsTd(c, mem, team); });
+      var L = day.filter(function (c) { return needsTd(c, mem, team ? [team] : (ME.teams || [])); });
       var busy = function (m, c) { return day.some(function (x) { return x.id !== c.id && x.toolDriveMemberId === m.id && x.time === c.time && x.status !== "Cancelled"; }); };
       var ctl = '<label class="muted">Date <input type="date" id="s_d" value="' + esc(ASG.date) + '"></label>' +
         ((ME.teams || []).length > 1 ? '<select id="s_team" aria-label="Team"><option value="">Choose the team…</option>' +
