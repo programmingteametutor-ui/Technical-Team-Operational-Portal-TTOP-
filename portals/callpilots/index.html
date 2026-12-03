@@ -594,29 +594,37 @@ var CORE = (function () {
      Add Interviews and Assign Interviews. */
   var CF = "";   // admin filter: "" = all, "__un" = not assigned yet, or a member id
   function pCalls() {
-    var title = ME.isAdmin ? "Calls" : "My Calls";   // Admin view: everyone's calls; My view / handlers: own calls
-    var sub = ME.isAdmin ? (ME.isSuper ? "All calls of every team" : "All calls of " + esc((ME.teams || []).join(", ") || "your team") + ", and calls nobody drives yet") : "Calls where you are the Tool Drive or Call Support";
+    /* Admin view: only the calls of the admin's team(s), i.e. calls whose Tool Drive is in HYD or
+       Pradeep Anna. An admin of both teams (or a super admin) picks HYD, Pradeep Anna or both.
+       Calls with no Tool Drive yet belong to no team: they are on Assign Interviews.
+       My view / handlers: own calls. */
+    var title = ME.isAdmin ? "Calls" : "My Calls";
+    if (STATE.team && (ME.teams || []).indexOf(STATE.team) < 0) STATE.team = "";
+    var sel = STATE.team ? [STATE.team] : (ME.teams || []);
+    var sub = ME.isAdmin ? "Calls of " + esc(sel.join(" and ") || "your team") : "Calls where you are the Tool Drive or Call Support";
     loading(title, sub);
-    var member = ME.isAdmin ? (CF && CF !== "__un" ? Number(CF) : null) : (ME.realAdmin ? ME.memberId : null);
+    var member = ME.isAdmin ? (CF ? Number(CF) : null) : (ME.realAdmin ? ME.memberId : null);
     Promise.all([rpc("cp_my_calls", { p_member: member }), ME.isAdmin ? members() : Promise.resolve([])]).then(guard(function (r) {
       var d = r[0], calls = d.calls;
-      if (ME.isAdmin && CF === "__un") calls = calls.filter(function (c) { return !c.toolDriveMemberId && !c.toolDrive; });
+      if (ME.isAdmin) calls = calls.filter(function (c) { return sel.indexOf(c.team) >= 0; });
       var g = C.groupCalls(calls);
       var ctl = ME.isAdmin
-        ? '<select id="c_m" aria-label="Show"><option value="">All calls</option><option value="__un"' + (CF === "__un" ? " selected" : "") + '>Not assigned yet</option>' +
-          r[1].filter(function (m) { return m.isCallPilot && isCpTeam(m.team); }).map(function (m) { return '<option value="' + m.id + '"' + (String(m.id) === String(CF) ? " selected" : "") + '>' + esc(m.name) + (m.team ? " · " + esc(m.team) : "") + '</option>'; }).join("") + '</select>' +
+        ? ((ME.teams || []).length > 1 ? '<select id="c_t" aria-label="Team"><option value="">' + esc(ME.teams.join(" + ")) + '</option>' +
+            ME.teams.map(function (t) { return '<option' + (t === STATE.team ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") + '</select>' : '') +
+          '<select id="c_m" aria-label="Handler"><option value="">All handlers</option>' +
+          r[1].filter(function (m) { return m.isCallPilot && sel.indexOf(m.team) >= 0; }).map(function (m) { return '<option value="' + m.id + '"' + (String(m.id) === String(CF) ? " selected" : "") + '>' + esc(m.name) + (m.team ? " · " + esc(m.team) : "") + '</option>'; }).join("") + '</select>' +
           '<a class="btnlink p" href="#add">＋ Add Interviews</a><a class="btnlink" href="#assign">⇄ Assign Interviews</a>'
         : '';
       var h = head(title, sub, ctl + '<button id="c_r">Refresh</button>');
       if (!d.all && !d.memberId) h += '<div class="card"><div class="empty">' + (ME.isAdmin ? "This handler is not in your team." : "Your login is not linked to the Tool Drive list yet. Ask an admin to give you a Call Pilots team on People (home page).") + '</div></div>';
       else {
-        var un = d.all ? d.calls.filter(function (c) { return !c.toolDriveMemberId && !c.toolDrive && (c.group === "today"); }).length : 0;
+        var un = d.all ? d.calls.filter(function (c) { return !c.toolDriveMemberId && !c.toolDrive && c.group === "today" && c.status !== "Cancelled"; }).length : 0;
         var sec = function (key, label, hint) {
           var L = g[key];
           return '<div class="grp">' + label + ' <span class="pill' + (key === "notUpdated" && L.length ? " w" : "") + '">' + L.length + '</span>' + (hint ? '<small class="muted" style="font-weight:400">' + hint + '</small>' : '') + '</div>' +
             (L.length ? '<div class="calls">' + L.map(callCard).join("") + '</div>' : '<div class="muted" style="font-size:13px">Nothing here.</div>');
         };
-        if (un && CF !== "__un") h += '<div class="note">' + un + ' call' + (un === 1 ? "" : "s") + ' today ' + (un === 1 ? "has" : "have") + ' no Tool Drive yet. <a href="#assign">Assign Interviews</a></div>';
+        if (un) h += '<div class="note">' + un + ' call' + (un === 1 ? "" : "s") + ' today ' + (un === 1 ? "has" : "have") + ' no Tool Drive yet. <a href="#assign">Assign Interviews</a></div>';
         h += '<div class="card"><div class="cb">' + sec("today", "Today") +
           sec("notUpdated", "Past calls not updated", "Mark them Completed or Cancelled") + '</div></div>' +
           '<div class="note">Calls after midnight (before 6:00 AM) stay on the previous day\'s list, as in TTOP.</div>';
@@ -624,6 +632,7 @@ var CORE = (function () {
       main().innerHTML = h;
       document.getElementById("c_r").onclick = pCalls;
       var cm = document.getElementById("c_m"); if (cm) cm.onchange = function () { CF = cm.value; pCalls(); };
+      var ct = document.getElementById("c_t"); if (ct) ct.onchange = function () { STATE.team = ct.value; CF = ""; pCalls(); };
       Array.prototype.forEach.call(main().querySelectorAll("[data-a]"), function (b) { b.onclick = function () { callAction(Number(b.dataset.id), b.dataset.a, d.calls.find(function (x) { return x.id === Number(b.dataset.id); })); }; });
     })).catch(guard(fail));
   }
@@ -810,32 +819,76 @@ var CORE = (function () {
     Array.prototype.forEach.call(el.querySelectorAll("[data-un]"), function (b) { b.onclick = function () { ADD.rows[+b.dataset.un].mode = "new"; re(); }; });
   }
 
-  /* ---------------- 5. Assign Interviews (admin) ---------------- */
-  var ASG = { date: "", text: "", leads: {}, rows: null };
+  /* ---------------- 5. Assign Interviews (admin) ----------------
+     The day's calls that still need a Tool Drive, with a dropdown of the chosen team's people.
+     "Needs a Tool Drive": nobody set, a name that is not on the Tool Drive list, or the team
+     itself as a placeholder (like "HYD Team", only shown for that team). */
+  var ASG = { date: "", pick: {}, done: null };
+  function needsTd(c, mem, team) {
+    if (c.status === "Cancelled" || c.status === "Rescheduled") return false;
+    if (!c.toolDriveMemberId) return true;
+    var m = mem.find(function (x) { return x.id === c.toolDriveMemberId; });
+    return !!m && !m.isCallPilot && /\bteam\b/i.test(m.name) && (!team || m.team === team);
+  }
   function pAssign() {
-    members().then(guard(function (mem) {
-      ASG.date = ASG.date || C.listToday();
-      try { ASG.leads = JSON.parse(localStorage.getItem("cp_team_leads") || "{}") || {}; } catch (e) { ASG.leads = {}; }
-      var cp = mem.filter(function (m) { return m.isCallPilot; });
-      var h = head("Assign Interviews", "Paste the day's Tool Drive list. Interviews are matched by candidate and time; only the Tool Drive changes.", "");
-      h += '<div class="card"><div class="cb"><p class="muted" style="margin-top:0">Each line: <b>Candidate (UK) - 1:30 (*Tool Drive name*)</b>. Times have no AM/PM: the list is read in order, so 12:30 after 11:30 is after midnight. ' +
-        'A line without a name uses its <b>team heading</b> (like <b>*HYD Team*</b>) and the team lead chosen below, and never replaces a Tool Drive that is already set.</p>' +
-        '<div class="ctl"><label class="muted">Date of the list <input type="date" id="s_d" value="' + esc(ASG.date) + '"></label>' +
-        (ME.teams || []).map(function (t) {
-          return '<label class="muted">Lead for “' + esc(t) + '” <select data-lead="' + esc(t) + '"><option value="">none</option>' + cp.filter(function (m) { return m.team === t; }).map(function (m) { return '<option value="' + m.id + '"' + (String((ASG.leads[t] || {}).id) === String(m.id) ? " selected" : "") + '>' + esc(m.name) + '</option>'; }).join("") + '</select></label>';
-        }).join("") + '</div>' +
-        '<textarea id="s_t" rows="9" style="margin-top:10px" placeholder="*HYD Team*&#10;Sri Charan S (Ireland) - 1:30&#10;Sakshi Goud (UK) - 6:00 (*Karthikeya*)">' + esc(ASG.text) + '</textarea>' +
-        '<div class="ctl" style="margin-top:10px"><button class="p" id="s_m">Match interviews</button></div></div></div><div id="s_r"></div>' +
-        '<div class="card"><div class="ch"><div><b>Tool Drive list</b><small>Everyone who can be the Tool Drive of a call, by team. ' +
+    ASG.date = ASG.date || C.listToday();
+    if (STATE.team && (ME.teams || []).indexOf(STATE.team) < 0) STATE.team = "";
+    var team = STATE.team || ((ME.teams || []).length === 1 ? ME.teams[0] : "");
+    loading("Assign Interviews", "Calls that still need a Tool Drive");
+    Promise.all([members(), rpc("cp_day_calls", { p_date: ASG.date })]).then(guard(function (r) {
+      var mem = r[0], day = r[1];
+      var people = mem.filter(function (m) { return m.isCallPilot && (team ? m.team === team : (ME.teams || []).indexOf(m.team) >= 0); })
+        .sort(function (a, b) { return (a.team || "").localeCompare(b.team || "") || a.name.localeCompare(b.name); });
+      var L = day.filter(function (c) { return needsTd(c, mem, team); });
+      var busy = function (m, c) { return day.some(function (x) { return x.id !== c.id && x.toolDriveMemberId === m.id && x.time === c.time && x.status !== "Cancelled"; }); };
+      var ctl = '<label class="muted">Date <input type="date" id="s_d" value="' + esc(ASG.date) + '"></label>' +
+        ((ME.teams || []).length > 1 ? '<select id="s_team" aria-label="Team"><option value="">Choose the team…</option>' +
+          ME.teams.map(function (t) { return '<option' + (t === team ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") + '</select>' : '') +
+        '<button id="s_ref">Refresh</button>';
+      var h = head("Assign Interviews", "Calls of " + esc(ASG.date) + " that still need a Tool Drive. Pick a person" + (team ? " of " + esc(team) : "") + " for each call and save.", ctl);
+      var n = Object.keys(ASG.pick).filter(function (k) { return ASG.pick[k]; }).length;
+      h += '<div class="card"><div class="ch"><div><b>Needs a Tool Drive</b><small>' + L.length + ' call' + (L.length === 1 ? '' : 's') + (team ? '' : ' · choose the team to see its people') + '</small></div>' +
+        (team ? '<button class="p" id="s_go"' + (n ? '' : ' disabled') + '>Save ' + n + ' assignment' + (n === 1 ? '' : 's') + '</button>' : '') + '</div>' +
+        (L.length ? '<div class="cb scroll"><table class="resp"><thead><tr><th>Time</th><th>Candidate</th><th>Interview</th><th>Status</th><th>Now</th><th>Tool Drive</th></tr></thead><tbody>' +
+          L.map(function (c) {
+            var res = ASG.done && ASG.done[c.id];
+            return '<tr><td data-l="Time"><b>' + C.time12(c.time) + '</b><div class="muted">' + esc(c.duration ? c.duration + " min" : "") + '</div></td>' +
+              '<td data-l="Candidate"><b>' + esc(c.candidate) + '</b>' + (c.role ? '<div class="muted">' + esc(c.role) + '</div>' : '') + '</td>' +
+              '<td data-l="Interview">' + esc(c.client) + ' · ' + esc(c.round) + '</td><td data-l="Status">' + esc(c.status) + '</td>' +
+              '<td data-l="Now">' + (c.toolDrive ? esc(c.toolDrive) : '<span class="pill w">Not assigned yet</span>') + '</td>' +
+              '<td data-l="Tool Drive">' + (team ? '<select data-c="' + c.id + '" aria-label="Tool Drive for ' + esc(c.candidate) + '"><option value="">Choose…</option>' +
+                people.map(function (m) { return '<option value="' + m.id + '"' + (String(ASG.pick[c.id] || "") === String(m.id) ? " selected" : "") + '>' + esc(m.name) + (busy(m, c) ? " (busy at this time)" : "") + '</option>'; }).join("") + '</select>' : '<span class="muted">Choose the team</span>') +
+                (res ? '<div class="' + (res.result === "assigned" || res.result === "changed" ? "ok" : "muted") + '" style="font-size:12px">' + esc(String(res.result).replace(/_/g, " ")) + '</div>' : '') + '</td></tr>';
+          }).join("") + '</tbody></table></div>'
+          : '<div class="cb"><div class="empty">Every call on this day has a Tool Drive.</div></div>') + '</div>';
+      h += '<div class="card"><div class="ch"><div><b>Tool Drive list</b><small>Everyone who can be the Tool Drive of a call, by team. ' +
         'Pradeep Anna and HYD handlers come from People on the home page (they use this app). People of other teams who drive some calls are listed under Other: no app access.</small></div></div>' +
         '<div class="cb" id="s_tdl"></div></div>';
       main().innerHTML = h;
       drawToolDriveList(mem);
-      Array.prototype.forEach.call(main().querySelectorAll("[data-lead]"), function (s) {
-        s.onchange = function () { var m = mem.find(function (x) { return String(x.id) === s.value; }); if (m) ASG.leads[s.dataset.lead] = m; else delete ASG.leads[s.dataset.lead]; try { localStorage.setItem("cp_team_leads", JSON.stringify(ASG.leads)); } catch (e) {} };
+      document.getElementById("s_d").onchange = function () { ASG.date = this.value || C.listToday(); ASG.pick = {}; ASG.done = null; pAssign(); };
+      document.getElementById("s_ref").onclick = function () { ASG.done = null; pAssign(); };
+      var st = document.getElementById("s_team"); if (st) st.onchange = function () { STATE.team = st.value; ASG.pick = {}; ASG.done = null; pAssign(); };
+      Array.prototype.forEach.call(main().querySelectorAll("[data-c]"), function (s) {
+        s.onchange = function () {
+          ASG.pick[s.dataset.c] = s.value;
+          var n2 = Object.keys(ASG.pick).filter(function (k) { return ASG.pick[k]; }).length, b = document.getElementById("s_go");
+          if (b) { b.disabled = !n2; b.textContent = "Save " + n2 + " assignment" + (n2 === 1 ? "" : "s"); }
+        };
       });
-      document.getElementById("s_m").onclick = function () { matchAssign(mem); };
-      if (ASG.rows) drawAssign();
+      var go = document.getElementById("s_go");
+      if (go) go.onclick = function () {
+        var rows = Object.keys(ASG.pick).filter(function (k) { return ASG.pick[k]; }).map(function (k) { return { interviewId: Number(k), memberId: Number(ASG.pick[k]) }; });
+        if (!rows.length) return;
+        go.disabled = true; go.textContent = "Saving…";
+        rpc("cp_assign_tool_drive", { p_date: ASG.date, p_rows: rows, p_dry: false }).then(function (x) {
+          ASG.done = {}; (x.rows || []).forEach(function (y) { ASG.done[y.interviewId] = y; });
+          ASG.pick = {};
+          var bad = (x.rows || []).filter(function (y) { return y.result !== "assigned" && y.result !== "changed" && y.result !== "unchanged"; });
+          toast("Tool Drive set on " + x.set + " call" + (x.set === 1 ? "" : "s") + (bad.length ? ", " + bad.length + " not applied" : ""));
+          pAssign();
+        }).catch(function (e) { go.disabled = false; go.textContent = "Save"; toast(e.message); });
+      };
     })).catch(guard(fail));
   }
   /* Tool Drive list: chips per team (like the scheduler's team board), add / remove */
@@ -876,54 +929,6 @@ var CORE = (function () {
       };
     });
   }
-  function matchAssign(mem) {
-    ASG.text = document.getElementById("s_t").value; ASG.date = document.getElementById("s_d").value || C.listToday();
-    var ent = C.parseToolDriveList(ASG.text), el = document.getElementById("s_r");
-    if (!ent.length) { el.innerHTML = '<div class="card"><div class="cb err">No lines found. Each line should look like: Name (UK) - 1:30 (*Tool Drive name*)</div></div>'; return; }
-    el.innerHTML = '<div class="card"><div class="empty">Matching…</div></div>';
-    ASG.mem = mem;
-    rpc("cp_day_calls", { p_date: ASG.date }).then(function (calls) {
-      ASG.rows = C.matchToolDrive(ent, calls, mem, ASG.leads).map(function (r) { r.sel = r.ok && !/^Time differs/.test(r.msg); return r; });
-      ASG.done = null; drawAssign();
-    }).catch(function (e) { el.innerHTML = '<div class="card"><div class="cb err">' + esc(e.message) + '</div></div>'; });
-  }
-  function drawAssign() {
-    var el = document.getElementById("s_r"); if (!el || !ASG.rows) return;
-    var R = ASG.rows, n = R.filter(function (r) { return r.sel; }).length, done = ASG.done;
-    var h = '<div class="card"><div class="ch"><div><b>' + (done ? "Applied" : "Preview") + '</b><small>' + R.length + ' lines · ' + R.filter(function (r) { return r.ok; }).length + ' can be set · ' + R.filter(function (r) { return r.same; }).length + ' already set · ' +
-      R.filter(function (r) { return !r.ok && !r.same; }).length + ' not matched</small></div>' + (done ? '' : '<button class="p" id="s_go"' + (n ? '' : ' disabled') + '>Set Tool Drive on ' + n + ' interview' + (n === 1 ? '' : 's') + '</button>') + '</div>' +
-      '<div class="cb scroll"><table class="resp"><thead><tr><th></th><th>Team</th><th>Candidate</th><th>Time</th><th>Interview</th><th>Now</th><th>New Tool Drive</th><th>Result</th></tr></thead><tbody>' +
-      R.map(function (r) {
-        var res = done ? (done[r.k] || {}) : null;
-        return '<tr><td>' + (done ? '' : '<input type="checkbox" data-k="' + r.k + '"' + (r.sel ? " checked" : "") + (r.ok ? "" : " disabled") + '>') + '</td><td data-l="Team">' + esc(r.e.grp || "—") + '</td>' +
-          '<td data-l="Candidate"><b>' + esc(r.call ? r.call.candidate : r.e.name) + '</b>' + (r.e.first ? ' <small class="muted">(1st interview)</small>' : '') + '</td><td data-l="Time">' + C.time12(r.e.time) + '</td>' +
-          '<td data-l="Interview">' + (r.choices && !done
-              ? '<select data-pick="' + r.k + '" aria-label="Which interview"><option value="">Pick the interview…</option>' + r.choices.map(function (c, j) {
-                  return '<option value="' + j + '"' + (r.call && r.call.id === c.id ? ' selected' : '') + '>' + esc(c.client) + ' · ' + esc(c.round) + ' · ' + C.time12(c.time) + (c.toolDrive ? ' · TD ' + esc(c.toolDrive) : '') + '</option>'; }).join("") + '</select>'
-              : r.call ? esc(r.call.client) + ' · ' + esc(r.call.round) + ' · ' + C.time12(r.call.time) : '—') + '</td><td data-l="Now">' + esc((r.call && r.call.toolDrive) || "—") + '</td>' +
-          '<td data-l="New">' + esc(r.member ? r.member.name : r.e.tool || "—") + (r.fromTeam ? ' <small class="muted">(team)</small>' : '') + '</td>' +
-          '<td data-l="Result">' + (res ? '<span class="pill ' + (res.result === "assigned" || res.result === "changed" ? "assigned" : res.result === "unchanged" || res.result === "kept_existing" ? "mute" : "bad") + '">' + esc(String(res.result || "not applied").replace(/_/g, " ")) + '</span>' + (res.clashWith ? '<div class="muted" style="font-size:12px">Also has another call at this time</div>' : '')
-            : '<small class="' + (r.ok ? "ok" : "muted") + '">' + (r.ok ? "Can be set" : r.same ? "" : "Skipped") + (r.msg ? (r.ok ? ". " : ": ") + esc(r.msg) : '') + '</small>') + '</td></tr>';
-      }).join("") + '</tbody></table></div></div>';
-    el.innerHTML = h;
-    Array.prototype.forEach.call(el.querySelectorAll("[data-k]"), function (c) { c.onchange = function () { ASG.rows[+c.dataset.k].sel = c.checked; drawAssign(); }; });
-    Array.prototype.forEach.call(el.querySelectorAll("[data-pick]"), function (s) { s.onchange = function () {
-      var k = +s.dataset.pick, old = ASG.rows[k], c = s.value === "" ? null : old.choices[+s.value], r;
-      if (c) { r = C.matchToolDrive([old.e], [c], ASG.mem, ASG.leads)[0]; r.sel = r.ok; }
-      else r = { e: old.e, call: null, member: null, ok: false, sel: false, msg: "Pick the interview" };
-      r.k = k; r.choices = old.choices; ASG.rows[k] = r; drawAssign();
-    }; });
-    var go = document.getElementById("s_go");
-    if (go) go.onclick = function () {
-      var sl = ASG.rows.filter(function (r) { return r.sel && r.ok; });
-      go.disabled = true; go.textContent = "Saving…";
-      rpc("cp_assign_tool_drive", { p_date: ASG.date, p_rows: sl.map(function (r) { return { interviewId: r.call.id, memberId: r.member.id, fromTeam: r.fromTeam }; }), p_dry: false }).then(function (x) {
-        ASG.done = {}; sl.forEach(function (r, i) { ASG.done[r.k] = x.rows[i]; });
-        drawAssign(); toast("Tool Drive set on " + x.set + " interview" + (x.set === 1 ? "" : "s"));
-      }).catch(function (e) { go.disabled = false; toast(e.message); drawAssign(); });
-    };
-  }
-
   boot();
 })();
 </script>
