@@ -473,7 +473,8 @@ var CORE = (function () {
   function scopeSel(list) {
     if (!ME.isAdmin) return "";
     var cp = (list || []).filter(function (m) { return m.isCallPilot && isCpTeam(m.team) && (!STATE.team || m.team === STATE.team); });
-    return '<select id="f_team" aria-label="Team"><option value="">All teams</option>' + (ME.teams || []).map(function (t) { return '<option' + (t === STATE.team ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") + '</select>' +
+    // only the admin's own teams; one team = no team picker (the database limits it to that team anyway)
+    return ((ME.teams || []).length > 1 ? '<select id="f_team" aria-label="Team"><option value="">' + esc(ME.teams.join(" + ")) + '</option>' + ME.teams.map(function (t) { return '<option' + (t === STATE.team ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") + '</select>' : '') +
       '<select id="f_member" aria-label="Handler"><option value="">All handlers</option>' + cp.map(function (m) { return '<option value="' + m.id + '"' + (String(m.id) === String(STATE.member) ? " selected" : "") + '>' + esc(m.name) + '</option>'; }).join("") + '</select>';
   }
   function bindScope(redraw) {
@@ -489,7 +490,7 @@ var CORE = (function () {
   function pDashboard() {
     loading(ME.isAdmin ? "Call Pilots Dashboard" : "Welcome back, " + esc(ME.name) + " 👋", "Calls, interviews and incentive overview");
     Promise.all([rpc("cp_dashboard", scopeArgs()), ME.isAdmin ? members() : Promise.resolve([])]).then(guard(function (r) {
-      var d = r[0], c = d.calls, inc = d.incentives, who = ME.isAdmin ? (STATE.member ? "Selected handler" : STATE.team || "All teams") : "Your";
+      var d = r[0], c = d.calls, inc = d.incentives, who = ME.isAdmin ? (STATE.member ? "Selected handler" : STATE.team || (ME.teams || []).join(" + ") || "Your team") : "Your";
       var h = head(ME.isAdmin ? "Call Pilots Dashboard" : "Welcome back, " + esc(ME.name) + " 👋", who + " calls, interviews and incentive overview", scopeSel(r[1]) + monthSel());
       var tile = function (label, v, sub, cls) { return '<div class="tile ' + (cls || "") + '"><span>' + label + '</span><b>' + v + '</b><small>' + sub + '</small></div>'; };
       h += '<div class="card"><div class="ch"><div><b>' + (ME.isAdmin ? "Call Operations" : "My Call Operations") + '</b><small>Today: ' + nf(d.today.assigned) + ' assigned • ' + nf(d.today.completed) + ' completed • ' + C.monthLong(d.month) + '</small></div><span class="pill">Tool Drive</span></div>' +
