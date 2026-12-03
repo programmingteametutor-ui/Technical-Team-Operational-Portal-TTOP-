@@ -606,7 +606,9 @@ var CORE = (function () {
     var member = ME.isAdmin ? (CF ? Number(CF) : null) : (ME.realAdmin ? ME.memberId : null);
     Promise.all([rpc("cp_my_calls", { p_member: member }), ME.isAdmin ? members() : Promise.resolve([])]).then(guard(function (r) {
       var d = r[0], calls = d.calls;
-      if (ME.isAdmin) calls = calls.filter(function (c) { return sel.indexOf(c.team) >= 0; });
+      // a call's team: its Tool Drive person's team, or the team named as Tool Drive ("HYD Team")
+      var teamOfCall = function (c) { return c.team || (/\bteam\b/i.test(c.toolDrive || "") ? C.teamOf(c.toolDrive, ME.teams || []) : ""); };
+      if (ME.isAdmin) calls = calls.filter(function (c) { return sel.indexOf(teamOfCall(c)) >= 0; });
       var g = C.groupCalls(calls);
       var ctl = ME.isAdmin
         ? ((ME.teams || []).length > 1 ? '<select id="c_t" aria-label="Team"><option value="">' + esc(ME.teams.join(" + ")) + '</option>' +
