@@ -1106,9 +1106,20 @@ const tid=n=>(team.find(t=>t.name==n)||{}).id||null,cidOf=n=>(C.find(c=>nm(c.nam
 cp=c=>({name:c.name,email:c.email||null,phone:c.phone||null,location:c.loc||null,experience:c.exp||null,assigned_domains:c.domains||null,technical_poc_id:tid(c.poc),marketing_poc:c.mkt||null,active:!!c.active,date_of_joining:c.doj||null,first_client_name:c.c1n||null,first_client_sector:c.c1s||null,second_client_name:c.c2n||null,second_client_sector:c.c2s||null,visa_type:c.vt||null,visa_start_date:c.vs||null,visa_end_date:c.ve||null}),
 ip=i=>(i.sheet||(i.sheet=istD()),{candidate_id:cidOf(i.cand),role:i.role||null,client_id:CID[i.client],interview_date:i.date||null,interview_time:i.time||null,duration_minutes:parseInt(i.dur)||60,round:i.round,interview_type:i.type,source:i.source,assessment_id:i.assess?+i.assess.slice(1):null,tool_drive:i.td||null,call_support_1:tid(i.cs1),call_support_2:tid(i.cs2),prep_status:i.prep,notes:i.notes||null,feedback:i.feedback||null,interview_status:i.status,placement_status:i.placement=='—'?null:i.placement,rescheduled_from:i.prev||null,sheet_date:i.sheet,...(TECHDB&&!i.db&&i.tech&&i.round=='Round 1'?{is_technical:true,marked_technical_by:i.techBy||null}:{}),...(CHKDB?{import_check:i.chk&&Object.keys(i.chk).length?i.chk:null}:{}),...(i.srcT?{source_account_id:+i.srcA||null,source_thread_id:i.srcT,source_message_id:+i.srcM||null}:{})}),
 ap_=a=>({candidate_id:cidOf(a.cand),type:a.type,tech_role:a.tech,client_id:CID[a.client]||null,status:a.status,assessment_date:a.date,files:a.files.map(n=>({name:n}))});
-async function fetchAll(t,f){let out=[],from=0;for(;;){const b=SB.from(t).select('*'),r=await (f?f(b):b).range(from,from+999);if(r.error)throw r.error;out=out.concat(r.data);if(r.data.length<1000)return out;from+=1000}}
-async function loadInc(){const ic=await fetchAll('incentives'),cm=new Map(C.map(c=>[c.id,c.name])),cpm=new Map(C.map(c=>[c.id,c.poc||''])),clm=new Map(Object.entries(CID).map(([n,id])=>[id,n]));INC.length=0;ic.forEach(x=>INC.push({key:x.id,cpoc:cpm.get(x.candidate_id)||'',cand:cm.get(x.candidate_id)||'—',client:clm.get(x.client_id)||'—',round:x.round_label,type:x.incentive_type,who:x.recipient_name,mid:x.recipient_member_id,amt:+x.amount,status:x.status,date:x.event_date,id:x.id,appr:x.approval_status||'Approved',pa:x.proposed_amount==null?null:+x.proposed_amount,pr:x.proposed_recipient||'',pn:x.edit_note||'',pby:x.proposed_by||'',cc:x.closer_check||''}));
-CL.length=0;{try{(await fetchAll('closers')).forEach(x=>CL.push({id:x.id,cid:x.candidate_id,clid:x.client_id,cand:cm.get(x.candidate_id)||'—',client:clm.get(x.client_id)||'—',role:x.role||'',salary:x.salary||'',td:x.tool_drive||'',month:(x.closer_month||'').slice(0,7),poc:(C.find(c=>c.id==x.candidate_id)||{}).poc||''}))}catch(e){}}}
+/* Reads a whole table. The first 1000 rows come with the row count, then the other pages load 6 at a time
+   (they used to load one after another: ~20 requests in a row for interviews). Tables with an id are read
+   in id order so the pages never overlap or skip rows. */
+const FA_ID=new Set(['team_members','clients','candidates','interviews','assessments','incentives','closers']);
+async function fetchAll(t,f){const q=(cnt,a)=>{let b=SB.from(t).select('*',cnt?{count:'exact'}:{});b=f?f(b):b;if(FA_ID.has(t))b=b.order('id',{ascending:true});return b.range(a,a+999)};
+ const r0=await q(1,0);if(r0.error)throw r0.error;let out=r0.data||[];if(out.length<1000)return out;
+ const pages=[];for(let a=1000;a<(r0.count||0);a+=1000)pages.push(a);const got=new Array(pages.length);let k=0;
+ await Promise.all(Array.from({length:Math.min(6,pages.length)},async()=>{while(k<pages.length){const j=k++,r=await q(0,pages[j]);if(r.error)throw r.error;got[j]=r.data||[]}}));
+ got.forEach(d=>{out=out.concat(d)});
+ // rows added while loading (or no count): read on until a short page
+ for(let a=1000*(pages.length+1);out.length===a;a+=1000){const r=await q(0,a);if(r.error)throw r.error;out=out.concat(r.data||[])}
+ return out}
+async function loadInc(){const clP=fetchAll('closers').catch(()=>null),ic=await fetchAll('incentives'),cm=new Map(C.map(c=>[c.id,c.name])),cpm=new Map(C.map(c=>[c.id,c.poc||''])),clm=new Map(Object.entries(CID).map(([n,id])=>[id,n]));INC.length=0;ic.forEach(x=>INC.push({key:x.id,cpoc:cpm.get(x.candidate_id)||'',cand:cm.get(x.candidate_id)||'—',client:clm.get(x.client_id)||'—',round:x.round_label,type:x.incentive_type,who:x.recipient_name,mid:x.recipient_member_id,amt:+x.amount,status:x.status,date:x.event_date,id:x.id,appr:x.approval_status||'Approved',pa:x.proposed_amount==null?null:+x.proposed_amount,pr:x.proposed_recipient||'',pn:x.edit_note||'',pby:x.proposed_by||'',cc:x.closer_check||''}));
+CL.length=0;{try{(await clP).forEach(x=>CL.push({id:x.id,cid:x.candidate_id,clid:x.client_id,cand:cm.get(x.candidate_id)||'—',client:clm.get(x.client_id)||'—',role:x.role||'',salary:x.salary||'',td:x.tool_drive||'',month:(x.closer_month||'').slice(0,7),poc:(C.find(c=>c.id==x.candidate_id)||{}).poc||''}))}catch(e){}}}
 async function loadAll(){const ad=isAdm(),[tm_,cl,ca,iv,as,lg,pr,al]=await Promise.all([fetchAll('team_members'),fetchAll('clients'),fetchAll('candidates'),fetchAll('interviews'),fetchAll('assessments'),ad?fetchAll('activity_log',b=>b.order('at',{ascending:false})):[],ad?fetchAll('profiles'):[],ad?[]:fetchAll('interview_records_all',b=>b.eq('is_mine',false).order('sort_key',{ascending:false}))]);
 team.length=0;tm_.forEach(t=>team.push({id:t.id,name:t.name,email:t.email,poc:+t.is_technical_poc,td:+t.is_tool_drive,cs:+t.is_call_support,db:1}));
 clients.length=0;CID={};cl.forEach(c=>{clients.push(c.name);CID[c.name]=c.id});
@@ -1119,7 +1130,7 @@ A=as.map(a=>({id:'A'+a.id,cand:cm.get(a.candidate_id),type:a.type,tech:a.tech_ro
 OT.length=0;al.forEach(r=>OT.push({id:-r.id,cand:r.candidate,role:r.role||'',client:r.client,date:r.interview_date||'',time:(r.interview_time||'').slice(0,5),dur:r.duration_minutes+' Minutes',round:r.round,type:r.interview_type,status:r.interview_status,pocName:r.technical_poc||'',sheet:r.sheet_date||'',tech:!!r.is_technical,techBy:r.marked_technical_by||'',td:r.tool_drive||'',cs1:'',cs2:'',prep:r.prep_status||'',source:'',assess:'',placement:'—',prev:'',notes:''}));{const k=OT.filter(x=>ourI(x)||!x.pocName);OT.length=0;k.forEach(x=>OT.push(x))}
 log=lg.map(l=>({t:new Date(l.at).toLocaleString(),who:l.actor_name||l.actor_email||'',a:l.action,db:1}));
 users.length=0;pr.forEach(p=>users.push({id:p.id,email:p.email,name:p.name||p.email,role:p.role=='admin'?'Admin':'User',ok:p.approved,ok0:p.approved,rm:!!p.removed,db:1}));
-await loadInc();buildOT();SNAP={c:{},a:{},i:{},t:{}};team.forEach(t=>SNAP.t[t.id]=JSON.stringify(tp(t)));C.forEach(c=>SNAP.c[c.id]=JSON.stringify(cp(c)));A.forEach(a=>SNAP.a[a.id]=JSON.stringify(ap_(a)));I.forEach(i=>SNAP.i[i.id]=JSON.stringify(ip(i)));await loadPR();await loadSync();await unaFetch();await p2Load();sy='✓ Saved to database'}
+buildOT();SNAP={c:{},a:{},i:{},t:{}};team.forEach(t=>SNAP.t[t.id]=JSON.stringify(tp(t)));C.forEach(c=>SNAP.c[c.id]=JSON.stringify(cp(c)));A.forEach(a=>SNAP.a[a.id]=JSON.stringify(ap_(a)));I.forEach(i=>SNAP.i[i.id]=JSON.stringify(ip(i)));await Promise.all([loadInc(),loadPR(),loadSync(),unaFetch(),p2Load()]);sy='✓ Saved to database'}
 // Write-through: the UI edits memory, then persist() sends only what changed. A failed save is retried.
 let SYNCFAIL=0;
 async function sync(arr,tb,mp,sn,remap,fid){const nw=[];
@@ -1759,8 +1770,8 @@ incX=r=>xlB('Incentives',['Date','Candidate','Client','Round','Type','Recipient'
 syX=()=>xlB('Auto sync',['Synced at','Result','Candidate','Client','Role','Interview date','Time','Round','Type','Technical POC','Status','Prep'],syList().map(r=>[r.run?syncT(r.run):'',SYA[r.act]||r.act,r.cand,r.client,r.i&&r.i.role,r.date||'Date pending',r.time?tm(r.time):'',r.round,r.i&&r.i.type,r.i?poc(r.i):'',r.i&&r.i.status,r.i&&r.i.prep]));
 
 // ---------- loading (called from loadAll; quiet until the SQL files are run) ----------
-async function p2Load(){try{EP=await fetchAll('expected_placements');EPOFF=0}catch(e){EP=[];EPOFF=1}
- try{REM=await fetchAll('reminders',b=>b.eq('done',false).order('due_at'));REMOFF=0}catch(e){REM=[];REMOFF=1}}
+async function p2Load(){await Promise.all([fetchAll('expected_placements').then(d=>{EP=d;EPOFF=0},()=>{EP=[];EPOFF=1}),
+ fetchAll('reminders',b=>b.eq('done',false).order('due_at')).then(d=>{REM=d;REMOFF=0},()=>{REM=[];REMOFF=1})])}
 
 // ---------- 1. Morning briefing ----------
 function brief(){const t=techL(),t1=tmrw(),tw=t.filter(i=>i.date==t1&&i.status!='Cancelled'),

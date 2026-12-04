@@ -803,12 +803,7 @@ var CORE = (function () {
     var maxMonth = pastMaxMonth();
     if (!PAST.month || PAST.month > maxMonth) PAST.month = maxMonth;
     Promise.all([rpc("cp_my_calls", { p_member: member }), ME.isAdmin ? members() : Promise.resolve([]),
-      CTAB === "past" ? rpc("cp_past_calls", { p_member: member, p_month: PAST.month + "-01" }) : Promise.resolve(null)]).then(function (r) {
-      // names for the "Did you mean" of new candidates / clients (best effort: the page works without them)
-      var ids = (r[0].calls || []).filter(function (c) { return c.check && (c.check.newCandidate || c.check.newClient); }).map(function (c) { return c.id; });
-      CK = {};
-      return ids.length ? rpc("cp_import_suggest", { p_ids: ids }).then(function (s) { CK = s || {}; return r; }, function () { return r; }) : r;
-    }).then(guard(function (r) {
+      CTAB === "past" ? rpc("cp_past_calls", { p_member: member, p_month: PAST.month + "-01" }) : Promise.resolve(null)]).then(guard(function (r) {
       var d = r[0], calls = d.calls;
       // a call's team: its Tool Drive person's team, or the team named as Tool Drive ("HYD Team")
       var teamOfCall = function (c) { return c.team || (/\bteam\b/i.test(c.toolDrive || "") ? C.teamOf(c.toolDrive, ME.teams || []) : ""); };
@@ -852,7 +847,16 @@ var CORE = (function () {
       each("[data-pm]", function (b) { b.onclick = function () { PAST.month = b.dataset.pm; PAST.day = ""; pCalls(); }; });
       each("[data-pd]", function (b) { b.onclick = function () { PAST.day = b.dataset.pd; pCalls(); }; });
       var all = d.calls.concat(r[2] ? r[2].calls : []);
-      each("[data-ck]", function (b) { b.onclick = function () { checkAction(b, all); }; });
+      var bindCk = function () { each("[data-ck]", function (b) { b.onclick = function () { checkAction(b, all); }; }); };
+      bindCk();
+      var shown = [];
+      each("[data-ckb]", function (el) { var c = all.find(function (x) { return x.id === Number(el.dataset.ckb); }); if (c && (c.check.newCandidate || c.check.newClient)) shown.push(c); });
+      var need = shown.filter(function (c) { return !CK[c.id]; }).map(function (c) { return c.id; });
+      if (need.length) rpc("cp_import_suggest", { p_ids: need }).then(guard(function (sg) {
+        Object.keys(sg || {}).forEach(function (k) { CK[k] = sg[k]; });
+        shown.forEach(function (c) { var el = main().querySelector('[data-ckb="' + c.id + '"]'); if (el) el.outerHTML = checkBox(c); });
+        bindCk();
+      }), function () {});
       each("[data-a]", function (b) { b.onclick = function () { callAction(Number(b.dataset.id), b.dataset.a, all.find(function (x) { return x.id === Number(b.dataset.id); })); }; });
       // Handler Workload of one day: today on Today, the picked day on Past calls
       var loadWl = function (day) {
@@ -986,7 +990,7 @@ var CORE = (function () {
       it.push('<div>Same round already in the portal (' + (x.date ? esc(x.date) + ' ' + C.time12(x.time) : 'Date pending') + ' · ' + esc(x.status) + '). Is this a reschedule? ' +
         b('Yes, reschedule', "resched", "", true) + ' ' + b('No, separate interview', "ok", "dupe") + '</div>');
     if (!it.length) return "";
-    return '<div class="ckb"><b>⚠ Check this import</b>' + (k.src ? ' <small class="muted">(' + esc(k.src) + ')</small>' : '') + it.join("") +
+    return '<div class="ckb" data-ckb="' + c.id + '"><b>⚠ Check this import</b>' + (k.src ? ' <small class="muted">(' + esc(k.src) + ')</small>' : '') + it.join("") +
       (can ? '<div>' + b('✓ Looks right', "ok", "", true) + '</div>' : '') + '</div>';
   }
   function checkAction(btn, calls) {
@@ -995,7 +999,7 @@ var CORE = (function () {
       client: 'Use the existing client "' + v + '" for this call?', resched: 'Mark the earlier interview of this round as Rescheduled?' }[act];
     if (ask && !confirm(ask)) return;
     btn.disabled = true;
-    rpc("cp_import_fix", { p_id: id, p_action: act, p_value: v || null }).then(function () { toast("Saved"); pCalls(); })
+    rpc("cp_import_fix", { p_id: id, p_action: act, p_value: v || null }).then(function () { CK = {}; toast("Saved"); pCalls(); })
       .catch(function (e) { btn.disabled = false; toast(/cp_import_fix|function/i.test(e.message) ? "Run the SQL file 20261204000006_callpilots_import_check.sql in Supabase" : e.message); });
   }
   function callAction(id, action, c) {
