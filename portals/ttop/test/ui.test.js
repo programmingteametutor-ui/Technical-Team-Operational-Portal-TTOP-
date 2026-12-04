@@ -142,7 +142,7 @@ test('Tool Drive list: (Name) without asterisks, times without AM/PM, a repeated
   const tcase = s => s.replace(/\s+/g, ' ').trim().replace(/(^|\s)(\S)/g, (a, b, c) => b + c.toUpperCase());
   const team = [{ name: 'Pradeep Anna' }, { name: 'Naresh' }, { name: 'Avinash' }], pfind = n => team.find(t => nm(t.name) == nm(n));
   const tdParse = new Function('nm', 'pad', 'tcase', 'team', 'pfind', code + '\nreturn tdParse;')(nm, pad, tcase, team, pfind);
-  const e = tdParse('Pradeep Anna Team\nHAVILA PENUMAKA - 12:30 (Pradeep Anna)\n\nHYD Team\nSushmitha Basavaraju (UK) - 10:45\n\nPradeep Anna Team\nSushmitha Kamani - 12:30 (Naresh)\n\nHYD Team\nSushmitha Kamani - 12:30 (Avinash)\nSushmitha Kamani - 12:30 (Avinash)');
+  const e = tdParse('Pradeep Anna Team\nNIKHILA TESTURI - 12:30 (Pradeep Anna)\n\nHYD Team\nSushmitha Basavaraju (UK) - 10:45\n\nPradeep Anna Team\nSushmitha Kamani - 12:30 (Naresh)\n\nHYD Team\nSushmitha Kamani - 12:30 (Avinash)\nSushmitha Kamani - 12:30 (Avinash)');
   assert.equal(e.length, 4);
   assert.equal(e[0].tool, 'Pradeep Anna'); assert.equal(e[0].ampm, false);
   assert.equal(e[1].tool, ''); assert.equal(e[1].name, 'Sushmitha Basavaraju');

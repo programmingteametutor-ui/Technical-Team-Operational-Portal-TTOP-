@@ -399,8 +399,8 @@ var CORE = (function () {
   }
 
   /* Looser "same person", only used between calls at the SAME time (few candidates, so no false
-     match): words in any order ("Biyyala Sai Varshith" = "Sai Varshith B"), or one name written
-     together ("Raghuvardhan Katipelly" = "Raghu Vardhan"). */
+     match): words in any order ("Bandaru Ravi Teja" = "Ravi Teja B"), or one name written
+     together ("Harikrishna Testwala" = "Hari Krishna"). */
   function looseName(a, b) {
     if (sameName(a, b)) return true;
     var A = strip(a).split(" ").filter(Boolean), B = strip(b).split(" ").filter(Boolean);
@@ -470,7 +470,7 @@ var CORE = (function () {
   }
 
   /* ---------- Copy all calls (Assign Interviews) in the daily list format ----------
-     "Mathew K (UK) – Interview – Collins Aerospace - Test Engineer – 7:30 PM IST – Duration: 30 Mins (1st Round)"
+     "Arjun T (UK) – Interview – Collins Aerospace - Test Engineer – 7:30 PM IST – Duration: 30 Mins (1st Round)"
      next to the Tool Drive name: two columns when pasted into Google Sheets. */
   function roundLabel(r) {
     var s = String(r || "").trim(), m = /^round\s*(\d+)$/i.exec(s);

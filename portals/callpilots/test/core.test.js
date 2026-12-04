@@ -224,10 +224,10 @@ test('round labels in the daily list format', () => {
   assert.equal(CORE.roundLabel(''), '');
 });
 test('a call as one line of the daily list', () => {
-  assert.equal(CORE.callLine({ candidate: 'Mathew Kodavalli', location: 'UK', client: 'Collins Aerospace', role: 'Test Engineer', time: '19:30', duration: 30, round: 'Round 1' }),
-    'Mathew Kodavalli (UK) – Interview – Collins Aerospace - Test Engineer – 7:30 PM IST – Duration: 30 Mins (1st Round)');
-  assert.equal(CORE.callLine({ candidate: 'Bhavana A', client: 'AECOM', role: 'Risk Analyst', time: '20:00', duration: 30, round: 'Round 1' }),
-    'Bhavana A – Interview – AECOM - Risk Analyst – 8:00 PM IST – Duration: 30 Mins (1st Round)');                 // no location yet
+  assert.equal(CORE.callLine({ candidate: 'Arjun Testname', location: 'UK', client: 'Collins Aerospace', role: 'Test Engineer', time: '19:30', duration: 30, round: 'Round 1' }),
+    'Arjun Testname (UK) – Interview – Collins Aerospace - Test Engineer – 7:30 PM IST – Duration: 30 Mins (1st Round)');
+  assert.equal(CORE.callLine({ candidate: 'Divya A', client: 'AECOM', role: 'Risk Analyst', time: '20:00', duration: 30, round: 'Round 1' }),
+    'Divya A – Interview – AECOM - Risk Analyst – 8:00 PM IST – Duration: 30 Mins (1st Round)');                 // no location yet
   assert.equal(CORE.callLine({ candidate: 'Anju M', client: 'TD Bank', role: '', time: '01:30', duration: 45, round: 'Round 3' }),
     'Anju M – Interview – TD Bank – 1:30 AM IST – Duration: 45 Mins (3rd Round)');
   assert.match(CORE.callLine({ candidate: 'X', client: 'Y', time: null, duration: null, round: 'Round 1' }), /– Time TBD – Duration: 30 Mins/);
@@ -257,19 +257,19 @@ test('Tool Drive list: the same call twice is skipped the second time, with the 
   assert.match(r[1].msg, /already in the Tool Drive list \(line 1\)/);
 });
 test('Tool Drive list: (Name) without asterisks, times without AM/PM, repeated candidates kept for the check', () => {
-  const e = CORE.parseToolDriveList('Pradeep Anna Team\nHAVILA PENUMAKA - 12:30 (Pradeep Anna)\n\nHYD Team\nSushmitha Basavaraju (UK) - 10:45\n\nPradeep Anna Team\nSushmitha Kamani - 12:30 (Naresh)\n\nHYD Team\nSushmitha Kamani - 12:30 (Avinash)\nSushmitha Kamani - 12:30 (Avinash)');
+  const e = CORE.parseToolDriveList('Pradeep Anna Team\nNIKHILA TESTURI - 12:30 (Pradeep Anna)\n\nHYD Team\nSushmitha Basavaraju (UK) - 10:45\n\nPradeep Anna Team\nSushmitha Kamani - 12:30 (Naresh)\n\nHYD Team\nSushmitha Kamani - 12:30 (Avinash)\nSushmitha Kamani - 12:30 (Avinash)');
   assert.equal(e.length, 4);                                   // the word-for-word repeat is kept once
   assert.equal(e[0].tool, 'Pradeep Anna'); assert.equal(e[0].ampm, false);
   assert.equal(e[1].tool, '');  assert.equal(e[1].name, 'Sushmitha Basavaraju');   // (UK) before the time is not a name
   assert.deepEqual(e.slice(2).map(x => x.tool), ['Naresh', 'Avinash']);
   const mem = [{ id: 1, name: 'Naresh', isCallPilot: true, team: 'HYD' }, { id: 2, name: 'Pradeep Anna', isCallPilot: true, team: 'Pradeep Anna' }, { id: 3, name: 'Avinash', isCallPilot: true, team: 'HYD' }];
-  const calls = [{ id: 9, time: '00:30', candidate: 'Havila Penumaka', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null },
+  const calls = [{ id: 9, time: '00:30', candidate: 'Nikhila Testuri', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null },
                  { id: 10, time: '00:30', candidate: 'Sushmitha Kamani', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null }];
   const r = CORE.tdListMatch(e, calls, mem);
   assert.equal(r[0].call.id, 9); assert.equal(r[0].member.id, 2); assert.equal(r[0].ok, true);   // "12:30" finds the 12:30 AM call
   assert.equal(r[2].member.id, 1); assert.equal(r[2].ok, true);
   assert.equal(r[3].dup, true); assert.match(r[3].msg, /line 3/);                                 // Kamani again: skipped, with the reason
-  assert.match(CORE.tdListMatch([{ name: 'Havila Penumaka', time: '12:30', ampm: true, tool: 'Naresh', grp: '' }], calls, mem)[0].msg, /Time differs/);   // "12:30 PM" written: flagged, not taken as the same time
+  assert.match(CORE.tdListMatch([{ name: 'Nikhila Testuri', time: '12:30', ampm: true, tool: 'Naresh', grp: '' }], calls, mem)[0].msg, /Time differs/);   // "12:30 PM" written: flagged, not taken as the same time
 });
 test('Add Interviews: a Date Pending interview the list updates can be named in the Tool Drive list', () => {
   assert.match(html, /s\.result === "added" \|\| s\.result === "rescheduled" \|\| s\.result === "updated"\)\)\s*ADD\.pseudo\.push/);
@@ -527,17 +527,17 @@ test('Interview list: two rounds of one job on one day are two interviews', () =
 });
 
 test('Tool Drive list tab: tag = person, no tag = the team heading, same-time names matched loosely', () => {
-  assert.ok(CORE.looseName('Biyyala Sai Varshith', 'Sai Varshith B'));
-  assert.ok(CORE.looseName('RAGHUVARDHAN KATIPELLY', 'Raghu Vardhan'));
+  assert.ok(CORE.looseName('Bandaru Ravi Teja', 'Ravi Teja B'));
+  assert.ok(CORE.looseName('HARIKRISHNA TESTWALA', 'Hari Krishna'));
   assert.ok(!CORE.looseName('Ravi Kumar', 'Kiran Rao'));
   const calls = [
-    { id: 1, time: '17:00', candidate: 'Sai Varshith B', client: 'Acme', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null },
+    { id: 1, time: '17:00', candidate: 'Ravi Teja B', client: 'Acme', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null },
     { id: 2, time: '18:30', candidate: 'Udaya Testa', client: 'Beta', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null },
-    { id: 3, time: '00:10', candidate: 'Raghu Vardhan', client: 'Gamma', status: 'Scheduled', toolDrive: 'Arun Sample', toolDriveMemberId: 9 },
+    { id: 3, time: '00:10', candidate: 'Hari Krishna', client: 'Gamma', status: 'Scheduled', toolDrive: 'Arun Sample', toolDriveMemberId: 9 },
     { id: 4, time: '00:30', candidate: 'Meena Demo', client: 'Delta', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null },
     { id: 5, time: '00:30', candidate: 'Meena Demo', client: 'Epsilon', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null }];
   const mem = [{ id: 7, name: 'Kiran Example' }, { id: 9, name: 'Arun Sample' }];
-  const e = CORE.parseToolDriveList('*HYD Team*\nBiyyala Sai Varshith (UK) - 5:00\nUdaya Testa (UK) - 6:30 (*Kiran Example*)\n\n*Pradeep Anna Team*\nKavya Sample - 10:00\nRAGHUVARDHAN KATIPELLY - 12:10\nMeena Demo - 12:30');
+  const e = CORE.parseToolDriveList('*HYD Team*\nBandaru Ravi Teja (UK) - 5:00\nUdaya Testa (UK) - 6:30 (*Kiran Example*)\n\n*Pradeep Anna Team*\nKavya Sample - 10:00\nHARIKRISHNA TESTWALA - 12:10\nMeena Demo - 12:30');
   const m = CORE.tdListMatch(e, calls, mem);
   assert.equal(m[0].call.id, 1); assert.equal(m[0].team, 'HYD Team'); assert.ok(m[0].ok);
   assert.equal(m[1].member.id, 7); assert.ok(m[1].ok);
