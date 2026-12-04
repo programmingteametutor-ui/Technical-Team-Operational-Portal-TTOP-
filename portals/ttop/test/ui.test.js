@@ -157,3 +157,14 @@ test('Add Interviews paste: a line with the time of a Date Pending interview upd
   assert.match(html, /if\(r\.dpId\)\{const d=I\.find\(x=>x\.id==r\.dpId&&x\.status=='Date Pending'&&!x\.date\);if\(!d\|\|dupI\(r,d\.id\)\)\{skd\+\+;return\}\r?\nd\.date=r\.date;d\.time=r\.time;/);
   assert.ok(!/Already exists \(date pending\)/.test(html.slice(html.indexOf('BPDPF='), html.indexOf('bpSR='))));
 });
+
+test('Add Interview: one card like Call Pilots, both lists side by side, one Preview and one Save all', () => {
+  const page = html.slice(html.indexOf('P.add=()=>'), html.indexOf('<div class="two"><div>${ivForm()}</div>'));
+  assert.match(page, /id="bi_d"/); assert.match(page, /<b>1\. Interview list<\/b>/); assert.match(page, /<b>2\. Tool Drive list<\/b>/);
+  assert.equal((page.match(/onclick="addPrev\(\)">Preview</g) || []).length, 1);
+  assert.match(html, /function addSave\(\)/);
+  assert.match(html, /if\(BP\.length\)return bpAll\(\{after:tdRun\}\)/);                 // interviews first, then the Tool Drives
+  assert.match(html, /const tdn=o&&o\.after\?o\.after\(\):0;saved\(\);go\('int'\);/);
+  assert.match(html, /try\{tdM\(\)\}finally\{/);                                          // preview-only interviews are taken out again
+  assert.doesNotMatch(html, /onclick="bpAll\(\)">Import all/);
+});
