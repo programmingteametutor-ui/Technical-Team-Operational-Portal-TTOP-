@@ -963,7 +963,7 @@ var CORE = (function () {
       '<div class="act">' +
       (mine && open && past ? '<button class="sm p" data-a="complete" data-id="' + c.id + '">Completed</button>' : '') +
       (mine && open ? '<button class="sm d" data-a="cancel" data-id="' + c.id + '">Cancelled</button>' : '') +
-      (mine && open && !c.rescheduleRequested ? '<button class="sm" data-a="request_reschedule" data-id="' + c.id + '">Request reschedule</button>' : '') +
+      (mine && open ? '<button class="sm" data-a="reschedule" data-id="' + c.id + '">Rescheduled</button>' : '') +
       (ME.isAdmin && c.rescheduleRequested ? '<button class="sm" data-a="clear_reschedule" data-id="' + c.id + '">Clear reschedule request</button>' : '') +
       '<button class="sm" data-a="feedback" data-id="' + c.id + '">Add feedback</button>' +
       (ME.isAdmin || c.myPart === "Tool Drive" ? '<button class="sm" data-a="edit" data-id="' + c.id + '">✎ Edit</button>' : '') +
@@ -1006,6 +1006,7 @@ var CORE = (function () {
     if (action === "edit") return editCall(c);
     if (action === "delete") return deleteCall(c);
     var L = { complete: ["Mark as Completed", "Feedback (optional)", false], cancel: ["Mark as Cancelled", "Reason (optional)", false],
+      reschedule: ["Mark as Rescheduled", "New date / time or reason (optional)", false],
       request_reschedule: ["Request a reschedule", "New date / time or reason", true], clear_reschedule: ["Clear the reschedule request", "", false],
       feedback: ["Add feedback", "Feedback", true] }[action];
     var d = document.createElement("dialog");
@@ -1020,7 +1021,7 @@ var CORE = (function () {
       if (L[2] && !note) { d.querySelector("#d_e").textContent = "Please write something first."; return; }
       this.disabled = true;
       rpc("cp_update_call", { p_id: id, p_action: action, p_note: note || null }).then(function () { close(); toast("Saved"); pCalls(); })
-        .catch(function (e) { d.querySelector("#d_s").disabled = false; d.querySelector("#d_e").textContent = e.message; });
+        .catch(function (e) { d.querySelector("#d_s").disabled = false; d.querySelector("#d_e").textContent = /Unknown action reschedule/.test(e.message) ? "Run the SQL file 20261204000008_callpilots_rescheduled.sql in Supabase first." : e.message; });
     };
   }
 
