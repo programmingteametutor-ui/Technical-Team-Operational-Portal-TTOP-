@@ -210,7 +210,15 @@ app_import_chunks, app_state`.
 
 ## 9. Phases (one commit each, stop for review)
 
-Status 2026-11-25: all phases done and live. Not done: real-SQL tests on PGlite (package not approved), phone alerts for Call-Pilots-only handlers (TTOP push subscriptions need TTOP access).
+Status 2026-12-04: all phases done and live; work since then is follow-up on the live portal.
+Added after the phases (2026-11-25 to 2026-12-04): access per Call Pilots team (Pradeep Anna Team, HYD Team);
+Add Interviews adds directly (no Import Review; only a new candidate is flagged); admins edit and delete any call,
+handlers edit their own; date, time, duration, round and type fixed for everyone; portal switch for admins;
+Calls page with Today and Past-not-updated tabs, scoped to the admin's teams; Assign Interviews with Auto assign
+(Call Tracker rules) and busy slots; a short Tool Drive name (Pavan M) matches by alias.
+Not done: real-SQL tests on PGlite (package not approved), phone alerts for Call-Pilots-only handlers (TTOP push
+subscriptions need TTOP access), and dropping the `archive_dhruva` schema
+(`supabase/drop_archive_dhruva_AFTER_SIGNOFF.sql`, after sign-off and an export).
 
 
 1. **This plan** (done).
