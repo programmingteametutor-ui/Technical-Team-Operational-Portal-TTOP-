@@ -213,6 +213,37 @@ test('auto assign: busy slots keep a person free of overlapping calls but do not
   assert.equal(p2[0].memberId, null); assert.match(p2[0].why, /busy/);   // asked for, but in a busy slot
 });
 
+/* ---------- Copy all calls (Assign Interviews) ---------- */
+test('round labels in the daily list format', () => {
+  assert.equal(CORE.roundLabel('Round 1'), '1st Round');
+  assert.equal(CORE.roundLabel('Round 2'), '2nd Round');
+  assert.equal(CORE.roundLabel('Round 3'), '3rd Round');
+  assert.equal(CORE.roundLabel('Round 4'), '4th Round');
+  assert.equal(CORE.roundLabel('Round 11'), '11th Round');
+  assert.equal(CORE.roundLabel('Final'), 'Final Round');
+  assert.equal(CORE.roundLabel(''), '');
+});
+test('a call as one line of the daily list', () => {
+  assert.equal(CORE.callLine({ candidate: 'Mathew Kodavalli', location: 'UK', client: 'Collins Aerospace', role: 'Test Engineer', time: '19:30', duration: 30, round: 'Round 1' }),
+    'Mathew Kodavalli (UK) – Interview – Collins Aerospace - Test Engineer – 7:30 PM IST – Duration: 30 Mins (1st Round)');
+  assert.equal(CORE.callLine({ candidate: 'Bhavana A', client: 'AECOM', role: 'Risk Analyst', time: '20:00', duration: 30, round: 'Round 1' }),
+    'Bhavana A – Interview – AECOM - Risk Analyst – 8:00 PM IST – Duration: 30 Mins (1st Round)');                 // no location yet
+  assert.equal(CORE.callLine({ candidate: 'Anju M', client: 'TD Bank', role: '', time: '01:30', duration: 45, round: 'Round 3' }),
+    'Anju M – Interview – TD Bank – 1:30 AM IST – Duration: 45 Mins (3rd Round)');
+  assert.match(CORE.callLine({ candidate: 'X', client: 'Y', time: null, duration: null, round: 'Round 1' }), /– Time TBD – Duration: 30 Mins/);
+});
+test('copied calls paste as two columns (tab-separated text and an HTML table)', () => {
+  const t = CORE.copyTable([['A – Interview – B', 'Avinash'], ['C\tD – x', 'Naresh <HYD>']]);
+  assert.equal(t.text, 'A – Interview – B\tAvinash\nC D – x\tNaresh <HYD>');
+  assert.equal(t.html, '<table><tr><td>A – Interview – B</td><td>Avinash</td></tr><tr><td>C D – x</td><td>Naresh &lt;HYD&gt;</td></tr></table>');
+});
+test('cp_day_calls returns the candidate location and stays admin-only', () => {
+  const last = SQL.lastIndexOf('function public.cp_day_calls(');
+  const fn = SQL.slice(last, SQL.indexOf('end $$', last));
+  assert.match(fn, /'location', nullif\(btrim\(cd\.location\), ''\)/);
+  assert.match(fn, /cp_require\(true\)/);
+});
+
 /* ---------- Past calls: months, calendar, calls per day ---------- */
 test('months move across years', () => {
   assert.equal(CORE.addMonths('2026-12', 1), '2027-01');

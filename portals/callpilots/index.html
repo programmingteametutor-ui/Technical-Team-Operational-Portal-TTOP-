@@ -394,6 +394,32 @@ var CORE = (function () {
     return g;
   }
 
+  /* ---------- Copy all calls (Assign Interviews) in the daily list format ----------
+     "Mathew K (UK) – Interview – Collins Aerospace - Test Engineer – 7:30 PM IST – Duration: 30 Mins (1st Round)"
+     next to the Tool Drive name: two columns when pasted into Google Sheets. */
+  function roundLabel(r) {
+    var s = String(r || "").trim(), m = /^round\s*(\d+)$/i.exec(s);
+    if (m) { var n = +m[1], suf = n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"; return n + suf + " Round"; }
+    return !s ? "" : /round/i.test(s) ? s : s + " Round";
+  }
+  function callLine(c) {
+    var one = function (s) { return String(s == null ? "" : s).replace(/[\t\r\n]+/g, " ").replace(/\s+/g, " ").trim(); };
+    var who = one(c.candidate) + (one(c.location) ? " (" + one(c.location) + ")" : "");
+    var job = one(c.client) + (one(c.role) ? " - " + one(c.role) : "");
+    var when = c.time ? time12(c.time) + " IST" : "Time TBD";
+    var r = roundLabel(c.round);
+    return [who, "Interview", job, when, "Duration: " + (Number(c.duration) || 30) + " Mins" + (r ? " (" + r + ")" : "")].join(" – ");
+  }
+  /* rows: [[line, toolDrive]] -> { text: tab-separated, html: table } (Sheets reads either as cells) */
+  function copyTable(rows) {
+    var cell = function (s) { return String(s == null ? "" : s).replace(/[\t\r\n]+/g, " ").trim(); };
+    var h = function (s) { return cell(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+    return {
+      text: rows.map(function (r) { return r.map(cell).join("\t"); }).join("\n"),
+      html: "<table>" + rows.map(function (r) { return "<tr>" + r.map(function (x) { return "<td>" + h(x) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table>"
+    };
+  }
+
   /* ---------- Past calls: months, calendar grid, calls per day ---------- */
   var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   /* "2026-11" + n months -> "2026-12" */
@@ -499,6 +525,7 @@ var CORE = (function () {
     pad: pad, nm: nm, nameKey: nameKey, tcase: tcase, inr: inr, monthLabel: monthLabel, monthLong: monthLong, addDays: addDays,
     listToday: listToday, time12: time12, parseDocList: parseDocList, whatsappToDoc: whatsappToDoc, parseToolDriveList: parseToolDriveList,
     tdRes: tdRes, findMember: findMember, sameName: sameName, headingDate: headingDate, teamOf: teamOf, matchToolDrive: matchToolDrive, groupCalls: groupCalls,
+    roundLabel: roundLabel, callLine: callLine, copyTable: copyTable,
     addMonths: addMonths, monthGrid: monthGrid, dayLabel: dayLabel, dayCounts: dayCounts, callsByDay: callsByDay };
 })();
 /* core:end */
@@ -1030,6 +1057,19 @@ var CORE = (function () {
       return n;
     });
   }
+  /* Put { text, html } on the clipboard: html makes Sheets / Docs paste a table, text is the fallback */
+  function copyRich(t) {
+    var legacy = function () {
+      var a = document.createElement("textarea"); a.value = t.text; a.setAttribute("readonly", ""); a.style.position = "fixed"; a.style.opacity = "0";
+      document.body.appendChild(a); a.select(); var ok = false; try { ok = document.execCommand("copy"); } catch (e) {} a.remove();
+      return ok ? Promise.resolve() : Promise.reject(new Error("copy failed"));
+    };
+    if (navigator.clipboard && window.ClipboardItem && navigator.clipboard.write) {
+      return navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([t.text], { type: "text/plain" }), "text/html": new Blob([t.html], { type: "text/html" }) })])
+        .catch(function () { return navigator.clipboard.writeText(t.text).catch(legacy); });
+    }
+    return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t.text).catch(legacy) : legacy();
+  }
   function needsTd(c, mem, teams) {
     if (c.status === "Cancelled" || c.status === "Rescheduled") return false;
     var m = c.toolDriveMemberId ? mem.find(function (x) { return x.id === c.toolDriveMemberId; }) : null;
@@ -1092,7 +1132,8 @@ var CORE = (function () {
         .sort(function (x, y) { return C.lineMin(x.c.time) - C.lineMin(y.c.time) || String(x.c.candidate).localeCompare(String(y.c.candidate)); });
       h += '<div class="card"><div class="ch"><div><b>Calls of ' + esc(ASG.date) + '</b><small>' + L.length + ' to assign · ' + A.length + ' already assigned (view only; change them on Calls)' +
           (team ? '' : ' · choose the team to see its people') + '</small></div>' +
-        (team ? '<button class="p" id="s_go"' + (n ? '' : ' disabled') + '>Save ' + n + ' assignment' + (n === 1 ? '' : 's') + '</button>' : '') + '</div>' +
+        '<div class="ctl" style="justify-content:flex-end"><button id="s_copy" title="Copy every call of this day with its Tool Drive, ready to paste into Google Sheets">📋 Copy all calls</button>' +
+        (team ? '<button class="p" id="s_go"' + (n ? '' : ' disabled') + '>Save ' + n + ' assignment' + (n === 1 ? '' : 's') + '</button>' : '') + '</div></div>' +
         (ALL.length ? '<div class="cb scroll"><table class="resp"><thead><tr><th>Time</th><th>Candidate</th><th>Interview</th><th>Status</th><th>Now</th><th>Tool Drive</th></tr></thead><tbody>' +
           ALL.map(function (x) {
             var c = x.c, res = ASG.done && ASG.done[c.id];
@@ -1118,6 +1159,20 @@ var CORE = (function () {
       drawToolDriveList(mem);
       document.getElementById("s_d").onchange = function () { ASG.date = this.value || C.listToday(); ASG.pick = {}; ASG.why = {}; ASG.done = null; pAssign(); };
       document.getElementById("s_ref").onclick = function () { ASG.done = null; pAssign(); };
+      // Copy all calls of the day (by time, cancelled left out): the call line and its Tool Drive, two columns
+      document.getElementById("s_copy").onclick = function () {
+        var unsaved = 0;
+        var rows = ALL.filter(function (x) { return x.c.status !== "Cancelled"; }).map(function (x) {
+          var c = x.c, pick = x.edit && ASG.pick[c.id] ? people.find(function (p) { return String(p.id) === String(ASG.pick[c.id]); }) : null;
+          var m = !x.edit ? people.find(function (p) { return p.id === c.toolDriveMemberId; }) : null;
+          if (pick) unsaved++;
+          return [C.callLine(c), (pick && pick.name) || (m && m.name) || c.toolDrive || ""];
+        });
+        if (!rows.length) return toast("No calls to copy on " + ASG.date);
+        copyRich(C.copyTable(rows)).then(function () {
+          toast("Copied " + rows.length + " call" + (rows.length === 1 ? "" : "s") + (unsaved ? " · " + unsaved + " Tool Drive choice" + (unsaved === 1 ? " is" : "s are") + " not saved yet" : "") + ". Paste into Google Sheets.");
+        }, function () { toast("Could not copy. Allow clipboard access for this site and try again."); });
+      };
       var st = document.getElementById("s_team"); if (st) st.onchange = function () { STATE.team = st.value; ASG.pick = {}; ASG.why = {}; ASG.done = null; pAssign(); };
       Array.prototype.forEach.call(main().querySelectorAll("[data-leave]"), function (b) {
         b.onchange = function () {
