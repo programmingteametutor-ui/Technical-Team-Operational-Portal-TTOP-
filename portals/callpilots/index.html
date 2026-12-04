@@ -72,6 +72,18 @@ th{font-size:12px;color:var(--mute);font-weight:600;white-space:nowrap}td.num,th
 .grp{font-weight:800;margin:18px 0 8px;display:flex;gap:8px;align-items:center}
 .tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.tabs button[aria-pressed=true]{background:var(--pri);border-color:var(--pri);color:#fff}
 .note{background:var(--pri2);color:#3730a3;border-radius:12px;padding:10px 12px;font-size:12px;margin:10px 0}
+.pc-bar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:10px}
+.pc-mon{display:flex;gap:8px;align-items:center}.pc-mon b{min-width:128px;text-align:center}.pc-mon button{padding:3px 13px;font-size:20px;line-height:1.3}
+.pc-sum{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px;font-size:13px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal .wd{font-size:11px;color:var(--mute);font-weight:700;text-align:center;padding:2px 0}
+.cal button{min-height:66px;padding:6px 7px;border-radius:12px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-weight:700;min-width:0}
+.cal button.has{background:#fafbff}.cal button:disabled{background:transparent;color:#cbd5e1;border-style:dashed}
+.cal button[aria-pressed=true]{background:var(--pri2);border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.cal .cn{display:flex;flex-wrap:wrap;gap:3px}.cal .cn i{font-style:normal;font-size:10px;font-weight:700;padding:0 6px;border-radius:999px;line-height:16px}
+.cal .cn .ok{background:var(--okb);color:var(--ok)}.cal .cn .bad{background:var(--badb);color:var(--bad)}.cal .cn .w{background:var(--warnb);color:var(--warn)}.cal .cn .all{background:var(--pri2);color:var(--pri)}
+.cal .tiny{display:none}
+@media (max-width:560px){.cal{gap:3px}.cal button{min-height:50px;padding:4px;border-radius:9px;align-items:center}.cal .full{display:none}.cal .tiny{display:flex}}
 dialog{border:0;border-radius:18px;padding:20px;max-width:min(520px,94vw);width:100%;box-shadow:0 20px 60px rgba(0,0,0,.25)}
 dialog::backdrop{background:rgba(15,23,42,.45)}dialog h3{margin:0 0 10px}dialog label{display:block;font-weight:600;font-size:12px;margin:10px 0 4px}
 dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
@@ -382,6 +394,42 @@ var CORE = (function () {
     return g;
   }
 
+  /* ---------- Past calls: months, calendar grid, calls per day ---------- */
+  var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  /* "2026-11" + n months -> "2026-12" */
+  function addMonths(ym, n) { var p = String(ym).split("-"); return new Date(Date.UTC(+p[0], +p[1] - 1 + n, 1)).toISOString().slice(0, 7); }
+  /* Weeks of a month, Monday first: [["", "", "2026-11-01"...], ...]; "" pads the first and last week */
+  function monthGrid(ym) {
+    var p = String(ym).split("-"), y = +p[0], m = +p[1] - 1;
+    var lead = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7, days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    var cells = [], weeks = [];
+    for (var i = 0; i < lead; i++) cells.push("");
+    for (var d = 1; d <= days; d++) cells.push(ym + "-" + pad(d));
+    while (cells.length % 7) cells.push("");
+    for (var w = 0; w < cells.length; w += 7) weeks.push(cells.slice(w, w + 7));
+    return weeks;
+  }
+  /* "2026-11-05" -> "Thu, 5 Nov" */
+  function dayLabel(d) { var x = new Date(d + "T00:00:00Z"); return WD[x.getUTCDay()] + ", " + x.getUTCDate() + " " + MONTHS[x.getUTCMonth()].slice(0, 3); }
+  /* Counts per day: { "2026-11-05": { total, completed, cancelled, notUpdated } } */
+  function dayCounts(calls) {
+    var out = {};
+    (calls || []).forEach(function (c) {
+      var k = out[c.date] || (out[c.date] = { total: 0, completed: 0, cancelled: 0, notUpdated: 0 });
+      k.total++;
+      if (c.group === "notUpdated") k.notUpdated++;
+      else if (c.status === "Completed") k.completed++;
+      else if (c.status === "Cancelled") k.cancelled++;
+    });
+    return out;
+  }
+  /* Calls grouped by day, newest day first; a day keeps the list order (after-midnight calls last) */
+  function callsByDay(calls) {
+    var by = {}, days = [];
+    (calls || []).forEach(function (c) { if (!by[c.date]) { by[c.date] = []; days.push(c.date); } by[c.date].push(c); });
+    return days.sort().reverse().map(function (d) { return { date: d, calls: by[d] }; });
+  }
+
   /* ---------- Auto assign (the Call Tracker scheduler's rules) ----------
      The list's day runs past midnight: times before 6:00 AM come after 11:59 PM.
      A night call starts at 2:00 AM (2:00 to 5:59 AM).
@@ -450,7 +498,8 @@ var CORE = (function () {
   return { autoPlan: autoPlan, isNightTime: isNightTime, lineMin: lineMin,
     pad: pad, nm: nm, nameKey: nameKey, tcase: tcase, inr: inr, monthLabel: monthLabel, monthLong: monthLong, addDays: addDays,
     listToday: listToday, time12: time12, parseDocList: parseDocList, whatsappToDoc: whatsappToDoc, parseToolDriveList: parseToolDriveList,
-    tdRes: tdRes, findMember: findMember, sameName: sameName, headingDate: headingDate, teamOf: teamOf, matchToolDrive: matchToolDrive, groupCalls: groupCalls };
+    tdRes: tdRes, findMember: findMember, sameName: sameName, headingDate: headingDate, teamOf: teamOf, matchToolDrive: matchToolDrive, groupCalls: groupCalls,
+    addMonths: addMonths, monthGrid: monthGrid, dayLabel: dayLabel, dayCounts: dayCounts, callsByDay: callsByDay };
 })();
 /* core:end */
 </script>
@@ -660,7 +709,11 @@ var CORE = (function () {
      (super admin: every call; never calls with no Tool Drive yet), filter by handler, and quick buttons to
      Add Interviews and Assign Interviews. */
   var CF = "";   // admin filter: "" = all, or a member id
-  var CTAB = "today";   // Calls tab: "today" or "notUpdated"
+  var CTAB = "today";   // Calls tab: "today" or "past"
+  /* Past calls tab: List or Calendar (remembered on this device), month shown, day picked on the calendar */
+  var PAST = { view: "list", month: "", day: "" };
+  try { if (localStorage.getItem("cp_past_view") === "calendar") PAST.view = "calendar"; } catch (e) {}
+  function pastMaxMonth() { return C.addDays(C.listToday(), -1).slice(0, 7); }   // the month of yesterday's list
   function pCalls() {
     /* Admin view: only the calls of the admin's team(s), i.e. calls whose Tool Drive is in HYD or
        Pradeep Anna. An admin of both teams (or a super admin) picks HYD, Pradeep Anna or both.
@@ -672,13 +725,20 @@ var CORE = (function () {
     var sub = ME.isAdmin ? "Calls of " + esc(sel.join(" and ") || "your team") : "Calls where you are the Tool Drive or Call Support";
     loading(title, sub);
     var member = ME.isAdmin ? (CF ? Number(CF) : null) : (ME.realAdmin ? ME.memberId : null);
-    Promise.all([rpc("cp_my_calls", { p_member: member }), ME.isAdmin ? members() : Promise.resolve([])]).then(guard(function (r) {
+    var maxMonth = pastMaxMonth();
+    if (!PAST.month || PAST.month > maxMonth) PAST.month = maxMonth;
+    Promise.all([rpc("cp_my_calls", { p_member: member }), ME.isAdmin ? members() : Promise.resolve([]),
+      CTAB === "past" ? rpc("cp_past_calls", { p_member: member, p_month: PAST.month + "-01" }) : Promise.resolve(null)]).then(guard(function (r) {
       var d = r[0], calls = d.calls;
       // a call's team: its Tool Drive person's team, or the team named as Tool Drive ("HYD Team")
       var teamOfCall = function (c) { return c.team || (/\bteam\b/i.test(c.toolDrive || "") ? C.teamOf(c.toolDrive, ME.teams || []) : ""); };
-      // calls with no Tool Drive yet belong to no team: not shown
-      calls = calls.filter(function (c) { return c.toolDriveMemberId || c.toolDrive; });
-      if (ME.isAdmin) calls = calls.filter(function (c) { return sel.indexOf(teamOfCall(c)) >= 0; });
+      // calls with no Tool Drive yet belong to no team: not shown; admins see only their team(s)
+      var visible = function (L) {
+        L = L.filter(function (c) { return c.toolDriveMemberId || c.toolDrive; });
+        return ME.isAdmin ? L.filter(function (c) { return sel.indexOf(teamOfCall(c)) >= 0; }) : L;
+      };
+      calls = visible(calls);
+      var past = r[2] ? visible(r[2].calls) : [];
       var g = C.groupCalls(calls);
       var ctl = ME.isAdmin
         ? ((ME.teams || []).length > 1 ? '<select id="c_t" aria-label="Team"><option value="">' + esc(ME.teams.join(" + ")) + '</option>' +
@@ -695,22 +755,75 @@ var CORE = (function () {
           return '<div class="grp">' + label + ' <span class="pill' + (key === "notUpdated" && L.length ? " w" : "") + '">' + L.length + '</span>' + (hint ? '<small class="muted" style="font-weight:400">' + hint + '</small>' : '') + '</div>' +
             (L.length ? '<div class="calls">' + L.map(callCard).join("") + '</div>' : '<div class="muted" style="font-size:13px">Nothing here.</div>');
         };
-        var tab = CTAB === "notUpdated" ? "notUpdated" : "today";
+        var tab = CTAB === "past" ? "past" : "today", nu = g.notUpdated.length;
         h += '<div class="card"><div class="cb"><div class="tabs" role="group" aria-label="Calls">' +
-          [["today", "Today"], ["notUpdated", "Past calls not updated"]].map(function (t) {
-            var k = g[t[0]].length;
-            return '<button data-ct="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + ' (' + k + ')' + (t[0] === "notUpdated" && k && tab !== t[0] ? ' ⚠' : '') + '</button>';
-          }).join("") + '</div>' +
-          (tab === "today" ? sec("today", "Today") : sec("notUpdated", "Past calls not updated", "Mark them Completed or Cancelled")) + '</div></div>' +
+          '<button data-ct="today" aria-pressed="' + (tab === "today") + '">Today (' + g.today.length + ')</button>' +
+          '<button data-ct="past" aria-pressed="' + (tab === "past") + '">Past calls' + (nu ? ' · ' + nu + ' not updated' + (tab !== "past" ? ' ⚠' : '') : '') + '</button></div>' +
+          (tab === "today" ? sec("today", "Today") : pastSection(past, g.notUpdated, maxMonth)) + '</div></div>' +
           '<div class="note">Calls after midnight (before 6:00 AM) stay on the previous day\'s list, as in TTOP.</div>';
       }
       main().innerHTML = h;
       document.getElementById("c_r").onclick = pCalls;
       var cm = document.getElementById("c_m"); if (cm) cm.onchange = function () { CF = cm.value; pCalls(); };
       var ct = document.getElementById("c_t"); if (ct) ct.onchange = function () { STATE.team = ct.value; CF = ""; pCalls(); };
-      Array.prototype.forEach.call(main().querySelectorAll("[data-ct]"), function (b) { b.onclick = function () { CTAB = b.dataset.ct; pCalls(); }; });
-      Array.prototype.forEach.call(main().querySelectorAll("[data-a]"), function (b) { b.onclick = function () { callAction(Number(b.dataset.id), b.dataset.a, d.calls.find(function (x) { return x.id === Number(b.dataset.id); })); }; });
+      var each = function (q, fn) { Array.prototype.forEach.call(main().querySelectorAll(q), fn); };
+      each("[data-ct]", function (b) { b.onclick = function () { CTAB = b.dataset.ct; pCalls(); }; });
+      each("[data-pv]", function (b) { b.onclick = function () { PAST.view = b.dataset.pv; try { localStorage.setItem("cp_past_view", PAST.view); } catch (e) {} pCalls(); }; });
+      each("[data-pm]", function (b) { b.onclick = function () { PAST.month = b.dataset.pm; PAST.day = ""; pCalls(); }; });
+      each("[data-pd]", function (b) { b.onclick = function () { PAST.day = b.dataset.pd; pCalls(); }; });
+      var all = d.calls.concat(r[2] ? r[2].calls : []);
+      each("[data-a]", function (b) { b.onclick = function () { callAction(Number(b.dataset.id), b.dataset.a, all.find(function (x) { return x.id === Number(b.dataset.id); })); }; });
     })).catch(guard(fail));
+  }
+
+  /* Past calls tab: every past call of one month as a List (newest day first) or a Calendar
+     (click a day to see only that day's calls). notUpdated: past calls still Scheduled in the last
+     30 days (from cp_my_calls), to point at other months that still need updating. */
+  function pastSection(calls, notUpdated, maxMonth) {
+    var ym = PAST.month, cnt = C.dayCounts(calls), byDay = C.callsByDay(calls);
+    var tot = { completed: 0, cancelled: 0, notUpdated: 0 };
+    Object.keys(cnt).forEach(function (k) { tot.completed += cnt[k].completed; tot.cancelled += cnt[k].cancelled; tot.notUpdated += cnt[k].notUpdated; });
+    var h = '<div class="pc-bar"><div class="seg" role="group" aria-label="Past calls view">' +
+      '<button data-pv="list" aria-pressed="' + (PAST.view === "list") + '">☰ List</button>' +
+      '<button data-pv="calendar" aria-pressed="' + (PAST.view === "calendar") + '">▦ Calendar</button></div>' +
+      '<div class="pc-mon"><button data-pm="' + C.addMonths(ym, -1) + '" aria-label="Previous month">‹</button><b>' + esc(C.monthLong(ym)) + '</b>' +
+      '<button data-pm="' + C.addMonths(ym, 1) + '" aria-label="Next month"' + (ym >= maxMonth ? " disabled" : "") + '>›</button></div></div>';
+    h += '<div class="pc-sum"><b>' + calls.length + ' call' + (calls.length === 1 ? '' : 's') + '</b>' +
+      '<span class="pill Completed">✓ Completed ' + tot.completed + '</span><span class="pill Cancelled">✕ Cancelled ' + tot.cancelled + '</span>' +
+      (tot.notUpdated ? '<span class="pill w">⚠ Not updated ' + tot.notUpdated + '</span><small class="muted">Mark them Completed or Cancelled</small>' : '') + '</div>';
+    // not-updated calls in other months (last 30 days)
+    var other = {};
+    notUpdated.forEach(function (c) { var m = c.date.slice(0, 7); if (m !== ym) other[m] = (other[m] || 0) + 1; });
+    var om = Object.keys(other).sort();
+    if (om.length) h += '<div class="note">Also not updated: ' + om.map(function (m) { return '<button class="sm" data-pm="' + m + '">' + other[m] + ' in ' + esc(C.monthLong(m)) + '</button>'; }).join(" ") + '</div>';
+    var dayHead = function (day, n) {
+      var k = cnt[day] || {};
+      return '<div class="grp">' + esc(C.dayLabel(day)) + ' <span class="pill">' + n + '</span>' + (k.notUpdated ? '<span class="pill w">' + k.notUpdated + ' not updated</span>' : '') + '</div>';
+    };
+    if (PAST.view === "list") {
+      return h + (byDay.length ? byDay.map(function (x) { return dayHead(x.date, x.calls.length) + '<div class="calls">' + x.calls.map(callCard).join("") + '</div>'; }).join("")
+        : '<div class="empty">No past calls in ' + esc(C.monthLong(ym)) + '.</div>');
+    }
+    // Calendar: pick the day (kept while it is in this month), else the latest day with calls
+    if (!PAST.day || PAST.day.slice(0, 7) !== ym) PAST.day = byDay.length ? byDay[0].date : "";
+    var last = C.addDays(C.listToday(), -1);
+    h += '<div class="cal" role="group" aria-label="' + esc(C.monthLong(ym)) + '">' + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(function (w) { return '<div class="wd">' + w + '</div>'; }).join("") +
+      C.monthGrid(ym).map(function (week) {
+        return week.map(function (day) {
+          if (!day) return '<div></div>';
+          var k = cnt[day], n = +day.slice(8);
+          if (day > last) return '<button disabled aria-label="' + esc(C.dayLabel(day)) + '">' + n + '</button>';
+          var label = C.dayLabel(day) + ": " + (k ? k.total + " calls, " + k.completed + " completed, " + k.cancelled + " cancelled, " + k.notUpdated + " not updated" : "no calls");
+          return '<button data-pd="' + day + '" class="' + (k ? "has" : "") + '" aria-pressed="' + (day === PAST.day) + '" aria-label="' + esc(label) + '">' + n +
+            (k ? '<span class="cn full">' + (k.completed ? '<i class="ok">✓' + k.completed + '</i>' : '') + (k.cancelled ? '<i class="bad">✕' + k.cancelled + '</i>' : '') +
+                 (k.notUpdated ? '<i class="w">⚠' + k.notUpdated + '</i>' : '') + (k.total - k.completed - k.cancelled - k.notUpdated ? '<i class="all">' + (k.total - k.completed - k.cancelled - k.notUpdated) + '</i>' : '') + '</span>' +
+                 '<span class="cn tiny"><i class="' + (k.notUpdated ? "w" : "all") + '">' + k.total + '</i></span>' : '') + '</button>';
+        }).join("");
+      }).join("") + '</div>';
+    var sel = byDay.find(function (x) { return x.date === PAST.day; });
+    h += PAST.day ? dayHead(PAST.day, sel ? sel.calls.length : 0) + (sel ? '<div class="calls">' + sel.calls.map(callCard).join("") + '</div>' : '<div class="muted" style="font-size:13px">No calls on this day.</div>')
+      : '<div class="empty">No past calls in ' + esc(C.monthLong(ym)) + '.</div>';
+    return h;
   }
   function callCard(c) {
     var mine = c.myPart === "Tool Drive" || ME.isAdmin, open = c.status === "Scheduled" || c.status === "Date Pending", past = c.date <= C.listToday();

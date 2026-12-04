@@ -213,6 +213,53 @@ test('auto assign: busy slots keep a person free of overlapping calls but do not
   assert.equal(p2[0].memberId, null); assert.match(p2[0].why, /busy/);   // asked for, but in a busy slot
 });
 
+/* ---------- Past calls: months, calendar, calls per day ---------- */
+test('months move across years', () => {
+  assert.equal(CORE.addMonths('2026-12', 1), '2027-01');
+  assert.equal(CORE.addMonths('2026-01', -1), '2025-12');
+  assert.equal(CORE.addMonths('2026-11', 0), '2026-11');
+});
+test('calendar grid: weeks start on Monday, blanks pad the first and last week', () => {
+  const g = CORE.monthGrid('2026-11');              // 1 Nov 2026 is a Sunday
+  assert.ok(g.every(w => w.length === 7));
+  assert.deepEqual(g[0], ['', '', '', '', '', '', '2026-11-01']);
+  assert.equal(g[1][0], '2026-11-02');               // Monday
+  assert.equal(g.flat().filter(Boolean).length, 30);
+  assert.equal(g[g.length - 1][0], '2026-11-30');
+  assert.equal(CORE.monthGrid('2027-02').flat().filter(Boolean).length, 28);
+  assert.equal(CORE.monthGrid('2028-02').flat().filter(Boolean).length, 29);   // leap year
+});
+test('day label', () => {
+  assert.equal(CORE.dayLabel('2026-11-05'), 'Thu, 5 Nov');
+  assert.equal(CORE.dayLabel('2026-12-01'), 'Tue, 1 Dec');
+});
+test('past calls: counts per day and days newest first', () => {
+  const calls = [
+    { id: 1, date: '2026-11-03', status: 'Completed', group: 'done' },
+    { id: 2, date: '2026-11-03', status: 'Cancelled', group: 'done' },
+    { id: 3, date: '2026-11-03', status: 'Scheduled', group: 'notUpdated' },
+    { id: 4, date: '2026-11-10', status: 'Date Pending', group: 'done' },
+    { id: 5, date: '2026-11-03', status: 'Completed', group: 'done' },
+  ];
+  const c = CORE.dayCounts(calls);
+  assert.deepEqual(c['2026-11-03'], { total: 4, completed: 2, cancelled: 1, notUpdated: 1 });
+  assert.deepEqual(c['2026-11-10'], { total: 1, completed: 0, cancelled: 0, notUpdated: 0 });
+  const d = CORE.callsByDay(calls);
+  assert.deepEqual(d.map(x => x.date), ['2026-11-10', '2026-11-03']);
+  assert.deepEqual(d[1].calls.map(x => x.id), [1, 2, 3, 5]);   // list order kept within a day
+  assert.deepEqual(CORE.callsByDay([]), []);
+});
+test('cp_past_calls: one month before today, same access rules as cp_my_calls, signed-in users only', () => {
+  const body = SQL.slice(SQL.indexOf('function public.cp_past_calls('));
+  const fn = body.slice(0, body.indexOf('end $$'));
+  assert.match(fn, /perform public\.cp_require\(\)/);
+  assert.match(fn, /least\([^;]*today - 1\)/);                                       // never today or later
+  assert.match(fn, /when adm and p_member is not null and public\.cp_member_in_scope\(p_member\) then p_member/);
+  assert.match(fn, /else i\.tool_drive_member_id = me or i\.call_support_1 = me or i\.call_support_2 = me end/);
+  assert.match(fn, /interview_status <> 'Rescheduled'/);
+  assert.match(SQL, /revoke all on function public\.cp_past_calls\(bigint, date\) from public, anon/);
+});
+
 /* ---------- page and SQL ---------- */
 test('every inline script on the page parses', () => {
   for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(m[1]);
@@ -333,9 +380,13 @@ test('"4.Name" (no space after the number) is read without the number', () => {
   assert.equal(p.rows[0].loc, 'ireland');
   assert.equal(p.rows[0].dur, 60);
 });
-test('Calls page: Today and Past calls not updated as two tabs; admins can switch to My view', () => {
-  assert.match(html, /\[\["today", "Today"\], \["notUpdated", "Past calls not updated"\]\]/);
-  assert.match(html, /tab === "today" \? sec\("today", "Today"\) : sec\("notUpdated", "Past calls not updated"/);
+test('Calls page: Today and Past calls as two tabs (Past: List or Calendar); admins can switch to My view', () => {
+  assert.match(html, /data-ct="today"/);
+  assert.match(html, /data-ct="past"/);
+  assert.match(html, /tab === "today" \? sec\("today", "Today"\) : pastSection\(past, g\.notUpdated, maxMonth\)/);
+  assert.match(html, /data-pv="list"/);
+  assert.match(html, /data-pv="calendar"/);
+  assert.match(html, /rpc\("cp_past_calls", \{ p_member: member, p_month: PAST\.month \+ "-01" \}\)/);   // same member scope as the Today tab
   assert.doesNotMatch(html, /sec\("tomorrow"|sec\("week"/);
   assert.match(html, /data-view="admin"/);
   assert.match(html, /data-view="mine"/);
