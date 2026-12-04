@@ -250,7 +250,7 @@ var CORE = (function () {
         tech: /\btechnical\b/i.test(rest) && (round || "Round 1") === "Round 1", poc: poc,
         notes: [notes, isCall ? "Phone call" : ""].concat(extra).filter(Boolean).join(" · ")
       };
-      var k = nm(r.cand) + "|" + nm(r.client) + "|" + date + "|" + time;
+      var k = nm(r.cand) + "|" + nm(r.client) + "|" + date + "|" + time + "|" + r.round;   // two rounds of one job are two interviews
       if (seen[k]) { merged++; var o = seen[k]; if (!o.poc) o.poc = r.poc; if (!o.notes) o.notes = r.notes; if (r.tech) o.tech = true; }
       else { seen[k] = r; rows.push(r); }
     });
@@ -389,6 +389,53 @@ var CORE = (function () {
       if (r.call.toolDriveMemberId === r.member.id) { r.msg = "Already set"; r.same = true; return r; }
       r.ok = !r.msg || /^Time differs/.test(r.msg);
       r.msg = [r.msg, r.fromTeam ? "From team heading" : "", r.call.toolDrive ? "Replaces " + r.call.toolDrive : ""].filter(Boolean).join(". ");
+      return r;
+    });
+  }
+
+  /* Looser "same person", only used between calls at the SAME time (few candidates, so no false
+     match): words in any order ("Biyyala Sai Varshith" = "Sai Varshith B"), or one name written
+     together ("Raghuvardhan Katipelly" = "Raghu Vardhan"). */
+  function looseName(a, b) {
+    if (sameName(a, b)) return true;
+    var A = strip(a).split(" ").filter(Boolean), B = strip(b).split(" ").filter(Boolean);
+    if (!A.length || !B.length) return false;
+    var ja = A.join(""), jb = B.join("");
+    if (Math.min(ja.length, jb.length) >= 6 && (ja.indexOf(jb) === 0 || jb.indexOf(ja) === 0)) return true;
+    if (A.length > B.length) { var t = A; A = B; B = t; }
+    var ok = function (x, y) { return x === y || (x.length === 1 && y[0] === x) || (y.length === 1 && x[0] === y) || (x.length >= 4 && y.indexOf(x) === 0) || (y.length >= 4 && x.indexOf(y) === 0) || (x.length >= 5 && y.length >= 5 && lev(x, y) <= 1); };
+    var used = [], hit = 0, long = 0;
+    A.forEach(function (x) { var k = B.findIndex(function (y, i) { return used.indexOf(i) < 0 && ok(x, y); }); if (k >= 0) { used.push(k); hit++; if (x.length >= 3) long++; } });
+    return hit === A.length && long >= Math.min(2, A.length);
+  }
+  /* Tool Drive list tab: each list line -> the day's call it is about, and the Tool Drive it gives.
+     A (*Name*) tag is the person; no tag = the team heading itself ("HYD Team"). */
+  function tdListMatch(entries, calls, members) {
+    return (entries || []).map(function (e, k) {
+      var r = { k: k, e: e, call: null, member: null, team: "", ok: false, same: false, msg: "" };
+      var at = (calls || []).filter(function (c) { return c.time === e.time && sameName(e.name, c.candidate); });
+      if (!at.length) at = (calls || []).filter(function (c) { return c.time === e.time && looseName(e.name, c.candidate); });
+      if (!at.length) {
+        var mine = (calls || []).filter(function (c) { return sameName(e.name, c.candidate); });
+        if (mine.length === 1) { at = mine; r.msg = "Time differs (interview at " + time12(mine[0].time) + ")"; }
+        else { r.msg = mine.length ? "No interview of this candidate at this time" : "No interview for this candidate on this date"; return r; }
+      }
+      if (at.length > 1) { r.choices = at; r.msg = "Several interviews at this time: pick one"; return r; }
+      r.call = at[0];
+      var c = r.call;
+      if (c.status === "Cancelled") r.msg = (r.msg ? r.msg + ". " : "") + "Interview is Cancelled";
+      if (e.tool) {
+        r.member = findMember(e.tool, members);
+        if (!r.member) { r.msg = (r.msg ? r.msg + ". " : "") + "“" + e.tool + "” is not one person on the Tool Drive list (unknown, or two people share the name)"; return r; }
+        if (c.toolDriveMemberId === r.member.id) { r.same = true; r.msg = "Already set"; return r; }
+      } else {
+        r.team = String(e.grp || "").replace(/[*_]/g, "").replace(/\s+/g, " ").trim();
+        if (!r.team) { r.msg = (r.msg ? r.msg + ". " : "") + "No Tool Drive name and no team heading"; return r; }
+        if (c.toolDriveMemberId) { r.same = true; r.msg = "Keeps " + (c.toolDrive || "its Tool Drive") + " (the team heading does not replace a person)"; return r; }
+        if (nm(c.toolDrive || "") === nm(r.team)) { r.same = true; r.msg = "Already set"; return r; }
+      }
+      r.ok = true;
+      if (c.toolDrive) r.msg = (r.msg ? r.msg + ". " : "") + "Replaces " + c.toolDrive;
       return r;
     });
   }
@@ -540,13 +587,6 @@ var CORE = (function () {
     return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\b(mr|mrs|ms|dr)\b\.?/g, " ")
       .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   }
-  function lev(a, b) {
-    if (a === b) return 0;
-    if (Math.abs(a.length - b.length) > 2) return 9;
-    var d = [];
-    for (var i = 0; i <= a.length; i++) { d[i] = [i]; for (var j = 1; j <= b.length; j++) d[i][j] = i ? Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : j; }
-    return d[a.length][b.length];
-  }
   function candSuggest(name, pool) {
     var q = ckStrip(name).split(" ").filter(Boolean); if (!q.length) return [];
     var qs = q.join(""), seen = {};
@@ -568,7 +608,7 @@ var CORE = (function () {
     }).slice(0, 3);
   }
 
-  return { autoPlan: autoPlan, isNightTime: isNightTime, lineMin: lineMin, candSuggest: candSuggest, clientSuggest: clientSuggest,
+  return { autoPlan: autoPlan, isNightTime: isNightTime, lineMin: lineMin, candSuggest: candSuggest, clientSuggest: clientSuggest, looseName: looseName, tdListMatch: tdListMatch,
     pad: pad, nm: nm, nameKey: nameKey, tcase: tcase, inr: inr, monthLabel: monthLabel, monthLong: monthLong, addDays: addDays,
     listToday: listToday, time12: time12, parseDocList: parseDocList, whatsappToDoc: whatsappToDoc, parseToolDriveList: parseToolDriveList,
     tdRes: tdRes, findMember: findMember, sameName: sameName, headingDate: headingDate, teamOf: teamOf, matchToolDrive: matchToolDrive, groupCalls: groupCalls,
@@ -1099,32 +1139,135 @@ var CORE = (function () {
     };
   }
 
-  /* ---------------- 4. Add Interviews (admin) ---------------- */
-  var ADD = { tab: "doc", text: "", date: "", rows: null, res: null };
+  /* ---------------- 4. Add Interviews (admin) ----------------
+     Two tabs: "Interview list" (the day's list -> new interviews) and "Tool Drive list" (who drives
+     each call -> Tool Drive). Both show a full preview first; nothing is saved until Import / Save. */
+  var ADD = { tab: "list", text: "", date: "", rows: null, res: null };
+  var TDL = { text: "", date: "", rows: null, calls: null, dry: null, res: null };
   function pAdd() {
     members().then(guard(function (mem) {
-      ADD.date = ADD.date || C.listToday();
-      var h = head("Add Interviews", "Paste the day's list from the Google Doc or WhatsApp. Nothing is added until you press Import all.", "");
-      h += '<div class="card"><div class="cb"><div class="tabs" role="group" aria-label="Source">' +
-        [["doc", "Google Doc"], ["wa", "WhatsApp message"]].map(function (t) { return '<button data-t="' + t[0] + '" aria-pressed="' + (ADD.tab === t[0]) + '">' + t[1] + '</button>'; }).join("") + '</div>' +
-        '<p class="muted" style="margin-top:0">' + (ADD.tab === "doc"
-          ? '<b>Import from Google Doc.</b> Paste the daily list or upload it as a text file. Date headings set the day (lines before any heading use the date below). Times before 6:00 AM (like 1:30 AM) stay on that day\'s list as late-night calls.'
-          : '<b>Import from a WhatsApp message.</b> Copy the message (or several) from WhatsApp and paste it here. The “[time, date] Name:” prefix, *bold* / _italic_ marks and numbering are removed; each interview line is read like a Google Doc line, and lines such as “25 Nov 2026” or “25/11/2026” set the day.') + '</p>' +
-        '<textarea id="a_t" rows="9" placeholder="' + (ADD.tab === "doc" ? 'October 5, 2026 (Monday)&#10;Name (UK)(Role) – Interview – Client – 4:00 PM IST – Duration: 60 Mins (2nd Round)-gopi'
-          : '[10:42 am, 25/11/2026] Pradeep: *26 Nov 2026*&#10;1. Name (UK)(Role) - Interview - Client - 4:00 PM IST - Duration: 60 Mins (2nd Round)-gopi') + '">' + esc(ADD.text) + '</textarea>' +
-        '<div class="ctl" style="margin-top:10px"><label class="muted">Date for lines before any heading <input type="date" id="a_d" value="' + esc(ADD.date) + '"></label>' +
-        (ADD.tab === "doc" ? '<input type="file" id="a_f" accept=".txt,text/plain" multiple>' : '') + '<button class="p" id="a_p">Preview import</button></div></div></div><div id="a_r"></div>';
+      ADD.date = ADD.date || C.listToday(); TDL.date = TDL.date || C.listToday();
+      var tab = ADD.tab === "td" ? "td" : "list";
+      var h = head("Add Interviews", tab === "list" ? "Paste the day's interview list, check the preview, then Import all." : "Paste the day's Tool Drive list, check the preview, then Save.", "");
+      h += '<div class="card"><div class="cb"><div class="tabs" role="group" aria-label="List">' +
+        [["list", "1. Interview list"], ["td", "2. Tool Drive list"]].map(function (t) { return '<button data-t="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + '</button>'; }).join("") + '</div>';
+      if (tab === "list") {
+        h += '<p class="muted" style="margin-top:0"><b>Interview list.</b> Pick the date, paste the day\'s numbered list (from the Google Doc or WhatsApp) and press Preview. ' +
+            'Times before 6:00 AM (like 12:30 AM) stay on this date\'s list as late-night calls; lines with no time ("waiting for invite") are added as Date Pending. Date headings in the text, if any, set the day of the lines under them.</p>' +
+          '<div class="ctl" style="margin-bottom:10px"><label class="muted">Date of the list <input type="date" id="a_d" value="' + esc(ADD.date) + '"></label><input type="file" id="a_f" accept=".txt,text/plain" multiple></div>' +
+          '<textarea id="a_t" rows="10" placeholder="1. Name (UK) – Interview – Client - Role – 2:30 PM IST – Duration: 30 Mins (1st Round)&#10;2. Name (Ireland) – Interview – Client - Role – 3:10 PM IST – Duration: 25 Mins (1st Round) (notes)">' + esc(ADD.text) + '</textarea>' +
+          '<div class="ctl" style="margin-top:10px"><button class="p" id="a_p">Preview</button></div></div></div><div id="a_r"></div>';
+      } else {
+        h += '<p class="muted" style="margin-top:0"><b>Tool Drive list.</b> Pick the date, paste the Tool Drive list and press Preview. Under each team heading (<b>*HYD Team*</b>, <b>*Pradeep Anna Team*</b>, …), ' +
+            'a line with a name in brackets — <b>(*Karthikeya*)</b> — gives the call to that person; a line with no name gives it to the team itself (it then shows on that team\'s Assign Interviews). ' +
+            'A call that already has a person keeps it when its line has no name. Add the Interview list first, so the calls are there.</p>' +
+          '<div class="ctl" style="margin-bottom:10px"><label class="muted">Date of the list <input type="date" id="t_d" value="' + esc(TDL.date) + '"></label></div>' +
+          '<textarea id="t_t" rows="10" placeholder="*HYD Team*&#10;Name (UK) - 2:30&#10;Name (UK) - 6:30 (*Karthikeya*)&#10;&#10;*Pradeep Anna Team*&#10;Name - 8:30 (*Avinash*)">' + esc(TDL.text) + '</textarea>' +
+          '<div class="ctl" style="margin-top:10px"><button class="p" id="t_p">Preview</button></div></div></div><div id="t_r"></div>';
+      }
       main().innerHTML = h;
-      Array.prototype.forEach.call(main().querySelectorAll("[data-t]"), function (b) { b.onclick = function () { ADD.text = document.getElementById("a_t").value; ADD.tab = b.dataset.t; ADD.rows = null; pAdd(); }; });
-      var f = document.getElementById("a_f");
-      if (f) f.onchange = function () { Promise.all(Array.prototype.map.call(f.files, function (x) { return x.text(); })).then(function (t) { document.getElementById("a_t").value = t.join("\n\n"); preview(mem); }); };
-      document.getElementById("a_p").onclick = function () { preview(mem); };
-      if (ADD.rows) drawAdd();
+      Array.prototype.forEach.call(main().querySelectorAll("[data-t]"), function (b) {
+        b.onclick = function () {
+          var a = document.getElementById("a_t"), t = document.getElementById("t_t");
+          if (a) ADD.text = a.value; if (t) TDL.text = t.value;
+          ADD.tab = b.dataset.t; pAdd();
+        };
+      });
+      if (tab === "list") {
+        var f = document.getElementById("a_f");
+        f.onchange = function () { Promise.all(Array.prototype.map.call(f.files, function (x) { return x.text(); })).then(function (t) { document.getElementById("a_t").value = t.join("\n\n"); preview(mem); }); };
+        document.getElementById("a_p").onclick = function () { preview(mem); };
+        if (ADD.rows) drawAdd();
+      } else {
+        document.getElementById("t_p").onclick = function () { tdPreview(mem); };
+        document.getElementById("t_d").onchange = function () { TDL.date = this.value || C.listToday(); TDL.rows = null; document.getElementById("t_r").innerHTML = ""; };
+        if (TDL.rows) drawTd(mem);
+      }
     })).catch(guard(fail));
+  }
+
+  /* Tool Drive list: match the lines to the day's calls, ask the database what each would do (dry run), show it all */
+  var TDRES = { assigned: ["Will be set", "added", "Set"], changed: ["Will change", "rescheduled", "Changed"], unchanged: ["No change", "mute", "No change"],
+    kept_existing: ["Keeps its person", "mute", "Kept"], other_team: ["Another team's call: not changed", "bad", "Not changed"],
+    person_in_other_team: ["Person of another team: not set", "bad", "Not set"], unknown_person: ["Unknown person", "bad", "Not set"],
+    rescheduled: ["Interview is Rescheduled", "bad", "Not set"], other_day: ["Not on this date", "bad", "Not set"], not_found: ["Interview not found", "bad", "Not set"] };
+  function tdPayload() {
+    return TDL.rows.filter(function (r) { return r.ok; }).map(function (r) { return { interviewId: r.call.id, memberId: r.member ? r.member.id : null, team: r.member ? null : r.team }; });
+  }
+  function tdPreview(mem) {
+    TDL.text = document.getElementById("t_t").value; TDL.date = document.getElementById("t_d").value || C.listToday();
+    var el = document.getElementById("t_r"), entries = C.parseToolDriveList(TDL.text);
+    TDL.res = null; TDL.dry = null;
+    if (!entries.length) { TDL.rows = null; el.innerHTML = '<div class="card"><div class="cb err">No Tool Drive lines found. Each line needs the candidate and a time, like “Name (UK) - 6:30 (*Karthikeya*)”.</div></div>'; return; }
+    el.innerHTML = '<div class="card"><div class="empty">Matching ' + entries.length + ' lines with the calls of ' + esc(TDL.date) + '…</div></div>';
+    rpc("cp_list_calls", { p_date: TDL.date }).then(function (calls) {
+      TDL.calls = calls || []; TDL.rows = C.tdListMatch(entries, TDL.calls, mem);
+      var p = tdPayload();
+      return p.length ? rpc("cp_apply_tool_drive_list", { p_date: TDL.date, p_rows: p, p_dry: true }).then(function (x) { TDL.dry = x; }) : null;
+    }).then(function () { drawTd(mem); }).catch(function (e) {
+      el.innerHTML = '<div class="card"><div class="cb err">' + (/cp_list_calls|cp_apply_tool_drive_list/.test(e.message) ? "The Tool Drive list is not set up yet. Run the SQL file 20261204000009_callpilots_tool_drive_list.sql in Supabase." : esc(e.message)) + '</div></div>';
+    });
+  }
+  function drawTd(mem) {
+    var el = document.getElementById("t_r"); if (!el || !TDL.rows) return;
+    var done = !!TDL.res, byId = {};
+    ((TDL.res || TDL.dry || {}).rows || []).forEach(function (x) { byId[x.interviewId] = x; });
+    var willSet = TDL.rows.filter(function (r) { var s = r.ok && byId[r.call.id]; return s && (s.result === "assigned" || s.result === "changed"); }).length;
+    var probs = TDL.rows.filter(function (r) { return !r.ok && !r.same; }).length;
+    var used = {}; TDL.rows.forEach(function (r) { if (r.call) used[r.call.id] = 1; });
+    var left = TDL.calls.filter(function (c) { return !used[c.id]; });
+    var callCells = function (c) {
+      return '<td data-l="Time"><b>' + C.time12(c.time) + '</b><div class="muted">' + esc(c.duration ? c.duration + " min" : "") + '</div></td>' +
+        '<td data-l="Candidate"><b>' + esc(c.candidate) + '</b></td><td data-l="Interview">' + esc(c.client) + (c.role ? '<div class="muted">' + esc(c.role) + '</div>' : '') + '</td>' +
+        '<td data-l="Round">' + esc(c.round) + '<div class="muted">' + esc(c.type || "") + '</div></td><td data-l="Status">' + esc(c.status) + '</td>' +
+        '<td data-l="Tool Drive now">' + (c.toolDrive ? esc(c.toolDrive) : '<span class="muted">—</span>') + '</td>';
+    };
+    var h = '<div class="card"><div class="ch"><div><b>' + (done ? "Saved" : "Preview") + ' · ' + esc(TDL.date) + '</b><small>' + TDL.rows.length + ' Tool Drive lines · ' +
+        (done ? TDL.res.set + ' set' : willSet + ' will be set') + ' · ' + probs + ' need a look · ' + TDL.calls.length + ' calls on this date</small></div>' +
+      (done ? '<button id="t_n">New Tool Drive list</button>' : '<button class="p" id="t_go"' + (willSet ? '' : ' disabled') + '>Save ' + willSet + ' Tool Drive' + (willSet === 1 ? '' : 's') + '</button>') + '</div>' +
+      '<div class="cb scroll"><table class="resp"><thead><tr><th>List line</th><th>Time</th><th>Candidate</th><th>Interview</th><th>Round</th><th>Status</th><th>Tool Drive now</th><th>New Tool Drive</th><th>Result</th></tr></thead><tbody>' +
+      TDL.rows.map(function (r) {
+        var line = '<td data-l="List line"><b>' + esc(r.e.name) + '</b> · ' + C.time12(r.e.time) + '<div class="muted">' + esc(String(r.e.grp || "").replace(/[*_]/g, "")) + (r.e.first ? ' · Candidate 1st interview' : '') + '</div></td>';
+        if (!r.call) {
+          var pick = r.choices ? '<select data-tp="' + r.k + '" aria-label="Which interview"><option value="">Pick the interview…</option>' + r.choices.map(function (c) { return '<option value="' + c.id + '">' + esc(c.client + (c.role ? " – " + c.role : "") + " · " + c.round) + '</option>'; }).join("") + '</select>' : '';
+          return '<tr>' + line + '<td colspan="7">' + (pick || '<span class="muted">—</span>') + '</td><td data-l="Result"><span class="pill ' + (r.choices ? 'w' : 'bad') + '">' + esc(r.msg) + '</span></td></tr>';
+        }
+        var s = byId[r.call.id], R = r.ok && s ? (TDRES[s.result] || [s.result, "mute", s.result]) : null;
+        var res = R ? '<span class="pill ' + R[1] + '">' + esc(done ? R[2] : R[0]) + '</span>' : r.same ? '<span class="pill mute">No change</span>' : '<span class="pill bad">Not set</span>';
+        return '<tr>' + line + callCells(r.call) + '<td data-l="New Tool Drive"><b>' + esc(r.member ? r.member.name : r.team || "—") + '</b>' + (r.member && r.member.team ? '<div class="muted">' + esc(r.member.team) + '</div>' : '') + '</td>' +
+          '<td data-l="Result">' + res + (r.msg ? '<div class="muted" style="font-size:12px">' + esc(r.msg) + '</div>' : '') + '</td></tr>';
+      }).join("") + '</tbody></table></div></div>';
+    h += '<div class="card"><div class="ch"><div><b>Calls of ' + esc(TDL.date) + ' not in this Tool Drive list</b><small>' + left.length + ' call' + (left.length === 1 ? '' : 's') + ' · they keep their Tool Drive</small></div></div>' +
+      (left.length ? '<div class="cb scroll"><table class="resp"><thead><tr><th>Time</th><th>Candidate</th><th>Interview</th><th>Round</th><th>Status</th><th>Tool Drive now</th></tr></thead><tbody>' +
+        left.map(function (c) { return '<tr>' + callCells(c) + '</tr>'; }).join("") + '</tbody></table></div>' : '<div class="cb"><div class="empty">Every call of this date is in the list.</div></div>') + '</div>';
+    el.innerHTML = h;
+    Array.prototype.forEach.call(el.querySelectorAll("[data-tp]"), function (s) {
+      s.onchange = function () {
+        var k = +s.dataset.tp, c = TDL.calls.find(function (x) { return String(x.id) === s.value; }); if (!c) return;
+        var m = C.tdListMatch([Object.assign({}, TDL.rows[k].e, { time: c.time, name: c.candidate })], [c], mem)[0];
+        m.k = k; m.e = TDL.rows[k].e; TDL.rows[k] = m;
+        var p = tdPayload();
+        (p.length ? rpc("cp_apply_tool_drive_list", { p_date: TDL.date, p_rows: p, p_dry: true }).then(function (x) { TDL.dry = x; }) : Promise.resolve()).then(function () { drawTd(mem); }, function (e) { toast(e.message); });
+      };
+    });
+    var go = document.getElementById("t_go");
+    if (go) go.onclick = function () {
+      if (!confirm("Save the Tool Drive of " + willSet + " call(s)?")) return;
+      go.disabled = true; go.textContent = "Saving…";
+      rpc("cp_apply_tool_drive_list", { p_date: TDL.date, p_rows: tdPayload(), p_dry: false }).then(function (x) {
+        TDL.res = x; toast(x.set + " Tool Drive" + (x.set === 1 ? "" : "s") + " saved" + (x.notApplied ? ", " + x.notApplied + " not applied" : ""));
+        return rpc("cp_list_calls", { p_date: TDL.date }).then(function (calls) {
+          var byCall = {}; (calls || []).forEach(function (c) { byCall[c.id] = c; });
+          TDL.calls = calls || []; TDL.rows.forEach(function (r) { if (r.call && byCall[r.call.id]) r.call = byCall[r.call.id]; });
+        }, function () {});
+      }).then(function () { drawTd(mem); }).catch(function (e) { go.disabled = false; go.textContent = "Save"; toast(e.message); });
+    };
+    var nw = document.getElementById("t_n"); if (nw) nw.onclick = function () { TDL = { text: "", date: TDL.date, rows: null, calls: null, dry: null, res: null }; pAdd(); };
   }
   function preview(mem) {
     ADD.text = document.getElementById("a_t").value; ADD.date = document.getElementById("a_d").value || C.listToday();
-    var src = ADD.tab === "wa" ? C.whatsappToDoc(ADD.text) : ADD.text;
+    // a WhatsApp copy ("[10:42 am, 25/11/2026] Name: ...") is cleaned first; a Google Doc copy is read as it is
+    var src = /^s*[d{1,2}:d{2}[^]]*]/m.test(ADD.text) ? C.whatsappToDoc(ADD.text) : ADD.text;
     var p = C.parseDocList(src, { today: C.listToday(), date: ADD.date, pocNames: mem.map(function (m) { return m.name; }) });
     ADD.parsed = p; ADD.rows = p.rows; ADD.res = null;
     if (!p.rows.length) { document.getElementById("a_r").innerHTML = '<div class="card"><div class="cb err">No interview lines found. Paste the list including the date headings.</div></div>'; return; }
@@ -1144,13 +1287,13 @@ var CORE = (function () {
       ' · ' + (r.added + r.rescheduled) + (done ? ' added' : ' will be added') + ' · ' + r.skipped + ' skipped' + (r.failed ? ' · ' + r.failed + ' failed' : '') + (r.rows.filter(function (x) { return x.roleLeftEmpty; }).length ? ' · ' + r.rows.filter(function (x) { return x.roleLeftEmpty; }).length + ' with the role left empty' : '') + '</small></div>' +
       (done ? '<button id="a_n">New import</button>' : '<button class="p" id="a_go"' + ((r.added + r.rescheduled) ? '' : ' disabled') + '>Import all</button>') + '</div>' +
       (p.skipped.length ? '<div class="cb err" style="font-size:12px">' + p.skipped.length + ' numbered line' + (p.skipped.length === 1 ? " was" : "s were") + ' not recognised: ' + p.skipped.slice(0, 5).map(esc).join(" · ") + '</div>' : '') +
-      '<div class="cb scroll"><table class="resp"><thead><tr><th>Date</th><th>Time</th><th>Candidate</th><th>Role</th><th>Client</th><th>Round</th><th>POC</th><th>Result</th><th></th></tr></thead><tbody>' +
+      '<div class="cb scroll"><table class="resp"><thead><tr><th>#</th><th>Date</th><th>Time</th><th>Candidate</th><th>Client</th><th>Role</th><th>Round</th><th>Type</th><th>Duration</th><th>Notes</th><th>Result</th><th></th></tr></thead><tbody>' +
       ADD.rows.map(function (x, i) {
         var s = r.rows[i] || {}, R = RES[s.result] || [s.result, "mute"];
         var canRs = !done && s.sameRound;
-        return '<tr><td data-l="Date">' + esc(x.date) + '</td><td data-l="Time">' + C.time12(x.time) + '</td><td data-l="Candidate"><b>' + esc(x.cand) + '</b>' + (x.loc ? ' <small class="muted">(' + esc(x.loc) + ')</small>' : '') + '</td>' +
-          '<td data-l="Role">' + (s.roleLeftEmpty ? '<span class="muted">—</span>' : esc(x.role || "—")) + '</td><td data-l="Client">' + esc(x.client) + '</td><td data-l="Round">' + esc(x.round) + (x.roundGiven ? '' : ' <small class="muted">(not in line)</small>') + (x.tech ? ' <span class="pill">Technical</span>' : '') + '</td>' +
-          '<td data-l="POC">' + esc(x.poc || "—") + '</td><td data-l="Result"><span class="pill ' + R[1] + '">' + esc(R[0]) + '</span>' + (s.roleLeftEmpty ? ' <span class="pill w" title="The role in the list is not one already used on interviews, so it is left empty. The interview is still added.">Role left empty: ' + esc(s.roleLeftEmpty) + '</span>' : '') + (s.newCandidate ? ' <span class="pill w" title="Added as a new candidate (name only); the interview card in TTOP asks to check it">New candidate</span>' : '') + (s.newClient ? ' <span class="pill w" title="Added as a new client; the interview card in TTOP asks to check it">New client</span>' : '') + (s.sameRound ? ' <span class="pill w" title="This round is already in the portal. Added as a separate interview unless you press It is a reschedule">Same round exists</span>' : '') + (s.message ? '<div class="muted" style="font-size:12px">' + esc(s.message) + '</div>' : '') + (x.notes ? '<div class="muted" style="font-size:12px">' + esc(x.notes) + '</div>' : '') + '</td>' +
+        return '<tr><td data-l="#" class="muted">' + (i + 1) + '</td><td data-l="Date">' + esc(x.date) + '</td><td data-l="Time">' + (x.time ? C.time12(x.time) : '<span class="pill w">Date Pending</span>') + '</td><td data-l="Candidate"><b>' + esc(x.cand) + '</b>' + (x.loc ? ' <small class="muted">(' + esc(x.loc) + ')</small>' : '') + '</td>' +
+          '<td data-l="Client">' + esc(x.client) + '</td><td data-l="Role">' + (s.roleLeftEmpty ? '<span class="muted">—</span>' : esc(x.role || "—")) + '</td><td data-l="Round">' + esc(x.round) + (x.roundGiven ? '' : ' <small class="muted">(not in line)</small>') + (x.tech ? ' <span class="pill">Technical</span>' : '') + '</td>' +
+          '<td data-l="Type">' + esc(x.type || "") + '</td><td data-l="Duration">' + esc(x.dur ? x.dur + " min" : "—") + '</td><td data-l="Notes">' + esc(x.notes || "") + (x.poc ? '<div class="muted">POC: ' + esc(x.poc) + '</div>' : '') + '</td><td data-l="Result"><span class="pill ' + R[1] + '">' + esc(R[0]) + '</span>' + (s.roleLeftEmpty ? ' <span class="pill w" title="The role in the list is not one already used on interviews, so it is left empty. The interview is still added.">Role left empty: ' + esc(s.roleLeftEmpty) + '</span>' : '') + (s.newCandidate ? ' <span class="pill w" title="Added as a new candidate (name only); the interview card in TTOP asks to check it">New candidate</span>' : '') + (s.newClient ? ' <span class="pill w" title="Added as a new client; the interview card in TTOP asks to check it">New client</span>' : '') + (s.sameRound ? ' <span class="pill w" title="This round is already in the portal. Added as a separate interview unless you press It is a reschedule">Same round exists</span>' : '') + (s.message ? '<div class="muted" style="font-size:12px">' + esc(s.message) + '</div>' : '') + '</td>' +
           '<td>' + (canRs ? '<button class="sm" data-rs="' + i + '">It is a reschedule</button>' : x.mode === "reschedule" && !done ? '<button class="sm" data-un="' + i + '">Not a reschedule</button>' : '') + '</td></tr>';
       }).join("") + '</tbody></table></div><div class="cb muted" style="font-size:12px">Every interview is added directly to Interviews. A candidate or client that is not in the portal yet is created (tags “New candidate” / “New client”), and a round that already exists is added as a separate interview (tag “Same round exists”, or press It is a reschedule). The interview card in TTOP then asks to check them, with similar names suggested. An identical interview is never added twice, so importing the same list again adds nothing. A role that is not in the list (not used on any interview yet) is left empty and the interview is still added. Lines with no time are saved as Date Pending.</div></div>';
     el.innerHTML = h;

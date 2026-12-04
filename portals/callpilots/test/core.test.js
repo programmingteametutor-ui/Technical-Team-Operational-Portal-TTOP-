@@ -468,3 +468,31 @@ test('import check: "Did you mean" candidates and clients, like the TTOP card', 
   assert.match(SQL, /create or replace function public\.cp_import_fix\(p_id bigint, p_action text, p_value text default null\)/);
   assert.match(SQL, /'check', public\.cp_check_tidy\(i\.import_check\) - 'by'/);
 });
+
+test('Interview list: two rounds of one job on one day are two interviews', () => {
+  const p = CORE.parseDocList('1. Ravi Testname – Interview – Acme Corp – Analyst – waiting for invite\n2. Ravi Testname – Interview – Acme Corp – Analyst – waiting for invite (2nd round)', { today: '2026-12-04', date: '2026-12-04', pocNames: [] });
+  assert.equal(p.rows.length, 2);
+  assert.deepEqual(p.rows.map(r => r.round).sort(), ['Round 1', 'Round 2']);
+});
+
+test('Tool Drive list tab: tag = person, no tag = the team heading, same-time names matched loosely', () => {
+  assert.ok(CORE.looseName('Biyyala Sai Varshith', 'Sai Varshith B'));
+  assert.ok(CORE.looseName('RAGHUVARDHAN KATIPELLY', 'Raghu Vardhan'));
+  assert.ok(!CORE.looseName('Ravi Kumar', 'Kiran Rao'));
+  const calls = [
+    { id: 1, time: '17:00', candidate: 'Sai Varshith B', client: 'Acme', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null },
+    { id: 2, time: '18:30', candidate: 'Udaya Testa', client: 'Beta', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null },
+    { id: 3, time: '00:10', candidate: 'Raghu Vardhan', client: 'Gamma', status: 'Scheduled', toolDrive: 'Arun Sample', toolDriveMemberId: 9 },
+    { id: 4, time: '00:30', candidate: 'Meena Demo', client: 'Delta', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null },
+    { id: 5, time: '00:30', candidate: 'Meena Demo', client: 'Epsilon', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null }];
+  const mem = [{ id: 7, name: 'Kiran Example' }, { id: 9, name: 'Arun Sample' }];
+  const e = CORE.parseToolDriveList('*HYD Team*\nBiyyala Sai Varshith (UK) - 5:00\nUdaya Testa (UK) - 6:30 (*Kiran Example*)\n\n*Pradeep Anna Team*\nKavya Sample - 10:00\nRAGHUVARDHAN KATIPELLY - 12:10\nMeena Demo - 12:30');
+  const m = CORE.tdListMatch(e, calls, mem);
+  assert.equal(m[0].call.id, 1); assert.equal(m[0].team, 'HYD Team'); assert.ok(m[0].ok);
+  assert.equal(m[1].member.id, 7); assert.ok(m[1].ok);
+  assert.ok(!m[2].call && !m[2].ok);                                    // no interview for this line
+  assert.equal(m[3].call.id, 3); assert.ok(!m[3].ok && m[3].same);      // a person already drives it: the heading does not replace them
+  assert.ok(m[4].choices && m[4].choices.length === 2 && !m[4].ok);     // two interviews at 12:30 AM: the page asks which one
+  assert.match(SQL, /create or replace function public\.cp_apply_tool_drive_list\(p_date date, p_rows jsonb, p_dry boolean default false\)/);
+  assert.match(html, /\["list", "1\. Interview list"\], \["td", "2\. Tool Drive list"\]/);
+});
