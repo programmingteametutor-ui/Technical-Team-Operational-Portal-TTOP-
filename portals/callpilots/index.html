@@ -1176,9 +1176,9 @@ var CORE = (function () {
           '<textarea id="' + id + '" rows="14" style="flex:1" placeholder="' + ph + '">' + esc(val) + '</textarea></div>';
       };
       h += '<div class="card"><div class="cb"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px">' +
-        box("a_t", 1, "Interview list", 'The numbered list from the Google Doc or WhatsApp. Times before 6:00 AM stay on this date as late-night calls; lines with no time ("waiting for invite") are added as Date Pending.',
+        box("a_t", 1, "Interview list", 'The numbered list from the Google Doc or WhatsApp. Times before 6:00 AM stay on this date as late-night calls; lines with no time ("waiting for invite") are added as Date Pending. An interview already in the portal is skipped and Preview says why; a line that gives the time of a Date Pending interview updates that interview.',
           '1. Name (UK) – Interview – Client - Role – 2:30 PM IST – Duration: 30 Mins (1st Round)&#10;2. Name (Ireland) – Interview – Client - Role – 3:10 PM IST – Duration: 25 Mins (1st Round) (notes)', ADD.text) +
-        box("t_t", 2, "Tool Drive list", 'Under each team heading (*HYD Team*, *Pradeep Anna Team*, …) a name in brackets — (*Karthikeya*) — gives the call to that person; no name gives it to the team (it then shows on that team\'s Assign Interviews).',
+        box("t_t", 2, "Tool Drive list", 'Under each team heading (*HYD Team*, *Pradeep Anna Team*, …) a name in brackets after the time — (Karthikeya) or (*Karthikeya*) — gives the call to that person; no name gives it to the team (it then shows on that team\'s Assign Interviews). Times without AM/PM are fine (12:30 also finds 12:30 AM). A call listed twice is skipped the second time, with the reason.',
           '*HYD Team*&#10;Name (UK) - 2:30&#10;Name (UK) - 6:30 (*Karthikeya*)&#10;&#10;*Pradeep Anna Team*&#10;Name - 8:30 (*Avinash*)', ADD.tdText) +
         '</div><div class="ctl" style="margin-top:12px"><input type="file" id="a_f" accept=".txt,text/plain" multiple aria-label="Upload the Interview list as a text file">' +
         '<button class="p" id="a_p">Preview</button><button id="a_c">Clear</button></div></div></div><div id="a_r"></div>';

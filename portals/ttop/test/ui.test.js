@@ -134,3 +134,26 @@ test('reschedule: the new copy is inserted as a new interview (it must not carry
   const o = { id: 5, db: 1, srcT: 't', feedback: 'ok', placement: 'Placed' }, n = rsCopy({ ...o, id: 1e9 + 1, prev: 5 });
   assert.equal(n.db, undefined); assert.equal(n.srcT, undefined); assert.equal(n.feedback, ''); assert.equal(o.db, 1);
 });
+
+/* ---------- Add Interviews and Tool Drive list: same rules as Call Pilots ---------- */
+test('Tool Drive list: (Name) without asterisks, times without AM/PM, a repeated candidate kept so it is skipped with a reason', () => {
+  const code = html.slice(html.indexOf('const tdName='), html.indexOf('const tdO='));
+  const nm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(), pad = n => String(n).padStart(2, '0');
+  const tcase = s => s.replace(/\s+/g, ' ').trim().replace(/(^|\s)(\S)/g, (a, b, c) => b + c.toUpperCase());
+  const team = [{ name: 'Pradeep Anna' }, { name: 'Naresh' }, { name: 'Avinash' }], pfind = n => team.find(t => nm(t.name) == nm(n));
+  const tdParse = new Function('nm', 'pad', 'tcase', 'team', 'pfind', code + '\nreturn tdParse;')(nm, pad, tcase, team, pfind);
+  const e = tdParse('Pradeep Anna Team\nHAVILA PENUMAKA - 12:30 (Pradeep Anna)\n\nHYD Team\nSushmitha Basavaraju (UK) - 10:45\n\nPradeep Anna Team\nSushmitha Kamani - 12:30 (Naresh)\n\nHYD Team\nSushmitha Kamani - 12:30 (Avinash)\nSushmitha Kamani - 12:30 (Avinash)');
+  assert.equal(e.length, 4);
+  assert.equal(e[0].tool, 'Pradeep Anna'); assert.equal(e[0].ampm, false);
+  assert.equal(e[1].tool, ''); assert.equal(e[1].name, 'Sushmitha Basavaraju');
+  assert.deepEqual(e.slice(2).map(x => x.tool), ['Naresh', 'Avinash']);
+  assert.match(html, /ex=ls\.filter\(i=>i\.time==e\.time\|\|\(!!alt&&i\.time==alt\)\)/);   // "12:30" also finds 12:30 AM
+  assert.match(html, /r\.msg='Skipped: this interview is already in the Tool Drive list \(line '/);
+  assert.match(html, /return r\}\);tdDup\(\);tdP\(\)\}/);
+});
+test('Add Interviews paste: a line with the time of a Date Pending interview updates it instead of being skipped', () => {
+  assert.match(html, /bpDP=r=>!r\.time\|\|!r\.date\|\|r\.rsId\?null:I\.find\(x=>x\.status=='Date Pending'&&!x\.date/);
+  assert.equal((html.match(/else if\(bpDP\(r\)\)\{r\.dpId=bpDP\(r\)\.id;r\.fl\.push\(BPDPF\)\}\r?\nelse if\(dupI\(r\)\)/g) || []).length, 2);   // first check and re-check, before "Already exists"
+  assert.match(html, /if\(r\.dpId\)\{const d=I\.find\(x=>x\.id==r\.dpId&&x\.status=='Date Pending'&&!x\.date\);if\(!d\|\|dupI\(r,d\.id\)\)\{skd\+\+;return\}\r?\nd\.date=r\.date;d\.time=r\.time;/);
+  assert.ok(!/Already exists \(date pending\)/.test(html.slice(html.indexOf('BPDPF='), html.indexOf('bpSR='))));
+});
