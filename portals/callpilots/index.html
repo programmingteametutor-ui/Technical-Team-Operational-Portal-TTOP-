@@ -657,9 +657,9 @@ var CORE = (function () {
 
   /* ---------------- 3. My calls ----------------
      Handler: their own calls. Admin: ALL calls of their team(s) plus calls nobody drives yet
-     (super admin: every call), filter by handler or "not assigned yet", and quick buttons to
+     (super admin: every call; never calls with no Tool Drive yet), filter by handler, and quick buttons to
      Add Interviews and Assign Interviews. */
-  var CF = "";   // admin filter: "" = all, "__un" = not assigned yet, or a member id
+  var CF = "";   // admin filter: "" = all, or a member id
   function pCalls() {
     /* Admin view: only the calls of the admin's team(s), i.e. calls whose Tool Drive is in HYD or
        Pradeep Anna. An admin of both teams (or a super admin) picks HYD, Pradeep Anna or both.
@@ -675,6 +675,8 @@ var CORE = (function () {
       var d = r[0], calls = d.calls;
       // a call's team: its Tool Drive person's team, or the team named as Tool Drive ("HYD Team")
       var teamOfCall = function (c) { return c.team || (/\bteam\b/i.test(c.toolDrive || "") ? C.teamOf(c.toolDrive, ME.teams || []) : ""); };
+      // calls with no Tool Drive yet are not shown here: they are only on Assign Interviews
+      calls = calls.filter(function (c) { return c.toolDriveMemberId || c.toolDrive; });
       if (ME.isAdmin) calls = calls.filter(function (c) { return sel.indexOf(teamOfCall(c)) >= 0; });
       var g = C.groupCalls(calls);
       var ctl = ME.isAdmin
@@ -687,13 +689,11 @@ var CORE = (function () {
       var h = head(title, sub, ctl + '<button id="c_r">Refresh</button>');
       if (!d.all && !d.memberId) h += '<div class="card"><div class="empty">' + (ME.isAdmin ? "This handler is not in your team." : "Your login is not linked to the Tool Drive list yet. Ask an admin to give you a Call Pilots team on People (home page).") + '</div></div>';
       else {
-        var un = d.all ? d.calls.filter(function (c) { return !c.toolDriveMemberId && !c.toolDrive && c.group === "today" && c.status !== "Cancelled"; }).length : 0;
         var sec = function (key, label, hint) {
           var L = g[key];
           return '<div class="grp">' + label + ' <span class="pill' + (key === "notUpdated" && L.length ? " w" : "") + '">' + L.length + '</span>' + (hint ? '<small class="muted" style="font-weight:400">' + hint + '</small>' : '') + '</div>' +
             (L.length ? '<div class="calls">' + L.map(callCard).join("") + '</div>' : '<div class="muted" style="font-size:13px">Nothing here.</div>');
         };
-        if (un) h += '<div class="note">' + un + ' call' + (un === 1 ? "" : "s") + ' today ' + (un === 1 ? "has" : "have") + ' no Tool Drive yet. <a href="#assign">Assign Interviews</a></div>';
         h += '<div class="card"><div class="cb">' + sec("today", "Today") +
           sec("notUpdated", "Past calls not updated", "Mark them Completed or Cancelled") + '</div></div>' +
           '<div class="note">Calls after midnight (before 6:00 AM) stay on the previous day\'s list, as in TTOP.</div>';
@@ -708,7 +708,7 @@ var CORE = (function () {
   function callCard(c) {
     var mine = c.myPart === "Tool Drive" || ME.isAdmin, open = c.status === "Scheduled" || c.status === "Date Pending", past = c.date <= C.listToday();
     var who = c.myPart === "All"
-      ? (c.toolDrive ? 'Tool Drive: <b>' + esc(c.toolDrive) + '</b>' + (c.team && isCpTeam(c.team) ? ' · ' + esc(c.team) : '') : '<span class="pill w">Not assigned yet</span>')
+      ? (c.toolDrive ? 'Tool Drive: <b>' + esc(c.toolDrive) + '</b>' + (c.team && isCpTeam(c.team) ? ' · ' + esc(c.team) : '') : '')
       : esc(c.myPart) + (c.myPart !== "Tool Drive" && c.toolDrive ? ' · Tool Drive: ' + esc(c.toolDrive) : '');
     return '<div class="call"><div class="top"><div><div class="t">' + C.time12(c.time) + ' <small class="muted" style="font-weight:500">' + esc(c.date) + ' · ' + nf(c.duration) + ' min</small></div>' +
       '<div class="who">' + esc(c.candidate) + '</div><div class="meta">' + esc(c.client) + (c.role ? ' · ' + esc(c.role) : '') + ' · ' + esc(c.round) + ' · ' + esc(c.type) + '</div>' +
