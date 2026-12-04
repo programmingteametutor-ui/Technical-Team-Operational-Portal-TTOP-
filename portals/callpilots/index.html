@@ -390,6 +390,7 @@ var CORE = (function () {
           or stays open if they are busy or on leave.
        3. Other calls, earliest first, go to a free person of the team (no overlap with their calls):
           the fewest calls today; for night calls the fewest night calls this week first.
+       Busy slots (opts.busy: { memberId, time, duration }) keep a person busy like a call, without counting as one.
        4. The team lead (the person named like the team, e.g. "Pradeep Anna") only takes a call when
           everyone else is busy. If nobody is free the call stays open.
      calls: every call of the day (for who is busy); pending: the calls to fill; people: the team. */
@@ -418,6 +419,10 @@ var CORE = (function () {
     (calls || []).forEach(function (c) {   // 1. existing assignments
       if (!c.toolDriveMemberId || busy[c.toolDriveMemberId] === undefined || c.status === "Cancelled" || c.status === "Rescheduled") return;
       var sp = span(c); load[c.toolDriveMemberId]++; if (sp) busy[c.toolDriveMemberId].push(sp);
+    });
+    (opts.busy || []).forEach(function (b) {   // busy slots (meetings, breaks): busy, but not a call
+      if (busy[b.memberId] === undefined) return;
+      var sp = span(b); if (sp) busy[b.memberId].push(sp);
     });
     var todo = pending.slice().sort(function (a, b) { return lineMin(a.time) - lineMin(b.time); });
     var rest = [];
@@ -920,12 +925,18 @@ var CORE = (function () {
     if (STATE.team && (ME.teams || []).indexOf(STATE.team) < 0) STATE.team = "";
     var team = STATE.team || ((ME.teams || []).length === 1 ? ME.teams[0] : "");
     loading("Assign Interviews", "Calls that still need a Tool Drive");
-    Promise.all([members(), rpc("cp_day_calls", { p_date: ASG.date })]).then(guard(function (r) {
-      var mem = r[0], day = r[1];
+    var slotsCall = rpc("cp_busy_slots", { p_date: ASG.date }).then(function (x) { return { list: x || [], ok: true }; }, function () { return { list: [], ok: false }; });
+    Promise.all([members(), rpc("cp_day_calls", { p_date: ASG.date }), slotsCall]).then(guard(function (r) {
+      var mem = r[0], day = r[1], slotsOk = r[2].ok;
       var people = mem.filter(function (m) { return m.isCallPilot && (team ? m.team === team : (ME.teams || []).indexOf(m.team) >= 0); })
         .sort(function (a, b) { return (a.team || "").localeCompare(b.team || "") || a.name.localeCompare(b.name); });
       var L = day.filter(function (c) { return needsTd(c, mem, team ? [team] : (ME.teams || [])); });
-      var busy = function (m, c) { return day.some(function (x) { return x.id !== c.id && x.toolDriveMemberId === m.id && x.time === c.time && x.status !== "Cancelled"; }); };
+      var slots = r[2].list.filter(function (b) { return people.some(function (p) { return p.id === b.memberId; }); });
+      var inSlot = function (m, c) {
+        var s = C.lineMin(c.time), e = s + (Number(c.duration) || 30);
+        return s >= 0 && slots.some(function (b) { var bs = C.lineMin(b.time); return b.memberId === m.id && s < bs + b.duration && e > bs; });
+      };
+      var busy = function (m, c) { return inSlot(m, c) || day.some(function (x) { return x.id !== c.id && x.toolDriveMemberId === m.id && x.time === c.time && x.status !== "Cancelled"; }); };
       var ctl = '<label class="muted">Date <input type="date" id="s_d" value="' + esc(ASG.date) + '"></label>' +
         ((ME.teams || []).length > 1 ? '<select id="s_team" aria-label="Team"><option value="">Choose the team…</option>' +
           ME.teams.map(function (t) { return '<option' + (t === team ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") + '</select>' : '') +
@@ -940,6 +951,21 @@ var CORE = (function () {
         '<div class="cb" style="display:flex;flex-wrap:wrap;gap:8px 16px"><span class="muted">On leave:</span>' + people.map(function (p) {
           return '<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-leave="' + p.id + '"' + (onLeave.indexOf(String(p.id)) >= 0 ? " checked" : "") + '>' + esc(p.name) + '</label>';
         }).join("") + '</div></div>';
+      if (team) h += '<div class="card"><div class="ch"><div><b>Busy slots</b><small>Times a person cannot drive a call (meeting, class, break). ' +
+          'Auto assign never gives them a call that overlaps. "Every day" slots apply to every date, like the Call Tracker\'s BusySlots sheet.</small></div></div><div class="cb">' +
+        (!slotsOk ? '<div class="cb err">Busy slots are not set up yet. Run the SQL file 20261204000002_callpilots_busy_slots.sql in Supabase.</div>' :
+          (slots.length ? '<table class="resp"><thead><tr><th>Person</th><th>From</th><th>To</th><th>When</th><th>Note</th><th></th></tr></thead><tbody>' + slots.map(function (b) {
+            var end = C.lineMin(b.time) + b.duration, et = C.pad(Math.floor(end / 60) % 24) + ":" + C.pad(end % 60);
+            return '<tr><td data-l="Person"><b>' + esc(b.name) + '</b></td><td data-l="From">' + C.time12(b.time) + '</td><td data-l="To">' + C.time12(et) + '</td>' +
+              '<td data-l="When">' + (b.day ? esc(b.day) : 'Every day') + '</td><td data-l="Note">' + esc(b.note || "") + '</td>' +
+              '<td><button class="sm d" data-slot-del="' + b.id + '">Remove</button></td></tr>';
+          }).join("") + '</tbody></table>' : '<div class="muted" style="font-size:13px">No busy slots for ' + esc(ASG.date) + '.</div>') +
+          '<div class="ctl" style="margin-top:10px;flex-wrap:wrap"><select id="bs_m" aria-label="Person"><option value="">Person…</option>' + people.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join("") + '</select>' +
+          '<label class="muted">From <input type="time" id="bs_t"></label>' +
+          '<label class="muted">Minutes <input type="number" id="bs_d" min="5" max="1440" step="5" value="60" style="width:90px"></label>' +
+          '<select id="bs_w" aria-label="When"><option value="day">Only ' + esc(ASG.date) + '</option><option value="every">Every day</option></select>' +
+          '<input id="bs_n" maxlength="80" placeholder="Note (optional)" aria-label="Note">' +
+          '<button class="p" id="bs_add">Add busy slot</button></div>') + '</div></div>';
       h += '<div class="card"><div class="ch"><div><b>Needs a Tool Drive</b><small>' + L.length + ' call' + (L.length === 1 ? '' : 's') + (team ? '' : ' · choose the team to see its people') + '</small></div>' +
         (team ? '<button class="p" id="s_go"' + (n ? '' : ' disabled') + '>Save ' + n + ' assignment' + (n === 1 ? '' : 's') + '</button>' : '') + '</div>' +
         (L.length ? '<div class="cb scroll"><table class="resp"><thead><tr><th>Time</th><th>Candidate</th><th>Interview</th><th>Status</th><th>Now</th><th>Tool Drive</th></tr></thead><tbody>' +
@@ -970,11 +996,27 @@ var CORE = (function () {
           setLeave(ASG.date, team, ids);
         };
       });
+      var ba = document.getElementById("bs_add");
+      if (ba) ba.onclick = function () {
+        var m = document.getElementById("bs_m").value, t = document.getElementById("bs_t").value, d = Number(document.getElementById("bs_d").value);
+        if (!m || !t) return toast("Choose the person and the start time");
+        ba.disabled = true;
+        rpc("cp_add_busy_slot", { p_member: Number(m), p_time: t, p_duration: d, p_day: document.getElementById("bs_w").value === "every" ? null : ASG.date,
+          p_note: document.getElementById("bs_n").value || null })
+          .then(function () { toast("Busy slot added"); pAssign(); })
+          .catch(function (e) { ba.disabled = false; toast(e.message); });
+      };
+      Array.prototype.forEach.call(main().querySelectorAll("[data-slot-del]"), function (b) {
+        b.onclick = function () {
+          if (!confirm("Remove this busy slot?")) return;
+          rpc("cp_delete_busy_slot", { p_id: Number(b.dataset.slotDel) }).then(function () { toast("Busy slot removed"); pAssign(); }).catch(function (e) { toast(e.message); });
+        };
+      });
       var au = document.getElementById("s_auto");
       if (au) au.onclick = function () {
         au.disabled = true; au.textContent = "Working…";
         weekNights(ASG.date, people).then(function (nights) {
-          var plan = C.autoPlan(day, L, people, { team: team, leave: getLeave(ASG.date, team), night: nights });
+          var plan = C.autoPlan(day, L, people, { team: team, leave: getLeave(ASG.date, team), night: nights, busy: slots });
           var got = 0; ASG.why = {};
           plan.forEach(function (x) { ASG.why[x.id] = x.why; if (x.memberId) { ASG.pick[x.id] = String(x.memberId); got++; } else delete ASG.pick[x.id]; });
           ASG.done = null;

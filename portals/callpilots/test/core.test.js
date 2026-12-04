@@ -6,7 +6,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const CORE = new Function(html.slice(html.indexOf('/* core:start */'), html.indexOf('/* core:end */')) + '\nreturn CORE;')();
 const MIG = path.join(__dirname, '..', '..', '..', 'supabase', 'migrations');
 // every Call Pilots migration, in order (later files replace functions of earlier ones)
-const SQL = fs.readdirSync(MIG).filter(f => /^202611(25|26)\d{6}_/.test(f)).sort().map(f => fs.readFileSync(path.join(MIG, f), 'utf8')).join('\n');
+const SQL = fs.readdirSync(MIG).filter(f => /^2026(1125|1126|1129|12\d\d)\d{6}_/.test(f)).sort().map(f => fs.readFileSync(path.join(MIG, f), 'utf8')).join('\n');
 
 /* ---------- money, months, IST list day ---------- */
 test('Indian Rupee format uses lakh grouping', () => {
@@ -199,6 +199,18 @@ test('auto assign: asked for in the notes; leave; past midnight; night calls go 
   assert.ok(Object.values(w).every(x => x !== 2));                           // Bala on leave
   assert.equal(CORE.isNightTime('02:00'), true); assert.equal(CORE.isNightTime('01:59'), false);
   assert.ok(CORE.lineMin('00:15') > CORE.lineMin('23:45'));
+});
+test('auto assign: busy slots keep a person free of overlapping calls but do not count as calls', () => {
+  const busy = [{ memberId: 1, time: '19:00', duration: 60 }, { memberId: 2, time: '19:30', duration: 30 }, { memberId: 3, time: '00:30', duration: 60 }];
+  const pending = [call(40, '19:15'), call(41, '19:45'), call(42, '01:00'), call(43, '22:00', { notes: 'strictly Arun' })];
+  const plan = CORE.autoPlan(pending, pending, crew, { team: 'Lead Team', busy });
+  const w = who(plan);
+  assert.ok(w[40] !== 1);                         // Arun busy 19:00-20:00
+  assert.ok(w[41] !== 1 && w[41] !== 2);          // Bala busy 19:30-20:00
+  assert.notEqual(w[42], 3);                      // Chitra busy 00:30-01:30 (after midnight)
+  assert.equal(w[43], 1);                         // the slot is over by 22:00
+  const p2 = CORE.autoPlan([call(44, '19:30', { notes: 'strictly Bala' })], [call(44, '19:30', { notes: 'strictly Bala' })], crew, { team: 'Lead Team', busy });
+  assert.equal(p2[0].memberId, null); assert.match(p2[0].why, /busy/);   // asked for, but in a busy slot
 });
 
 /* ---------- page and SQL ---------- */
