@@ -167,4 +167,7 @@ test('Add Interview: one card like Call Pilots, both lists side by side, one Pre
   assert.match(html, /const tdn=o&&o\.after\?o\.after\(\):0;saved\(\);go\('int'\);/);
   assert.match(html, /try\{tdM\(\)\}finally\{/);                                          // preview-only interviews are taken out again
   assert.doesNotMatch(html, /onclick="bpAll\(\)">Import all/);
+  assert.match(html, /function bpr\(\)\{if\(\$\('#adsum'\)\)return addRe\(\);/);        // one merged table on the page
+  assert.match(html, /function tdP\(\)\{if\(\$\('#adsum'\)\)return addDraw\(\);/);
+  assert.match(html, /<th>Interview list<\/th><th>Tool Drive now<\/th><th>New Tool Drive<\/th>/);
 });

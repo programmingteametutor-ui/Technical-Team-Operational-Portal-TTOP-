@@ -766,7 +766,7 @@ mdl(`<h3>Edit interview before import</h3><div class="fg"><label>Candidate<input
 bps=k=>{const r=BP[k],g=id=>$('#'+id).value.trim(),cl=g('be_cl');if(!g('be_c')||!cl||!g('be_d'))return toast('Candidate, client and date are required');
 Object.assign(r,{cand:g('be_c'),role:g('be_r'),client:[...clients,...BP.map(x=>x.client)].find(c=>nm(c)==nm(cl))||cl,date:g('be_d'),time:g('be_t'),dur:g('be_du'),round:g('be_rd'),type:g('be_ty'),poc:g('be_p'),prep:g('be_pr'),notes:g('be_n')});
 bpc(r);bpx();cm_();bpr();toast('Row updated')};
-function bpr(){if(!BP.length){$('#bp').innerHTML='<p class="mu">No interviews left in the preview.</p>';return}
+function bpr(){if($('#adsum'))return addRe();if(!BP.length){$('#bp').innerHTML='<p class="mu">No interviews left in the preview.</p>';return}
 const nn=new Set(BP.filter(r=>r.fl.includes('Candidate not added yet')).map(r=>nm(r.cand))),n=BP.filter(r=>r.sel).length,ok=BP.filter(bpok);
 $('#bp').innerHTML=`<p>${BP.length} interviews found · ${nn.size} candidates to add first · ${BPM} duplicate lines merged · <span id="bu">${BP.length-n}</span> unticked</p>${BPS.length?`<p class="er">${BPS.length} numbered line${BPS.length==1?' was':'s were'} not recognised and skipped:<br>${BPS.slice(0,10).map(x=>esc(x.length>110?x.slice(0,110)+'…':x)).join('<br>')}</p>`:''}<div class="row"><label>Sheet update date <input type="date" id="bp_sd" value="${esc(BPSD||istD())}" onchange="BPSD=this.value"></label>${isA()?`<label>Technical POC when the doc has none <select id="bp_poc" onchange="BPT=this.value"><option value="">Leave empty (assign later)</option>${pocs().map(x=>`<option ${x==BPT?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`:''}</div><p class="mu">Save all adds every row shown, with no checks or confirmations. The name after the details is the candidate's Technical POC (new POCs are added to Team). Candidates that are not in the portal yet are created with just their name and POC, so fill in their details later. Rows with no time are saved as Date Pending (use Set date &amp; time later). Interviews dated before today import as Completed. Tool Drive is left blank. Only rows that would break the database are skipped: the exact same candidate, client, round, date and time already in the portal (or listed twice), and, for non-admins, candidates that belong to another POC. Use Edit or Delete on a row before importing if you want to change or leave it out.</p>`+bpbar()+'<div id="bpt">'+bpt()+'</div>'}
 function bpt(){const L=BP.filter(bpf);return bpinfo(L)+tbl([[`<input type="checkbox" id="bp_all" title="Select all shown" ${bpall()} onchange="bpa(this.checked)">`,r=>`<input type="checkbox" class="bpk" ${r.sel?'checked':''} ${bpok(r)?'':'disabled'} onchange="BP[${r.k}].sel=this.checked?1:0;bpn()">`],['Date',r=>r.date?dW(r.date):'—'],['Candidate',r=>esc(r.cand)],['Role',r=>esc(r.role)||'—'],['Client',r=>esc(r.client)],['Time',r=>r.time?tm(r.time):'—'],['Duration',r=>r.dur],['Round',r=>r.round+(r.tech?' <span class="tcb">Technical (1st round)</span>':'')],['Type',r=>r.type],['Technical POC',r=>esc(r.poc)||'—'],['Prep',r=>pill(r.prep)],['Notes',r=>esc(r.notes)],['Check',r=>{const x=r.fl.some(f=>f.startsWith('Already exists')||f.startsWith('Same round exists'))&&(dupI(r)||sameR(r));return esc(r.fl.join('; '))+(x?` <button type="button" class="sm" title="Open the interview that is already in the portal (it may be hidden by the filters on Interviews)" onclick="vi(${x.id})">View existing</button>`:'')}],['Actions',r=>`<div class="row" style="margin:0">${r.fl.includes('Candidate not added yet')?`<button class="p" onclick="bpA(${r.k})">Add candidate</button>`:''}${(r.sug||[]).map((x,i)=>`<button class="p" onclick="bpU(${r.k},${i})">Use ${esc(x)}</button>`).join('')}${r.fl.some(f=>f.startsWith('Same round exists')||f.startsWith('Already exists'))?`<button class="p" onclick="bpQ(${r.k})">Is it a reschedule?</button>`:''}<button onclick="bpe(${r.k})">Edit</button><button class="d" onclick="bpd(${r.k})">Delete</button></div>`]],L.slice(0,BPLIM))+(L.length>BPLIM?`<p class="mu">Showing the first ${BPLIM} of ${L.length} rows. All ${BP.length} rows are imported by Save all. <button onclick="BPLIM+=500;bpr()">Show 500 more</button> <button onclick="BPLIM=1e9;bpr()">Show all</button></p>`:'')}
@@ -941,30 +941,56 @@ async function ast(){try{await lx();const wb=XLSX.utils.book_new();XLSX.utils.bo
 
 /* ---------- Tool Drive list: pasted day list -> sets Tool Drive on the matching interviews ---------- */
 let TDP=[],ADDD='';
-/* Add Interview page: one Preview for both lists, one Save all (interviews first, then the Tool Drives) */
+/* Add Interview page: one Preview for both lists in ONE table (like Call Pilots), one Save all (interviews first, then the Tool Drives) */
 function addPrev(){const it=$('#bi').value.trim(),tt=$('#td_t').value.trim();ADDD=$('#bi_d').value||TODAY;
  if(!it&&!tt)return toast('Paste the Interview list, the Tool Drive list, or both');
- if(it)bpp();else{BP=[];$('#bp').innerHTML=''}
- if(tt)tdPrev();else{TDP=[];$('#tdw').innerHTML=''}
- addSum()}
-/* the Tool Drive preview also sees the interviews Save all will add (marked "new"); they are taken out again right after */
+ TDP=[];
+ if(it){bpp();if(!BP.length){const er=$('#bp').innerHTML;addRe();if(!TDP.length)$('#bp').innerHTML=er}}
+ else{BP=[];addRe()}}
+/* redraw after any change: the Tool Drive list is matched again (new interviews may have changed), picks and unticks are kept */
+function addRe(){const keep=tdKeep();if($('#td_t').value.trim()){tdPrev();tdRestore(keep)}else TDP=[];addDraw()}
+const tdKeep=()=>{const k={};TDP.forEach(r=>{k[r.k]={name:r.e.name,off:r.st=='set'&&!r.sel,pick:r.ch&&r.i?{client:r.i.client,round:r.i.round,time:r.i.time}:null}});return k},
+tdRestore=keep=>{Object.keys(keep).forEach(k=>{const o=keep[k],r=TDP[k];if(!r||r.e.name!==o.name)return;
+ if(o.pick&&r.ch){const i=r.ch.find(x=>nm(x.client)==nm(o.pick.client)&&x.round==o.pick.round&&x.time==o.pick.time);if(i)tdPick(+k,i.id)}
+ if(o.off&&TDP[k])TDP[k].sel=0})};
+/* the Tool Drive match also sees the interviews Save all will add (marked "new"); they are taken out again right after */
 function tdPrev(){const d=ADDD||TODAY,me_=isA()?'':((myT()||{}).name||''),ps=[],pc=[];
  BP.forEach(r=>{if(!r.time||r.date!=d||r.fl.includes('Other POC, skipped'))return;
   if(I.some(x=>nk(x.cand)==nk(r.cand)&&nm(x.client)==nm(r.client)&&x.round==r.round&&x.date==r.date&&x.time==r.time))return;
   const ex=C.find(c=>nk(c.name)==nk(r.cand));
   if(!ex&&!pc.some(c=>nk(c.name)==nk(r.cand)))pc.push({id:-1e9-pc.length,name:r.cand,poc:r.poc||me_,pseudo:1});
-  ps.push({id:'p'+r.k,cand:ex?ex.name:r.cand,client:r.client,date:r.date,time:r.time,round:r.round,status:'Scheduled',td:'',pseudo:1})});
+  ps.push({id:'p'+r.k,cand:ex?ex.name:r.cand,client:r.client,role:r.role,date:r.date,time:r.time,dur:r.dur,round:r.round,status:'Scheduled',td:'',pseudo:1})});
  I.push(...ps);C.push(...pc);
  try{tdM()}finally{ps.forEach(x=>{const j=I.indexOf(x);if(j>=0)I.splice(j,1)});pc.forEach(x=>{const j=C.indexOf(x);if(j>=0)C.splice(j,1)})}}
+/* the one table: each Interview list line with its check and its Tool Drive, then the Tool Drive lines for interviews already
+   in the portal (not in this Interview list), all by date and time (a call before 6:00 AM is the end of its day) */
+function addDraw(){const el=$('#bp');if(!el)return;const tw=$('#tdw');if(tw&&TDP.length)tw.innerHTML='';
+ if(!BP.length&&!TDP.length){if(!/class="er"/.test(el.innerHTML))el.innerHTML='';addSum();return}
+ const used=new Set(),tdFor=r=>{const t=TDP.find(t=>!used.has(t.k)&&t.i&&(t.i.id==='p'+r.k||(r.dpId&&t.i.id===r.dpId)||(!t.i.pseudo&&nk(t.i.cand)==nk(r.cand)&&nm(t.i.client)==nm(r.client)&&t.i.date==r.date&&t.i.time==r.time)));if(t)used.add(t.k);return t||null};
+ const L=BP.map(r=>({r,t:tdFor(r)}));TDP.forEach(t=>{if(!used.has(t.k))L.push({t})});
+ const mn=x=>{if(!x)return 99999;const h=+x.slice(0,2);return h*60+ +x.slice(3,5)+(h<6?1440:0)},
+ key=o=>{const i=o.t&&o.t.i,d=o.r?o.r.date:(i?i.date:ADDD),t=o.r?o.r.time:(i?i.time:o.t.e.time);return (d||'9999')+'|'+String(mn(t)).padStart(5,'0')};
+ L.sort((a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0);
+ const nn=new Set(BP.filter(r=>r.fl.includes('Candidate not added yet')).map(r=>nm(r.cand)));
+ const tdCell=t=>{if(!t)return TDP.length?'<small class="mu">Not in the Tool Drive list</small>':'';
+  const res=`<small class="${t.st=='set'?'ok':'mu'}">${t.st=='set'?'Will be set':t.st=='same'?'':'Skipped'}${t.msg?(t.st=='skip'?': ':'. ')+esc(t.msg):''}</small>`;
+  const pick=t.ch?`<select aria-label="Which interview" onchange="tdPick(${t.k},this.value)"><option value="">Pick the interview…</option>${t.ch.map(i=>`<option value="${i.id}" ${t.i&&t.i.id==i.id?'selected':''}>${esc(i.client)} · ${i.round} · ${tm(i.time)}${i.pseudo?' (new)':''}${i.td?' · TD '+esc(i.td):''}</option>`).join('')}</select><br>`:'';
+  return `${pick}<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" ${t.sel?'checked':''} ${t.st=='set'?'':'disabled'} onchange="TDP[${t.k}].sel=this.checked?1:0;tdc()" aria-label="Set this Tool Drive"><b>${esc(t.tn)||'—'}</b>${t.team?' <small class="mu">(team)</small>':''}</label><br><small class="mu">${esc(t.e.grp)||''}${t.e.first?' · 1st interview':''}</small><br>${res}`};
+ const chk=r=>{const x=r.fl.some(f=>f.startsWith('Already exists')||f.startsWith('Same round exists'))&&(dupI(r)||sameR(r));
+  return `<small>${esc(r.fl.join('; '))||'<span class="ok">Will be added</span>'}</small>${x?` <button type="button" class="sm" onclick="vi(${x.id})">View existing</button>`:''}<div class="row" style="margin:4px 0 0">${r.fl.includes('Candidate not added yet')?`<button class="p sm" onclick="bpA(${r.k})">Add candidate</button>`:''}${(r.sug||[]).map((s,i)=>`<button class="p sm" onclick="bpU(${r.k},${i})">Use ${esc(s)}</button>`).join('')}${r.fl.some(f=>f.startsWith('Same round exists')||f.startsWith('Already exists'))?`<button class="p sm" onclick="bpQ(${r.k})">Is it a reschedule?</button>`:''}<button class="sm" onclick="bpe(${r.k})">Edit</button><button class="d sm" onclick="bpd(${r.k})">Delete</button></div>`};
+ let n=0;
+ const rows=L.map(o=>{const r=o.r,t=o.t,i=t&&t.i;n++;
+  if(r)return `<tr><td class="sno">${n}</td><td>${r.date&&r.date!=ADDD?dW(r.date)+'<br>':''}<b>${r.time?tm(r.time):pill('Date Pending')}</b></td><td><b>${esc(r.cand)}</b>${r.loc?' <small class="mu">('+esc(r.loc)+')</small>':''}</td><td>${esc(r.client)}${r.role?'<br><small class="mu">'+esc(r.role)+'</small>':''}</td><td>${r.round}${r.tech?' <span class="tcb">Technical (1st round)</span>':''}<br><small class="mu">${esc(r.type)}</small></td><td>${esc(r.dur)}</td><td><small>${esc(r.notes)}</small>${r.poc?'<br><small class="mu">POC: '+esc(r.poc)+'</small>':''}</td><td>${chk(r)}</td><td>${i&&!i.pseudo?esc(i.td)||'—':'—'}</td><td>${tdCell(t)}</td></tr>`;
+  return `<tr><td class="sno">${n}</td><td><b>${tm(i?i.time:t.e.time)}</b></td><td><b>${esc(i?i.cand:(t.c?t.c.name:t.e.name))}</b></td><td>${i?esc(i.client)+(i.role?'<br><small class="mu">'+esc(i.role)+'</small>':''):'—'}</td><td>${i?i.round:''}</td><td>${i?esc(i.dur||''):''}</td><td></td><td>${i?'<small class="mu">In the portal, not in this Interview list</small>':'<small class="er">'+esc(t.msg)+'</small>'}</td><td>${i?esc(i.td)||'—':'—'}</td><td>${t.ch||i?tdCell(t):''}</td></tr>`}).join('');
+ el.innerHTML=(BP.length?`<p class="mu">${BP.length} interview line${BP.length==1?'':'s'} · ${nn.size} candidate${nn.size==1?'':'s'} not in the portal yet (created with the name only on Save all) · ${BPM} repeated line${BPM==1?'':'s'} merged</p>${BPS.length?`<p class="er">${BPS.length} numbered line${BPS.length==1?' was':'s were'} not recognised and skipped:<br>${BPS.slice(0,10).map(x=>esc(x.length>110?x.slice(0,110)+'…':x)).join('<br>')}</p>`:''}<div class="row"><label>Sheet update date <input type="date" id="bp_sd" value="${esc(BPSD||istD())}" onchange="BPSD=this.value"></label>${isA()?`<label>Technical POC when the list has none <select id="bp_poc" onchange="BPT=this.value"><option value="">Leave empty (assign later)</option>${pocs().map(x=>`<option ${x==BPT?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`:''}</div>`:'')+
+ `<div class="card tw xs"><table><tr><th class="sno">S.No</th><th>Time</th><th>Candidate</th><th>Interview</th><th>Round</th><th>Duration</th><th>Notes</th><th>Interview list</th><th>Tool Drive now</th><th>New Tool Drive</th></tr>${rows}</table></div>`+
+ `<p class="mu">Save all adds every Interview list line except the exact same interview already in the portal and, for non-admins, other POCs' candidates; a candidate or client not in the portal yet is created and the card asks to check it. Then it sets every ticked Tool Drive. A line with no Tool Drive name gets its team heading, and never replaces a Tool Drive already set.</p>`;
+ addSum()}
 function addSum(){const e=$('#adsum');if(!e)return;const nI=BP.length,nT=TDP.filter(r=>r.sel&&r.st=='set').length;
  e.innerHTML=(nI||TDP.length)?`<div class="row" style="align-items:center;margin-top:12px"><b>Preview · ${esc(dW(ADDD||TODAY))}</b><span class="mu">${nI?nI+' interview line'+(nI==1?'':'s'):''}${nI&&TDP.length?' · ':''}${TDP.length?TDP.length+' Tool Drive line'+(TDP.length==1?'':'s')+' · '+nT+' Tool Drive'+(nT==1?'':'s')+' to set':''}</span><button class="p" onclick="addSave()" ${nI||nT?'':'disabled'}>Save all</button></div>`:''}
-function addSave(){const tt=$('#td_t').value.trim(),keep={};
- TDP.forEach(r=>{keep[r.k]={name:r.e.name,off:r.st=='set'&&!r.sel,pick:r.ch&&r.i?{client:r.i.client,round:r.i.round,time:r.i.time}:null}});
+function addSave(){const tt=$('#td_t').value.trim(),keep=tdKeep();
  /* after the interviews are added: match the Tool Drive list again (now on the real interviews), keep the picks and unticks */
- const tdRun=()=>{if(!tt)return 0;tdM();
-  Object.keys(keep).forEach(k=>{const o=keep[k],r=TDP[k];if(!r||r.e.name!==o.name)return;
-   if(o.pick&&r.ch){const i=r.ch.find(x=>nm(x.client)==nm(o.pick.client)&&x.round==o.pick.round&&x.time==o.pick.time);if(i)tdPick(+k,i.id)}
-   if(o.off&&TDP[k])TDP[k].sel=0});
+ const tdRun=()=>{if(!tt)return 0;tdM();tdRestore(keep);
   const sl=TDP.filter(r=>r.sel&&r.st=='set'&&r.i&&r.tn);sl.forEach(r=>{r.i.td=r.tn});
   if(sl.length)L(`Tool Drive list: set on ${sl.length} interview${sl.length==1?'':'s'}`);TDP=[];return sl.length};
  if(BP.length)return bpAll({after:tdRun});
@@ -1005,7 +1031,7 @@ function tdPick(k,id){const o=TDP[k],i=o.ch.find(x=>x.id==id),r={...o,i:i||null,
 if(i){if(!o.e.tool){if(!o.e.grp)r.msg='No Tool Drive name and no team heading in the list';else if(i.td)r.msg='Already has Tool Drive '+i.td+', team name not applied';else{r.tn=tdName(o.e.grp);r.team=1}}
 if(!r.msg){if(nm(i.td)==nm(r.tn)){r.st='same';r.msg='Already set'}else{r.st='set';r.sel=1;r.msg=[r.team?'Team name used, change to the person later':'',i.td?'Replaces '+i.td:'',pfind(r.tn)?'':'Not on the team, so no incentive'].filter(Boolean).join('. ')}}}
 TDP[k]=r;tdDup();tdP();if(typeof tdc=='function')tdc()}
-function tdP(){const n=k=>TDP.filter(r=>r.st==k).length;
+function tdP(){if($('#adsum'))return addDraw();const n=k=>TDP.filter(r=>r.st==k).length;
 $('#tdw').innerHTML=`<p><b>${TDP.length}</b> lines read · <span class="ok">${n('set')} can be set</span> · ${n('same')} already set · ${n('skip')} skipped</p><div class="card tw xs"><table><tr><th class="sno">S.No</th><th></th><th>Team</th><th>Candidate</th><th>Time in list</th><th>Interview in portal</th><th>Tool Drive now</th><th>Tool Drive in list</th><th>Result</th></tr>${TDP.map((r,_n)=>`<tr><td class="sno">${_n+1}</td><td><input type="checkbox" ${r.sel?'checked':''} ${r.st=='set'?'':'disabled'} onchange="TDP[${r.k}].sel=this.checked?1:0;tdc()"></td><td>${esc(r.e.grp)||'—'}</td><td>${esc(r.c?r.c.name:r.e.name)}${r.e.first?' <small class="mu">(1st interview)</small>':''}</td><td>${tm(r.e.time)}</td><td>${r.ch?`<select aria-label="Which interview" onchange="tdPick(${r.k},this.value)"><option value="">Pick the interview…</option>${r.ch.map(i=>`<option value="${i.id}" ${r.i&&r.i.id==i.id?'selected':''}>${esc(i.client)} · ${i.round} · ${tm(i.time)}${i.td?' · TD '+esc(i.td):''}</option>`).join('')}</select>`:r.i?esc(r.i.client)+' · '+r.i.round+' · '+tm(r.i.time)+(r.i.pseudo?' <small class="mu">(new, from the Interview list)</small>':''):'—'}</td><td>${esc(r.i&&r.i.td)||'—'}</td><td>${esc(r.tn)||'—'}${r.team?' <small class="mu">(team)</small>':''}</td><td><small class="${r.st=='set'?'ok':'mu'}">${r.st=='set'?'Can be set':r.st=='same'?'':'Skipped'}${r.msg?(r.st=='skip'?': ':'. ')+esc(r.msg):''}</small></td></tr>`).join('')}</table></div>${cur=='add'?'':'<div class="row"><button class="p" id="tdb" onclick="tdApply()"></button></div>'}`;tdc()}
 const tdc=()=>{const n=TDP.filter(r=>r.sel).length,b=$('#tdb');if(b){b.textContent='Set Tool Drive on '+n+' interview'+(n==1?'':'s');b.disabled=!n}if($('#adsum'))addSum()};
 function tdApply(){const sl=TDP.filter(r=>r.sel&&r.st=='set'&&r.i&&r.tn);if(!sl.length)return toast('Nothing is ticked');sl.forEach(r=>{r.i.td=r.tn});L(`Tool Drive list: set on ${sl.length} interview${sl.length==1?'':'s'}`);TDP=[];cm_();saved();render();toast(`Tool Drive updated on ${sl.length} interview${sl.length==1?'':'s'}`)}
