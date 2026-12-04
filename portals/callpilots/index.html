@@ -966,34 +966,31 @@ var CORE = (function () {
           '<select id="bs_w" aria-label="When"><option value="day">Only ' + esc(ASG.date) + '</option><option value="every">Every day</option></select>' +
           '<input id="bs_n" maxlength="80" placeholder="Note (optional)" aria-label="Note">' +
           '<button class="p" id="bs_add">Add busy slot</button></div>') + '</div></div>';
-      h += '<div class="card"><div class="ch"><div><b>Needs a Tool Drive</b><small>' + L.length + ' call' + (L.length === 1 ? '' : 's') + (team ? '' : ' · choose the team to see its people') + '</small></div>' +
+      // one list by time: calls to assign (team placeholder, editable) and calls the team already drives (view only)
+      var A = day.filter(function (c) { return c.toolDriveMemberId && people.some(function (p) { return p.id === c.toolDriveMemberId; }); });
+      var ALL = L.map(function (c) { return { c: c, edit: true }; }).concat(A.map(function (c) { return { c: c, edit: false }; }))
+        .sort(function (x, y) { return C.lineMin(x.c.time) - C.lineMin(y.c.time) || String(x.c.candidate).localeCompare(String(y.c.candidate)); });
+      h += '<div class="card"><div class="ch"><div><b>Calls of ' + esc(ASG.date) + '</b><small>' + L.length + ' to assign · ' + A.length + ' already assigned (view only; change them on Calls)' +
+          (team ? '' : ' · choose the team to see its people') + '</small></div>' +
         (team ? '<button class="p" id="s_go"' + (n ? '' : ' disabled') + '>Save ' + n + ' assignment' + (n === 1 ? '' : 's') + '</button>' : '') + '</div>' +
-        (L.length ? '<div class="cb scroll"><table class="resp"><thead><tr><th>Time</th><th>Candidate</th><th>Interview</th><th>Status</th><th>Now</th><th>Tool Drive</th></tr></thead><tbody>' +
-          L.map(function (c) {
-            var res = ASG.done && ASG.done[c.id];
-            return '<tr><td data-l="Time"><b>' + C.time12(c.time) + '</b><div class="muted">' + esc(c.duration ? c.duration + " min" : "") + '</div></td>' +
+        (ALL.length ? '<div class="cb scroll"><table class="resp"><thead><tr><th>Time</th><th>Candidate</th><th>Interview</th><th>Status</th><th>Now</th><th>Tool Drive</th></tr></thead><tbody>' +
+          ALL.map(function (x) {
+            var c = x.c, res = ASG.done && ASG.done[c.id];
+            var cells = '<td data-l="Time"><b>' + C.time12(c.time) + '</b><div class="muted">' + esc(c.duration ? c.duration + " min" : "") + '</div></td>' +
               '<td data-l="Candidate"><b>' + esc(c.candidate) + '</b>' + (c.role ? '<div class="muted">' + esc(c.role) + '</div>' : '') + '</td>' +
-              '<td data-l="Interview">' + esc(c.client) + ' · ' + esc(c.round) + '</td><td data-l="Status">' + esc(c.status) + '</td>' +
-              '<td data-l="Now">' + (c.toolDrive ? esc(c.toolDrive) : '<span class="pill w">Not assigned yet</span>') + '</td>' +
+              '<td data-l="Interview">' + esc(c.client) + ' · ' + esc(c.round) + '</td><td data-l="Status">' + esc(c.status) + '</td>';
+            if (!x.edit) {
+              var m = people.find(function (p) { return p.id === c.toolDriveMemberId; });
+              return '<tr>' + cells + '<td data-l="Now"><span class="pill">Assigned</span></td>' +
+                '<td data-l="Tool Drive"><b>' + esc((m && m.name) || c.toolDrive || "") + '</b>' + (!team && m && m.team ? '<div class="muted">' + esc(m.team) + '</div>' : '') + '</td></tr>';
+            }
+            return '<tr>' + cells + '<td data-l="Now"><span class="pill w">' + esc(c.toolDrive || "To assign") + '</span></td>' +
               '<td data-l="Tool Drive">' + (team ? '<select data-c="' + c.id + '" aria-label="Tool Drive for ' + esc(c.candidate) + '"><option value="">Choose…</option>' +
                 people.map(function (m) { return '<option value="' + m.id + '"' + (String(ASG.pick[c.id] || "") === String(m.id) ? " selected" : "") + '>' + esc(m.name) + (busy(m, c) ? " (busy at this time)" : "") + '</option>'; }).join("") + '</select>' : '<span class="muted">Choose the team</span>') +
                 (res ? '<div class="' + (res.result === "assigned" || res.result === "changed" ? "ok" : "muted") + '" style="font-size:12px">' + esc(String(res.result).replace(/_/g, " ")) + '</div>'
                   : ASG.why[c.id] ? '<div class="' + (ASG.pick[c.id] ? "muted" : "err") + '" style="font-size:12px">Auto: ' + esc(ASG.why[c.id]) + '</div>' : '') + '</td></tr>';
           }).join("") + '</tbody></table></div>'
-          : '<div class="cb"><div class="empty">Every call on this day has a Tool Drive.</div></div>') + '</div>';
-      // read only: the team's calls of this day that already have a handler (change them on Calls)
-      var A = day.filter(function (c) { return c.toolDriveMemberId && people.some(function (p) { return p.id === c.toolDriveMemberId; }); });
-      h += '<div class="card"><div class="ch"><div><b>Already assigned</b><small>' + A.length + ' call' + (A.length === 1 ? '' : 's') + ' of ' + esc(ASG.date) +
-          ' that already have a Tool Drive' + (team ? ' of ' + esc(team) : '') + ' · view only</small></div></div>' +
-        (A.length ? '<div class="cb scroll"><table class="resp"><thead><tr><th>Time</th><th>Candidate</th><th>Interview</th><th>Status</th><th>Tool Drive</th></tr></thead><tbody>' +
-          A.map(function (c) {
-            var m = people.find(function (p) { return p.id === c.toolDriveMemberId; });
-            return '<tr><td data-l="Time"><b>' + C.time12(c.time) + '</b><div class="muted">' + esc(c.duration ? c.duration + " min" : "") + '</div></td>' +
-              '<td data-l="Candidate"><b>' + esc(c.candidate) + '</b>' + (c.role ? '<div class="muted">' + esc(c.role) + '</div>' : '') + '</td>' +
-              '<td data-l="Interview">' + esc(c.client) + ' · ' + esc(c.round) + '</td><td data-l="Status">' + esc(c.status) + '</td>' +
-              '<td data-l="Tool Drive"><b>' + esc((m && m.name) || c.toolDrive || "") + '</b>' + (!team && m && m.team ? '<div class="muted">' + esc(m.team) + '</div>' : '') + '</td></tr>';
-          }).join("") + '</tbody></table></div>'
-          : '<div class="cb"><div class="empty">No calls of this day are assigned yet.</div></div>') + '</div>';
+          : '<div class="cb"><div class="empty">No calls of your team on this day.</div></div>') + '</div>';
       h += '<div class="card"><div class="ch"><div><b>Tool Drive list</b><small>Everyone who can be the Tool Drive of a call, by team. ' +
         'Pradeep Anna and HYD handlers come from People on the home page (they use this app). People of other teams who drive some calls are listed under Other: no app access.</small></div></div>' +
         '<div class="cb" id="s_tdl"></div></div>';
