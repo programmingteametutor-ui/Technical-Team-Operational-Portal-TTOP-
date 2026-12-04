@@ -1247,8 +1247,10 @@ var CORE = (function () {
     ADD.pseudo = []; ADD.link = {};
     ADD.rows.forEach(function (x, i) {
       var s = (ADD.res && ADD.res.rows[i]) || {}, c = s.interviewId ? byId[s.interviewId] : null;
-      if (!c && x.date === ADD.date && x.time && (s.result === "added" || s.result === "rescheduled"))
-        ADD.pseudo.push(c = { id: "n" + i, isNew: true, time: x.time, candidate: x.cand, client: x.client, role: x.role, round: x.round, type: x.type, duration: x.dur, status: "Scheduled", toolDrive: "", toolDriveMemberId: null });
+      // a new call, or a Date Pending interview that this line updates (it gets this date and time on Save all):
+      // either way the Tool Drive list can name it, and its Tool Drive is set right after the import
+      if (!c && x.date === ADD.date && x.time && (s.result === "added" || s.result === "rescheduled" || s.result === "updated"))
+        ADD.pseudo.push(c = { id: "n" + i, isNew: true, updates: s.result === "updated" ? s.interviewId : null, time: x.time, candidate: x.cand, client: x.client, role: x.role, round: x.round, type: x.type, duration: x.dur, status: "Scheduled", toolDrive: "", toolDriveMemberId: null });
       if (c) ADD.link[i] = c;
     });
     var pool = ADD.calls.concat(ADD.pseudo);
@@ -1271,7 +1273,7 @@ var CORE = (function () {
   }
   var RES = { added: ["Will be added", "added"], rescheduled: ["Reschedule of an existing interview", "rescheduled"], exists: ["Skipped: already in the portal", "mute"],
     duplicate: ["Skipped: duplicate", "w"],
-    updated: ["Time filled on the Date Pending interview", "rescheduled"], skipped: ["Skipped", "bad"], failed: ["Failed", "bad"] };
+    updated: ["Will update the Date Pending interview", "added"], skipped: ["Skipped", "bad"], failed: ["Failed", "bad"] };
   var TDRES = { assigned: ["Will be set", "added"], changed: ["Will change", "rescheduled"], unchanged: ["No change", "mute"],
     kept_existing: ["Keeps its person", "mute"], other_team: ["Another team's call: not changed", "bad"],
     person_in_other_team: ["Person of another team: not set", "bad"], unknown_person: ["Unknown person", "bad"],
@@ -1316,7 +1318,8 @@ var CORE = (function () {
             (x.mode === "separate" ? ' <span class="pill w">Same round exists: added as a new interview</span> <button class="sm" data-un="' + L.i + '">Skip it</button>' : '') +
             (x.mode === "reschedule" ? ' <button class="sm" data-un="' + L.i + '">Not a reschedule</button>' : '') +
             (s.message ? '<div class="' + (s.result === "duplicate" || s.result === "skipped" || s.result === "failed" ? "err" : "muted") + '" style="font-size:12px">' + esc(s.message) + '</div>'
-              : s.result === "exists" ? '<div class="muted" style="font-size:12px">The same interview (candidate, client, round, date and time) is already in the portal, so this line is not added again.</div>' : '') +
+              : s.result === "exists" ? '<div class="muted" style="font-size:12px">The same interview (candidate, client, round, date and time) is already in the portal, so this line is not added again.</div>'
+              : s.result === "updated" ? '<div class="muted" style="font-size:12px">This interview was waiting for a date (Date Pending). Save all gives it this date and time; no second interview is added.</div>' : '') +
             (x.date !== ADD.date ? '<div class="muted" style="font-size:12px">' + (x.time ? 'On ' + esc(x.date) : 'Date Pending') + '</div>' : '')
           : '<span class="muted">In the portal, not in this Interview list</span>';
         var now = c && !c.isNew ? (c.toolDrive ? esc(c.toolDrive) : '<span class="muted">—</span>') : '<span class="muted">—</span>';

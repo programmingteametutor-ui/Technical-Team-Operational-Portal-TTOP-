@@ -271,6 +271,11 @@ test('Tool Drive list: (Name) without asterisks, times without AM/PM, repeated c
   assert.equal(r[3].dup, true); assert.match(r[3].msg, /line 3/);                                 // Kamani again: skipped, with the reason
   assert.match(CORE.tdListMatch([{ name: 'Havila Penumaka', time: '12:30', ampm: true, tool: 'Naresh', grp: '' }], calls, mem)[0].msg, /Time differs/);   // "12:30 PM" written: flagged, not taken as the same time
 });
+test('Add Interviews: a Date Pending interview the list updates can be named in the Tool Drive list', () => {
+  assert.match(html, /s\.result === "added" \|\| s\.result === "rescheduled" \|\| s\.result === "updated"\)\)\s*ADD\.pseudo\.push/);
+  assert.match(html, /updated: \["Will update the Date Pending interview", "added"\]/);
+  assert.match(html, /if \(s\.interviewId\) idMap\["n" \+ i\] = s\.interviewId/);   // after Save all its id gets the Tool Drive
+});
 test('Add Interviews preview shows only the listed calls; a same-round duplicate is skipped with a reason', () => {
   assert.match(html, /if \(tdOf\[String\(c\.id\)\]\) lines\.push\(\{ call: c \}\); else hidden\+\+;/);   // other calls of the date are not listed
   assert.match(html, /result: "duplicate", message: DUPE_MSG/);
