@@ -1142,47 +1142,35 @@ var CORE = (function () {
   /* ---------------- 4. Add Interviews (admin) ----------------
      Two tabs: "Interview list" (the day's list -> new interviews) and "Tool Drive list" (who drives
      each call -> Tool Drive). Both show a full preview first; nothing is saved until Import / Save. */
-  var ADD = { tab: "list", text: "", date: "", rows: null, res: null };
+  var ADD = { text: "", date: "", rows: null, res: null };
   var TDL = { text: "", date: "", rows: null, calls: null, dry: null, res: null };
   function pAdd() {
     members().then(guard(function (mem) {
-      ADD.date = ADD.date || C.listToday(); TDL.date = TDL.date || C.listToday();
-      var tab = ADD.tab === "td" ? "td" : "list";
-      var h = head("Add Interviews", tab === "list" ? "Paste the day's interview list, check the preview, then Import all." : "Paste the day's Tool Drive list, check the preview, then Save.", "");
-      h += '<div class="card"><div class="cb"><div class="tabs" role="group" aria-label="List">' +
-        [["list", "1. Interview list"], ["td", "2. Tool Drive list"]].map(function (t) { return '<button data-t="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + '</button>'; }).join("") + '</div>';
-      if (tab === "list") {
-        h += '<p class="muted" style="margin-top:0"><b>Interview list.</b> Pick the date, paste the day\'s numbered list (from the Google Doc or WhatsApp) and press Preview. ' +
-            'Times before 6:00 AM (like 12:30 AM) stay on this date\'s list as late-night calls; lines with no time ("waiting for invite") are added as Date Pending. Date headings in the text, if any, set the day of the lines under them.</p>' +
-          '<div class="ctl" style="margin-bottom:10px"><label class="muted">Date of the list <input type="date" id="a_d" value="' + esc(ADD.date) + '"></label><input type="file" id="a_f" accept=".txt,text/plain" multiple></div>' +
-          '<textarea id="a_t" rows="10" placeholder="1. Name (UK) – Interview – Client - Role – 2:30 PM IST – Duration: 30 Mins (1st Round)&#10;2. Name (Ireland) – Interview – Client - Role – 3:10 PM IST – Duration: 25 Mins (1st Round) (notes)">' + esc(ADD.text) + '</textarea>' +
-          '<div class="ctl" style="margin-top:10px"><button class="p" id="a_p">Preview</button></div></div></div><div id="a_r"></div>';
-      } else {
-        h += '<p class="muted" style="margin-top:0"><b>Tool Drive list.</b> Pick the date, paste the Tool Drive list and press Preview. Under each team heading (<b>*HYD Team*</b>, <b>*Pradeep Anna Team*</b>, …), ' +
-            'a line with a name in brackets — <b>(*Karthikeya*)</b> — gives the call to that person; a line with no name gives it to the team itself (it then shows on that team\'s Assign Interviews). ' +
-            'A call that already has a person keeps it when its line has no name. Add the Interview list first, so the calls are there.</p>' +
-          '<div class="ctl" style="margin-bottom:10px"><label class="muted">Date of the list <input type="date" id="t_d" value="' + esc(TDL.date) + '"></label></div>' +
-          '<textarea id="t_t" rows="10" placeholder="*HYD Team*&#10;Name (UK) - 2:30&#10;Name (UK) - 6:30 (*Karthikeya*)&#10;&#10;*Pradeep Anna Team*&#10;Name - 8:30 (*Avinash*)">' + esc(TDL.text) + '</textarea>' +
-          '<div class="ctl" style="margin-top:10px"><button class="p" id="t_p">Preview</button></div></div></div><div id="t_r"></div>';
-      }
+      ADD.date = ADD.date || C.listToday(); TDL.date = ADD.date;
+      var h = head("Add Interviews", "Pick the date, paste the Interview list and the Tool Drive list side by side, check each preview, then save.",
+        '<label class="muted">Date of the lists <input type="date" id="a_d" value="' + esc(ADD.date) + '"></label>');
+      var pane = function (n, title, help, body) {
+        return '<div class="card" style="margin:0;display:flex;flex-direction:column"><div class="ch"><div><b>' + n + '. ' + title + '</b><small>' + help + '</small></div></div><div class="cb" style="flex:1;display:flex;flex-direction:column">' + body + '</div></div>';
+      };
+      h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;margin-bottom:16px">' +
+        pane(1, "Interview list", 'The numbered list from the Google Doc or WhatsApp. Times before 6:00 AM stay on this date as late-night calls; lines with no time ("waiting for invite") are added as Date Pending.',
+          '<textarea id="a_t" rows="14" style="flex:1" placeholder="1. Name (UK) – Interview – Client - Role – 2:30 PM IST – Duration: 30 Mins (1st Round)&#10;2. Name (Ireland) – Interview – Client - Role – 3:10 PM IST – Duration: 25 Mins (1st Round) (notes)">' + esc(ADD.text) + '</textarea>' +
+          '<div class="ctl" style="margin-top:10px"><input type="file" id="a_f" accept=".txt,text/plain" multiple aria-label="Upload the list as a text file"><button class="p" id="a_p">Preview interviews</button></div>') +
+        pane(2, "Tool Drive list", 'Under each team heading (*HYD Team*, *Pradeep Anna Team*, …) a name in brackets — (*Karthikeya*) — gives the call to that person; no name gives it to the team (it shows on that team\'s Assign Interviews). Import the Interview list first.',
+          '<textarea id="t_t" rows="14" style="flex:1" placeholder="*HYD Team*&#10;Name (UK) - 2:30&#10;Name (UK) - 6:30 (*Karthikeya*)&#10;&#10;*Pradeep Anna Team*&#10;Name - 8:30 (*Avinash*)">' + esc(TDL.text) + '</textarea>' +
+          '<div class="ctl" style="margin-top:10px"><button class="p" id="t_p">Preview Tool Drives</button></div>') +
+        '</div><div id="a_r"></div><div id="t_r"></div>';
       main().innerHTML = h;
-      Array.prototype.forEach.call(main().querySelectorAll("[data-t]"), function (b) {
-        b.onclick = function () {
-          var a = document.getElementById("a_t"), t = document.getElementById("t_t");
-          if (a) ADD.text = a.value; if (t) TDL.text = t.value;
-          ADD.tab = b.dataset.t; pAdd();
-        };
-      });
-      if (tab === "list") {
-        var f = document.getElementById("a_f");
-        f.onchange = function () { Promise.all(Array.prototype.map.call(f.files, function (x) { return x.text(); })).then(function (t) { document.getElementById("a_t").value = t.join("\n\n"); preview(mem); }); };
-        document.getElementById("a_p").onclick = function () { preview(mem); };
-        if (ADD.rows) drawAdd();
-      } else {
-        document.getElementById("t_p").onclick = function () { tdPreview(mem); };
-        document.getElementById("t_d").onchange = function () { TDL.date = this.value || C.listToday(); TDL.rows = null; document.getElementById("t_r").innerHTML = ""; };
-        if (TDL.rows) drawTd(mem);
-      }
+      document.getElementById("a_d").onchange = function () {
+        ADD.date = TDL.date = this.value || C.listToday(); ADD.rows = null; TDL.rows = null;
+        document.getElementById("a_r").innerHTML = ""; document.getElementById("t_r").innerHTML = "";
+      };
+      var f = document.getElementById("a_f");
+      f.onchange = function () { Promise.all(Array.prototype.map.call(f.files, function (x) { return x.text(); })).then(function (t) { document.getElementById("a_t").value = t.join("\n\n"); preview(mem); }); };
+      document.getElementById("a_p").onclick = function () { preview(mem); };
+      document.getElementById("t_p").onclick = function () { tdPreview(mem); };
+      if (ADD.rows) drawAdd();
+      if (TDL.rows) drawTd(mem);
     })).catch(guard(fail));
   }
 
@@ -1195,7 +1183,7 @@ var CORE = (function () {
     return TDL.rows.filter(function (r) { return r.ok; }).map(function (r) { return { interviewId: r.call.id, memberId: r.member ? r.member.id : null, team: r.member ? null : r.team }; });
   }
   function tdPreview(mem) {
-    TDL.text = document.getElementById("t_t").value; TDL.date = document.getElementById("t_d").value || C.listToday();
+    TDL.text = document.getElementById("t_t").value; TDL.date = ADD.date = document.getElementById("a_d").value || C.listToday();
     var el = document.getElementById("t_r"), entries = C.parseToolDriveList(TDL.text);
     TDL.res = null; TDL.dry = null;
     if (!entries.length) { TDL.rows = null; el.innerHTML = '<div class="card"><div class="cb err">No Tool Drive lines found. Each line needs the candidate and a time, like “Name (UK) - 6:30 (*Karthikeya*)”.</div></div>'; return; }
@@ -1262,7 +1250,7 @@ var CORE = (function () {
         }, function () {});
       }).then(function () { drawTd(mem); }).catch(function (e) { go.disabled = false; go.textContent = "Save"; toast(e.message); });
     };
-    var nw = document.getElementById("t_n"); if (nw) nw.onclick = function () { TDL = { text: "", date: TDL.date, rows: null, calls: null, dry: null, res: null }; pAdd(); };
+    var nw = document.getElementById("t_n"); if (nw) nw.onclick = function () { TDL = { text: "", date: TDL.date, rows: null, calls: null, dry: null, res: null }; ADD.text = document.getElementById("a_t") ? document.getElementById("a_t").value : ADD.text; pAdd(); };
   }
   function preview(mem) {
     ADD.text = document.getElementById("a_t").value; ADD.date = document.getElementById("a_d").value || C.listToday();
@@ -1304,7 +1292,7 @@ var CORE = (function () {
       rpc("cp_import_interviews", { p_rows: payload(), p_dry: false }).then(function (x) { ADD.res = x; drawAdd(true); toast((x.added + x.rescheduled) + " added" + (x.skipped ? ", " + x.skipped + " skipped" : "")); })
         .catch(function (e) { go.disabled = false; go.textContent = "Import all"; toast(e.message); });
     };
-    var nw = document.getElementById("a_n"); if (nw) nw.onclick = function () { ADD = { tab: ADD.tab, text: "", date: ADD.date, rows: null, res: null }; pAdd(); };
+    var nw = document.getElementById("a_n"); if (nw) nw.onclick = function () { ADD = { text: "", date: ADD.date, rows: null, res: null }; TDL.text = document.getElementById("t_t") ? document.getElementById("t_t").value : TDL.text; pAdd(); };
     var re = function () { rpc("cp_import_interviews", { p_rows: payload(), p_dry: true }).then(function (x) { ADD.res = x; drawAdd(); }).catch(function (e) { toast(e.message); }); };
     Array.prototype.forEach.call(el.querySelectorAll("[data-rs]"), function (b) { b.onclick = function () { ADD.rows[+b.dataset.rs].mode = "reschedule"; re(); }; });
     Array.prototype.forEach.call(el.querySelectorAll("[data-un]"), function (b) { b.onclick = function () { ADD.rows[+b.dataset.un].mode = "new"; re(); }; });

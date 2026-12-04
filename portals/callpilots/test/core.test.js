@@ -494,5 +494,6 @@ test('Tool Drive list tab: tag = person, no tag = the team heading, same-time na
   assert.equal(m[3].call.id, 3); assert.ok(!m[3].ok && m[3].same);      // a person already drives it: the heading does not replace them
   assert.ok(m[4].choices && m[4].choices.length === 2 && !m[4].ok);     // two interviews at 12:30 AM: the page asks which one
   assert.match(SQL, /create or replace function public\.cp_apply_tool_drive_list\(p_date date, p_rows jsonb, p_dry boolean default false\)/);
-  assert.match(html, /\["list", "1\. Interview list"\], \["td", "2\. Tool Drive list"\]/);
+  assert.match(html, /pane\(1, "Interview list"/);                     // the two lists side by side
+  assert.match(html, /pane\(2, "Tool Drive list"/);
 });
