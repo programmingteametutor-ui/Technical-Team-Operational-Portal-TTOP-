@@ -163,7 +163,8 @@ test('Add Interview: one card like Call Pilots, both lists side by side, one Pre
   assert.match(page, /id="bi_d"/); assert.match(page, /<b>1\. Interview list<\/b>/); assert.match(page, /<b>2\. Tool Drive list<\/b>/);
   assert.equal((page.match(/onclick="addPrev\(\)">Preview</g) || []).length, 1);
   assert.match(html, /function addSave\(\)/);
-  assert.match(html, /if\(BP\.length\)return bpAll\(\{after:tdRun\}\)/);                 // interviews first, then the Tool Drives
+  assert.match(html, /if\(BP\.length\)\{bpAll\(\{after:all\}\);return shT\(\)\}/);         // interviews first, then the Tool Drives and sheet statuses
+  assert.match(html, /const all=\(\)=>\{const n=tdRun\(\);SHN=shRun\(\);SHS=\[\];return n\}/);
   assert.match(html, /const tdn=o&&o\.after\?o\.after\(\):0;saved\(\);go\('int'\);/);
   assert.match(html, /try\{tdM\(\)\}finally\{/);                                          // preview-only interviews are taken out again
   assert.doesNotMatch(html, /onclick="bpAll\(\)">Import all/);
@@ -183,4 +184,12 @@ test('speed: candidates found through an index, live updates patch rows instead 
   assert.match(html, /if\(r=='full'\)\{LV\.chg=0;return lvRun\(\)\}/);             // only what cannot be applied reloads everything
   assert.match(html, /Date\.now\(\)-LV\.hid>30\*60e3/);                             // back to the tab: no full reload after just a minute
   assert.match(html, /let ISTF=null;function istD\(\)/);
+});
+
+test('Add Interview "From sheet": interview line + tab + Tool Drive name or status, added or updated', () => {
+  assert.match(html, /\[\['lists','Interview list \+ Tool Drive list'\],\['sheet','From sheet'\]\]/);
+  assert.match(html, /<textarea id="sh" rows="12"/);
+  assert.match(html, /shSt=c=>\/\^re-\?sched\/i\.test\(c\)\?'Rescheduled':\/\^cancel\/i\.test\(c\)\?'Cancelled':/);
+  assert.match(html, /function addPrev\(\)\{if\(ADDM=='sheet'&&!shPrep\(\)\)return;/);
+  assert.match(html, /if\(x&&x\.status!=e\.st&&mine\(cOf\(x\)\)\)\{x\.status=e\.st;n\+\+\}/);   // only your candidates unless admin
 });
