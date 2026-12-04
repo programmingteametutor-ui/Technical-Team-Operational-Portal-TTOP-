@@ -663,7 +663,7 @@ var CORE = (function () {
   function pCalls() {
     /* Admin view: only the calls of the admin's team(s), i.e. calls whose Tool Drive is in HYD or
        Pradeep Anna. An admin of both teams (or a super admin) picks HYD, Pradeep Anna or both.
-       Calls with no Tool Drive yet belong to no team: they are on Assign Interviews.
+       Calls with no Tool Drive yet belong to no team and are not shown in Call Pilots.
        My view / handlers: own calls. */
     var title = ME.isAdmin ? "Calls" : "My Calls";
     if (STATE.team && (ME.teams || []).indexOf(STATE.team) < 0) STATE.team = "";
@@ -675,7 +675,7 @@ var CORE = (function () {
       var d = r[0], calls = d.calls;
       // a call's team: its Tool Drive person's team, or the team named as Tool Drive ("HYD Team")
       var teamOfCall = function (c) { return c.team || (/\bteam\b/i.test(c.toolDrive || "") ? C.teamOf(c.toolDrive, ME.teams || []) : ""); };
-      // calls with no Tool Drive yet are not shown here: they are only on Assign Interviews
+      // calls with no Tool Drive yet belong to no team: not shown
       calls = calls.filter(function (c) { return c.toolDriveMemberId || c.toolDrive; });
       if (ME.isAdmin) calls = calls.filter(function (c) { return sel.indexOf(teamOfCall(c)) >= 0; });
       var g = C.groupCalls(calls);
@@ -914,7 +914,7 @@ var CORE = (function () {
     if (c.status === "Cancelled" || c.status === "Rescheduled") return false;
     var m = c.toolDriveMemberId ? mem.find(function (x) { return x.id === c.toolDriveMemberId; }) : null;
     var name = String((m && m.name) || c.toolDrive || "").trim();
-    if (!name) return true;                                        // nobody yet: every team sees it
+    if (!name) return false;                                       // nobody yet: not a team's call, not shown
     if (m && m.isCallPilot) return false;                          // a real handler already drives it
     // the team itself as a placeholder ("HYD Team", "Pradeep Anna Team"): only that team sees it;
     // other teams' placeholders ("Marketing Team") and other people's names are not ours
