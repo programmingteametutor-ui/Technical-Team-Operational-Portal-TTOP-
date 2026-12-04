@@ -660,6 +660,7 @@ var CORE = (function () {
      (super admin: every call; never calls with no Tool Drive yet), filter by handler, and quick buttons to
      Add Interviews and Assign Interviews. */
   var CF = "";   // admin filter: "" = all, or a member id
+  var CTAB = "today";   // Calls tab: "today" or "notUpdated"
   function pCalls() {
     /* Admin view: only the calls of the admin's team(s), i.e. calls whose Tool Drive is in HYD or
        Pradeep Anna. An admin of both teams (or a super admin) picks HYD, Pradeep Anna or both.
@@ -694,14 +695,20 @@ var CORE = (function () {
           return '<div class="grp">' + label + ' <span class="pill' + (key === "notUpdated" && L.length ? " w" : "") + '">' + L.length + '</span>' + (hint ? '<small class="muted" style="font-weight:400">' + hint + '</small>' : '') + '</div>' +
             (L.length ? '<div class="calls">' + L.map(callCard).join("") + '</div>' : '<div class="muted" style="font-size:13px">Nothing here.</div>');
         };
-        h += '<div class="card"><div class="cb">' + sec("today", "Today") +
-          sec("notUpdated", "Past calls not updated", "Mark them Completed or Cancelled") + '</div></div>' +
+        var tab = CTAB === "notUpdated" ? "notUpdated" : "today";
+        h += '<div class="card"><div class="cb"><div class="tabs" role="group" aria-label="Calls">' +
+          [["today", "Today"], ["notUpdated", "Past calls not updated"]].map(function (t) {
+            var k = g[t[0]].length;
+            return '<button data-ct="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + ' (' + k + ')' + (t[0] === "notUpdated" && k && tab !== t[0] ? ' ⚠' : '') + '</button>';
+          }).join("") + '</div>' +
+          (tab === "today" ? sec("today", "Today") : sec("notUpdated", "Past calls not updated", "Mark them Completed or Cancelled")) + '</div></div>' +
           '<div class="note">Calls after midnight (before 6:00 AM) stay on the previous day\'s list, as in TTOP.</div>';
       }
       main().innerHTML = h;
       document.getElementById("c_r").onclick = pCalls;
       var cm = document.getElementById("c_m"); if (cm) cm.onchange = function () { CF = cm.value; pCalls(); };
       var ct = document.getElementById("c_t"); if (ct) ct.onchange = function () { STATE.team = ct.value; CF = ""; pCalls(); };
+      Array.prototype.forEach.call(main().querySelectorAll("[data-ct]"), function (b) { b.onclick = function () { CTAB = b.dataset.ct; pCalls(); }; });
       Array.prototype.forEach.call(main().querySelectorAll("[data-a]"), function (b) { b.onclick = function () { callAction(Number(b.dataset.id), b.dataset.a, d.calls.find(function (x) { return x.id === Number(b.dataset.id); })); }; });
     })).catch(guard(fail));
   }
