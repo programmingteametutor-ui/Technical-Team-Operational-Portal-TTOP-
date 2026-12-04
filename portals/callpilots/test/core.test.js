@@ -244,6 +244,29 @@ test('cp_day_calls returns the candidate location and stays admin-only', () => {
   assert.match(fn, /cp_require\(true\)/);
 });
 
+/* ---------- Handler Workload ---------- */
+test('workload totals add up every column', () => {
+  const t = CORE.workloadTotals([
+    { assigned: 8, scheduled: 0, completed: 6, cancelled: 1, rescheduled: 1, night: 1 },
+    { assigned: 7, scheduled: 0, completed: 5, cancelled: 0, rescheduled: 2, night: 0 },
+    { assigned: 2, scheduled: 1, completed: 1, cancelled: 0, rescheduled: 0, night: 0 },
+  ]);
+  assert.deepEqual(t, { assigned: 17, scheduled: 1, completed: 12, cancelled: 1, rescheduled: 3, night: 1 });
+  assert.deepEqual(CORE.workloadTotals([]), { assigned: 0, scheduled: 0, completed: 0, cancelled: 0, rescheduled: 0, night: 0 });
+});
+test('cp_day_workload: Tool Drive calls of one day, rescheduled counted, same access as the Calls page', () => {
+  const body = SQL.slice(SQL.indexOf('function public.cp_day_workload('));
+  const fn = body.slice(0, body.indexOf('end $$'));
+  assert.match(fn, /perform public\.cp_require\(\)/);
+  assert.match(fn, /i\.interview_date = p_date and i\.tool_drive_member_id = tm\.id/);
+  assert.match(fn, /interview_status = 'Rescheduled'\) as rescheduled/);
+  assert.match(fn, /interview_time >= time '02:00' and i\.interview_time < time '06:00'/);   // the Auto assign night rule
+  assert.match(fn, /when adm and p_member is not null and public\.cp_member_in_scope\(p_member\) then p_member/);
+  assert.match(fn, /else tm\.id = me end/);                                                    // a handler sees only themselves
+  assert.match(SQL, /revoke all on function public\.cp_day_workload\(date, bigint\) from public, anon/);
+  assert.match(html, /rpc\("cp_day_workload", \{ p_date: day, p_member: member \}\)/);
+});
+
 /* ---------- Past calls: months, calendar, calls per day ---------- */
 test('months move across years', () => {
   assert.equal(CORE.addMonths('2026-12', 1), '2027-01');
@@ -414,7 +437,7 @@ test('"4.Name" (no space after the number) is read without the number', () => {
 test('Calls page: Today and Past calls as two tabs (Past: List or Calendar); admins can switch to My view', () => {
   assert.match(html, /data-ct="today"/);
   assert.match(html, /data-ct="past"/);
-  assert.match(html, /tab === "today" \? sec\("today", "Today"\) : pastSection\(past, g\.notUpdated, maxMonth\)/);
+  assert.match(html, /tab === "today" \? '<div id="c_wl"><\/div>' \+ sec\("today", "Today"\) : pastSection\(past, g\.notUpdated, maxMonth\)/);
   assert.match(html, /data-pv="list"/);
   assert.match(html, /data-pv="calendar"/);
   assert.match(html, /rpc\("cp_past_calls", \{ p_member: member, p_month: PAST\.month \+ "-01" \}\)/);   // same member scope as the Today tab
