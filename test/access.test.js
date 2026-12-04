@@ -205,7 +205,9 @@ test('no Import Review: every import adds directly and the interview card carrie
   assert.match(ttop, /<button onclick="lcMiss\(-1\)">Add all to Interviews<\/button>/);
   const cp = fs.readFileSync(path.join(__dirname, '..', 'portals', 'callpilots', 'index.html'), 'utf8');
   assert.doesNotMatch(cp, /Import Review/);
-  assert.match(cp, /\(s\.sameRound \? ' <span class="pill w"[^\n]*data-rs=/);   // same round: "It is a reschedule" in the preview
+  // Call Pilots: a same-round line is skipped with its reason; "It is a reschedule" / "Add as a new interview" override it
+  assert.match(cp, /if \(s && s\.sameRound && !x\.mode\) \{ x\.skipDupe = true;/);
+  assert.match(cp, /s\.result === "duplicate" \? ' <button class="sm" data-rs="[^\n]*data-sep=/);
 });
 
 test('Call Pilots: handlers cannot change the fixed call details; a new role is left empty', () => {

@@ -244,6 +244,39 @@ test('cp_day_calls returns the candidate location and stays admin-only', () => {
   assert.match(fn, /cp_require\(true\)/);
 });
 
+/* ---------- Add Interviews: Tool Drive list duplicates ---------- */
+test('Tool Drive list: the same call twice is skipped the second time, with the reason', () => {
+  const calls = [{ id: 7, time: '00:30', candidate: 'Sushmitha Kamani', toolDrive: '', toolDriveMemberId: null, status: 'Scheduled' }];
+  const mem = [{ id: 1, name: 'Naresh', isCallPilot: true, team: 'HYD' }, { id: 2, name: 'Pradeep Anna', isCallPilot: true, team: 'Pradeep Anna' }];
+  const r = CORE.tdListMatch([
+    { name: 'Sushmitha Kamani', time: '00:30', tool: 'Naresh', grp: '*HYD Team*' },
+    { name: 'Sushmitha Kamani', time: '00:30', tool: 'Pradeep Anna', grp: '*Pradeep Anna Team*' },
+  ], calls, mem);
+  assert.equal(r[0].ok, true); assert.equal(r[0].member.id, 1);
+  assert.equal(r[1].ok, false); assert.equal(r[1].dup, true);
+  assert.match(r[1].msg, /already in the Tool Drive list \(line 1\)/);
+});
+test('Tool Drive list: (Name) without asterisks, times without AM/PM, repeated candidates kept for the check', () => {
+  const e = CORE.parseToolDriveList('Pradeep Anna Team\nHAVILA PENUMAKA - 12:30 (Pradeep Anna)\n\nHYD Team\nSushmitha Basavaraju (UK) - 10:45\n\nPradeep Anna Team\nSushmitha Kamani - 12:30 (Naresh)\n\nHYD Team\nSushmitha Kamani - 12:30 (Avinash)\nSushmitha Kamani - 12:30 (Avinash)');
+  assert.equal(e.length, 4);                                   // the word-for-word repeat is kept once
+  assert.equal(e[0].tool, 'Pradeep Anna'); assert.equal(e[0].ampm, false);
+  assert.equal(e[1].tool, '');  assert.equal(e[1].name, 'Sushmitha Basavaraju');   // (UK) before the time is not a name
+  assert.deepEqual(e.slice(2).map(x => x.tool), ['Naresh', 'Avinash']);
+  const mem = [{ id: 1, name: 'Naresh', isCallPilot: true, team: 'HYD' }, { id: 2, name: 'Pradeep Anna', isCallPilot: true, team: 'Pradeep Anna' }, { id: 3, name: 'Avinash', isCallPilot: true, team: 'HYD' }];
+  const calls = [{ id: 9, time: '00:30', candidate: 'Havila Penumaka', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null },
+                 { id: 10, time: '00:30', candidate: 'Sushmitha Kamani', status: 'Scheduled', toolDrive: '', toolDriveMemberId: null }];
+  const r = CORE.tdListMatch(e, calls, mem);
+  assert.equal(r[0].call.id, 9); assert.equal(r[0].member.id, 2); assert.equal(r[0].ok, true);   // "12:30" finds the 12:30 AM call
+  assert.equal(r[2].member.id, 1); assert.equal(r[2].ok, true);
+  assert.equal(r[3].dup, true); assert.match(r[3].msg, /line 3/);                                 // Kamani again: skipped, with the reason
+  assert.match(CORE.tdListMatch([{ name: 'Havila Penumaka', time: '12:30', ampm: true, tool: 'Naresh', grp: '' }], calls, mem)[0].msg, /Time differs/);   // "12:30 PM" written: flagged, not taken as the same time
+});
+test('Add Interviews preview shows only the listed calls; a same-round duplicate is skipped with a reason', () => {
+  assert.match(html, /if \(tdOf\[String\(c\.id\)\]\) lines\.push\(\{ call: c \}\); else hidden\+\+;/);   // other calls of the date are not listed
+  assert.match(html, /result: "duplicate", message: DUPE_MSG/);
+  assert.match(html, /if \(!x\.skipDupe\) idx\.push\(i\)/);                                          // skipped lines are never sent
+});
+
 /* ---------- Handler Workload ---------- */
 test('workload totals add up every column', () => {
   const t = CORE.workloadTotals([
