@@ -981,6 +981,19 @@ var CORE = (function () {
                   : ASG.why[c.id] ? '<div class="' + (ASG.pick[c.id] ? "muted" : "err") + '" style="font-size:12px">Auto: ' + esc(ASG.why[c.id]) + '</div>' : '') + '</td></tr>';
           }).join("") + '</tbody></table></div>'
           : '<div class="cb"><div class="empty">Every call on this day has a Tool Drive.</div></div>') + '</div>';
+      // read only: the team's calls of this day that already have a handler (change them on Calls)
+      var A = day.filter(function (c) { return c.toolDriveMemberId && people.some(function (p) { return p.id === c.toolDriveMemberId; }); });
+      h += '<div class="card"><div class="ch"><div><b>Already assigned</b><small>' + A.length + ' call' + (A.length === 1 ? '' : 's') + ' of ' + esc(ASG.date) +
+          ' that already have a Tool Drive' + (team ? ' of ' + esc(team) : '') + ' · view only</small></div></div>' +
+        (A.length ? '<div class="cb scroll"><table class="resp"><thead><tr><th>Time</th><th>Candidate</th><th>Interview</th><th>Status</th><th>Tool Drive</th></tr></thead><tbody>' +
+          A.map(function (c) {
+            var m = people.find(function (p) { return p.id === c.toolDriveMemberId; });
+            return '<tr><td data-l="Time"><b>' + C.time12(c.time) + '</b><div class="muted">' + esc(c.duration ? c.duration + " min" : "") + '</div></td>' +
+              '<td data-l="Candidate"><b>' + esc(c.candidate) + '</b>' + (c.role ? '<div class="muted">' + esc(c.role) + '</div>' : '') + '</td>' +
+              '<td data-l="Interview">' + esc(c.client) + ' · ' + esc(c.round) + '</td><td data-l="Status">' + esc(c.status) + '</td>' +
+              '<td data-l="Tool Drive"><b>' + esc((m && m.name) || c.toolDrive || "") + '</b>' + (!team && m && m.team ? '<div class="muted">' + esc(m.team) + '</div>' : '') + '</td></tr>';
+          }).join("") + '</tbody></table></div>'
+          : '<div class="cb"><div class="empty">No calls of this day are assigned yet.</div></div>') + '</div>';
       h += '<div class="card"><div class="ch"><div><b>Tool Drive list</b><small>Everyone who can be the Tool Drive of a call, by team. ' +
         'Pradeep Anna and HYD handlers come from People on the home page (they use this app). People of other teams who drive some calls are listed under Other: no app access.</small></div></div>' +
         '<div class="cb" id="s_tdl"></div></div>';
