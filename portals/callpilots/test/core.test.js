@@ -333,8 +333,9 @@ test('"4.Name" (no space after the number) is read without the number', () => {
   assert.equal(p.rows[0].loc, 'ireland');
   assert.equal(p.rows[0].dur, 60);
 });
-test('Calls page: only Today and Past calls not updated; admins can switch to My view', () => {
-  assert.match(html, /sec\("today", "Today"\) \+\s*sec\("notUpdated", "Past calls not updated"/);
+test('Calls page: Today and Past calls not updated as two tabs; admins can switch to My view', () => {
+  assert.match(html, /\[\["today", "Today"\], \["notUpdated", "Past calls not updated"\]\]/);
+  assert.match(html, /tab === "today" \? sec\("today", "Today"\) : sec\("notUpdated", "Past calls not updated"/);
   assert.doesNotMatch(html, /sec\("tomorrow"|sec\("week"/);
   assert.match(html, /data-view="admin"/);
   assert.match(html, /data-view="mine"/);
