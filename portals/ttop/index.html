@@ -620,11 +620,14 @@ const gen=i=>{if(i.status=='Cancelled'||i.round=='Loop')return;const pc=cOf(i).p
 if(p)addI(i,'Round progression (previous Tool Drive)',rk(i.round)==2?100:500,p.td,p.round+' → '+i.round);
 if(i.round=='Final'&&i.placement=='Placed'){if(i.td&&i.td==pc)addI(i,'Final + Placed (Tool Drive & Candidate POC)',4000,i.td,'Final');else{addI(i,'Final + Placed (Tool Drive)',2000,i.td,'Final');addI(i,'Final + Placed (Candidate POC)',2000,pc,'Final')}}},regen=()=>{};
 /* ---------- Incentives page: monthly payout, team only, closer list ---------- */
-let IM=TODAY.slice(0,7),CL=[],CLP=null;
+let IM=TODAY.slice(0,7),CL=[],CLP=null,INT='all';
 const MNm=['January','February','March','April','May','June','July','August','September','October','November','December'],
 mLbl=m=>m=='all'?'All months':MNm[+m.slice(5)-1]+' '+m.slice(0,4),
-/* the admin sees the incentives of Technical POCs only (plus unassigned ones) */
-incOK=x=>isA()?(!x.who||!!(x.mid&&(team.find(t=>t.id==x.mid)||{}).poc)):!!(myT()&&(x.mid==myT().id||(!x.who&&x.cpoc&&nm(x.cpoc)==nm(myT().name)))),
+/* the super admin sees every team's incentives (a tab per team); another admin sees Technical POCs only (plus unassigned ones) */
+isSA=()=>isA()&&!!PSW&&PSW.role=='super_admin',
+incTm=x=>{const t=x.mid&&team.find(t=>t.id==x.mid);return t?t.tm||'No team':''},
+incBase=x=>isSA()?(!x.who||!!x.mid):isA()?(!x.who||!!(x.mid&&(team.find(t=>t.id==x.mid)||{}).poc)):true,
+incOK=x=>isA()?incBase(x)&&(!isSA()||INT=='all'||incTm(x)==INT):!!(myT()&&(x.mid==myT().id||(!x.who&&x.cpoc&&nm(x.cpoc)==nm(myT().name)))),
 rup=v=>'₹'+(+v).toLocaleString('en-IN');
 let INF={who:'',st:'',ap:'',type:'',client:'',round:'',q:''};
 const incF=x=>(!INF.who||(x.who||'Unassigned')==INF.who)&&(!INF.st||x.status==INF.st)&&(!INF.ap||x.appr==INF.ap)&&(!INF.type||x.type==INF.type)&&(!INF.client||x.client==INF.client)&&(!INF.round||x.round==INF.round)&&(!INF.q||nm([x.cand,x.client,x.who,x.round,x.type].join(' ')).includes(nm(INF.q))),
@@ -639,6 +642,8 @@ n=(v,l)=>`<div class="card"><b style="font-size:24px;display:block">${v}</b>${l}
 r.forEach(x=>{const k=x.who||'Unassigned',o=pp[k]||(pp[k]={who:k,mid:x.mid,n:0,t:0,p:0,d:0,ap:0});o.n++;o.t+=x.amt;if(x.status=='Paid')o.d+=x.amt;else o.p+=x.amt;if(x.appr=='Pending Approval')o.ap++});
 const pr=Object.values(pp).sort((a,b)=>(a.who=='Unassigned')-(b.who=='Unassigned')||b.t-a.t),cl=CL.filter(x=>(IM=='all'||x.month==IM)&&(!INF.client||x.client==INF.client)&&(!INF.who||[x.td,x.poc].includes(INF.who))&&(!INF.q||nm([x.cand,x.client,x.td,x.poc].join(' ')).includes(nm(INF.q))));
 return `<div class="top"><h2>Incentives</h2><div class="row"><label>Month <select onchange="IM=this.value;render()"><option value="all" ${IM=='all'?'selected':''}>All months</option>${ms.map(m=>`<option value="${m}" ${m==IM?'selected':''}>${mLbl(m)}</option>`).join('')}</select></label><button onclick="incCsv(INC.filter(incOK).filter(x=>(IM=='all'||x.date.slice(0,7)==IM)&&incF(x)))">Export CSV</button>${isA()?'<button class="p" onclick="clO()">+ Add closer list</button>':''}</div></div>
+${isSA()?(()=>{const b=INC.filter(x=>incBase(x)&&(IM=='all'||x.date.slice(0,7)==IM)),ts=[...new Set(b.map(incTm).filter(Boolean))].sort((a,c)=>(a=='No team')-(c=='No team')||a.localeCompare(c));if(INT!='all'&&!ts.includes(INT))ts.push(INT);
+ return `<div class="pills" role="tablist" aria-label="Team" style="margin-bottom:10px">${[['all','All teams',b.length]].concat(ts.map(t=>[t,t,b.filter(x=>incTm(x)==t).length])).map(([k,l,n])=>`<button type="button" class="fp" role="tab" aria-selected="${INT==k}" aria-pressed="${INT==k}" onclick="INT=this.dataset.t;INF.who='';render()" data-t="${esc(k)}">${esc(l)} <small class="mu">${n}</small></button>`).join('')}</div>`})():''}
 <div class="row fbar"><input id="incq" type="search" placeholder="Search candidate, client, person…" aria-label="Search incentives" value="${esc(INF.q)}" oninput="clearTimeout(incSet.t);const v=this.value;incSet.t=setTimeout(()=>incSet('q',v),250)" style="min-width:240px">${fs('who','All people',u(x=>x.who||'Unassigned'))}${fs('st','All payment statuses',['Pending','Paid'])}${fs('ap','All approvals',u(x=>x.appr))}${fs('type','All types',u(x=>x.type))}${fs('round','All rounds',u(x=>x.round))}${fs('client','All clients',u(x=>x.client))}${incOn()?`<button class="gh" onclick="INF={who:'',st:'',ap:'',type:'',client:'',round:'',q:''};render()">Clear filters</button>`:''}</div>
 ${incOn()?`<p class="mu">Filtered: <b>${r.length}</b> of ${r0.length} incentive events · <b>${rup(sm(r))}</b></p>`:''}
 ${(()=>{const ra=r.filter(x=>x.who),ru=r.filter(x=>!x.who);return `<div class="grid">${n(rup(sm(ra)),'Total incentive · '+mLbl(IM))+n(ra.length,'Incentive events')+n(rup(sm(ra.filter(x=>x.status=='Pending'))),'Pending (to pay)')+n(rup(sm(ra.filter(x=>x.status=='Paid'))),'Paid')+(isA()?n(ra.filter(x=>x.appr=='Pending Approval').length,'Awaiting your approval'):'')}</div>${ru.length?`<p class="mu">Totals above count only incentives with a person assigned. <b>${ru.length} unassigned</b> (${rup(sm(ru))}) are not included. <button class="gh" onclick="incSet('who','Unassigned')">Show unassigned</button></p>`:''}`})()}
@@ -1218,7 +1223,7 @@ async function fetchAll(t,f){const q=(cnt,a)=>{let b=SB.from(t).select('*',cnt?{
 async function loadInc(){const clP=fetchAll('closers').catch(()=>null),ic=await fetchAll('incentives'),cm=new Map(C.map(c=>[c.id,c.name])),cpm=new Map(C.map(c=>[c.id,c.poc||''])),clm=new Map(Object.entries(CID).map(([n,id])=>[id,n]));INC.length=0;ic.forEach(x=>INC.push(incRow(x,cm,cpm,clm)));
 CL.length=0;{try{(await clP).forEach(x=>CL.push({id:x.id,cid:x.candidate_id,clid:x.client_id,cand:cm.get(x.candidate_id)||'—',client:clm.get(x.client_id)||'—',role:x.role||'',salary:x.salary||'',td:x.tool_drive||'',month:(x.closer_month||'').slice(0,7),poc:(C.find(c=>c.id==x.candidate_id)||{}).poc||''}))}catch(e){}}}
 async function loadAll(){const ad=isAdm(),[tm_,cl,ca,iv,as,lg,pr,al]=await Promise.all([fetchAll('team_members'),fetchAll('clients'),fetchAll('candidates'),fetchAll('interviews'),fetchAll('assessments'),ad?fetchAll('activity_log',b=>b.order('at',{ascending:false})):[],ad?fetchAll('profiles'):[],ad?[]:fetchAll('interview_records_all',b=>b.eq('is_mine',false).order('sort_key',{ascending:false}))]);
-team.length=0;tm_.forEach(t=>team.push({id:t.id,name:t.name,email:t.email,poc:+t.is_technical_poc,td:+t.is_tool_drive,cs:+t.is_call_support,db:1}));
+team.length=0;tm_.forEach(t=>team.push({id:t.id,name:t.name,email:t.email,poc:+t.is_technical_poc,td:+t.is_tool_drive,cs:+t.is_call_support,tm:t.call_pilot_team||'',db:1}));
 clients.length=0;CID={};cl.forEach(c=>{clients.push(c.name);CID[c.name]=c.id});
 const tn=id=>(team.find(t=>t.id==id)||{}).name||'',cm=new Map(ca.map(c=>[c.id,c.name])),clm=new Map(cl.map(c=>[c.id,c.name]));
 C=ca.map(c=>cRow(c,tn));

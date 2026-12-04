@@ -205,13 +205,19 @@ test('team member by name: the exact name first ("Karthik" is not "Karthik D"), 
   assert.equal(pfind('Ravi'), undefined);          // two Ravis: never guessed
 });
 
-test('Incentives: the admin sees only Technical POCs (and unassigned incentives), not every Tool Drive handler', () => {
-  const m = /incOK=x=>isA\(\)\?(\(!x\.who\|\|[^:]*?\)):/.exec(html);
-  assert.ok(m, 'incOK');
-  const team = [{ id: 1, name: 'Poc Person', poc: 1 }, { id: 2, name: 'Drive Only', poc: 0 }];
-  const ok = new Function('team', 'return x=>' + m[1])(team);
-  assert.equal(ok({ who: 'Poc Person', mid: 1 }), true);
-  assert.equal(ok({ who: 'Drive Only', mid: 2 }), false);
-  assert.equal(ok({ who: '', mid: null }), true);
-  assert.equal(ok({ who: 'Outsider', mid: null }), false);
+test('Incentives: a super admin sees every team (a tab per team); another admin only Technical POCs (and unassigned)', () => {
+  const m = /isSA=(\(\)=>[^\r\n]*?),\r?\nincTm=(x=>\{[^\r\n]*?\}),\r?\nincBase=(x=>[^\r\n]*?),\r?\nincOK=x=>isA\(\)\?(incBase\(x\)&&[^:]*?):/.exec(html);
+  assert.ok(m, 'isSA / incTm / incBase / incOK');
+  const team = [{ id: 1, name: 'Poc Person', poc: 1, tm: 'Development' }, { id: 2, name: 'Drive Only', poc: 0, tm: 'Pradeep Anna' }, { id: 3, name: 'Loner', poc: 0, tm: '' }];
+  const mk = (role, tab) => new Function('team', 'isA', 'PSW', 'INT', `const isSA=${m[1]},incTm=${m[2]},incBase=${m[3]};return x=>${m[4]}`)(team, () => true, { role }, tab);
+  const poc = { who: 'Poc Person', mid: 1 }, drive = { who: 'Drive Only', mid: 2 }, lone = { who: 'Loner', mid: 3 }, una = { who: '', mid: null }, out = { who: 'Outsider', mid: null };
+  const admin = mk('admin', 'all');
+  assert.deepEqual([poc, drive, lone, una, out].map(admin), [true, false, false, true, false]);
+  const all = mk('super_admin', 'all');
+  assert.deepEqual([poc, drive, lone, una, out].map(all), [true, true, true, true, false]);
+  const pa = mk('super_admin', 'Pradeep Anna');
+  assert.deepEqual([poc, drive, lone, una, out].map(pa), [false, true, false, false, false]);
+  assert.deepEqual([poc, drive, lone].map(mk('super_admin', 'No team')), [false, false, true]);
+  assert.match(html, /tm:t\.call_pilot_team\|\|'',db:1\}\)\);/);                 // team of each member is loaded
+  assert.match(html, /\$\{isSA\(\)\?\(\(\)=>\{const b=INC\.filter\(x=>incBase\(x\)/);    // tabs only for the super admin
 });
