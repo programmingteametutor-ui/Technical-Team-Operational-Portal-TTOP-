@@ -204,3 +204,14 @@ test('team member by name: the exact name first ("Karthik" is not "Karthik D"), 
   assert.equal(pfind('Gopal').name, 'Gopal');
   assert.equal(pfind('Ravi'), undefined);          // two Ravis: never guessed
 });
+
+test('Incentives: the admin sees only Technical POCs (and unassigned incentives), not every Tool Drive handler', () => {
+  const m = /incOK=x=>isA\(\)\?(\(!x\.who\|\|[^:]*?\)):/.exec(html);
+  assert.ok(m, 'incOK');
+  const team = [{ id: 1, name: 'Poc Person', poc: 1 }, { id: 2, name: 'Drive Only', poc: 0 }];
+  const ok = new Function('team', 'return x=>' + m[1])(team);
+  assert.equal(ok({ who: 'Poc Person', mid: 1 }), true);
+  assert.equal(ok({ who: 'Drive Only', mid: 2 }), false);
+  assert.equal(ok({ who: '', mid: null }), true);
+  assert.equal(ok({ who: 'Outsider', mid: null }), false);
+});

@@ -623,7 +623,8 @@ if(i.round=='Final'&&i.placement=='Placed'){if(i.td&&i.td==pc)addI(i,'Final + Pl
 let IM=TODAY.slice(0,7),CL=[],CLP=null;
 const MNm=['January','February','March','April','May','June','July','August','September','October','November','December'],
 mLbl=m=>m=='all'?'All months':MNm[+m.slice(5)-1]+' '+m.slice(0,4),
-incOK=x=>isA()?(!x.who||x.mid):!!(myT()&&(x.mid==myT().id||(!x.who&&x.cpoc&&nm(x.cpoc)==nm(myT().name)))),
+/* the admin sees the incentives of Technical POCs only (plus unassigned ones) */
+incOK=x=>isA()?(!x.who||!!(x.mid&&(team.find(t=>t.id==x.mid)||{}).poc)):!!(myT()&&(x.mid==myT().id||(!x.who&&x.cpoc&&nm(x.cpoc)==nm(myT().name)))),
 rup=v=>'₹'+(+v).toLocaleString('en-IN');
 let INF={who:'',st:'',ap:'',type:'',client:'',round:'',q:''};
 const incF=x=>(!INF.who||(x.who||'Unassigned')==INF.who)&&(!INF.st||x.status==INF.st)&&(!INF.ap||x.appr==INF.ap)&&(!INF.type||x.type==INF.type)&&(!INF.client||x.client==INF.client)&&(!INF.round||x.round==INF.round)&&(!INF.q||nm([x.cand,x.client,x.who,x.round,x.type].join(' ')).includes(nm(INF.q))),
