@@ -205,7 +205,7 @@ test('no Import Review: every import adds directly and the interview card carrie
   assert.match(ttop, /<button onclick="lcMiss\(-1\)">Add all to Interviews<\/button>/);
   const cp = fs.readFileSync(path.join(__dirname, '..', 'portals', 'callpilots', 'index.html'), 'utf8');
   assert.doesNotMatch(cp, /Import Review/);
-  assert.match(cp, /var canRs = !done && s\.sameRound;/);
+  assert.match(cp, /\(s\.sameRound \? ' <span class="pill w"[^\n]*data-rs=/);   // same round: "It is a reschedule" in the preview
 });
 
 test('Call Pilots: handlers cannot change the fixed call details; a new role is left empty', () => {
