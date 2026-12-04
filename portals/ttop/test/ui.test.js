@@ -193,3 +193,14 @@ test('Add Interview "From sheet": interview line + tab + Tool Drive name or stat
   assert.match(html, /function addPrev\(\)\{if\(ADDM=='sheet'&&!shPrep\(\)\)return;/);
   assert.match(html, /if\(x&&x\.status!=e\.st&&mine\(cOf\(x\)\)\)\{x\.status=e\.st;n\+\+\}/);   // only your candidates unless admin
 });
+
+test('team member by name: the exact name first ("Karthik" is not "Karthik D"), a first name only when one member has it', () => {
+  const m = /pfind=(n=>\{[^\n]*?\}),tcase=/.exec(html);
+  assert.ok(m, 'pfind');
+  const nm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const pfind = new Function('team', 'nm', 'return ' + m[1])([{ name: 'Karthik D' }, { name: 'Karthik' }, { name: 'Gopal' }, { name: 'Ravi Kumar' }, { name: 'Ravi Teja' }], nm);
+  assert.equal(pfind('Karthik').name, 'Karthik');
+  assert.equal(pfind('karthik d').name, 'Karthik D');
+  assert.equal(pfind('Gopal').name, 'Gopal');
+  assert.equal(pfind('Ravi'), undefined);          // two Ravis: never guessed
+});

@@ -702,7 +702,8 @@ const pmT=pm?`, ${pm} interview${pm==1?'':'s'} marked Placed`:'';
 L(`Added closer list for ${mLbl(m)}: ${sl.length} placement${sl.length==1?'':'s'}${pmT}`);cm_();CLP=null;IM=m;await loadInc();saved();render();toast(`${sl.length} closer${sl.length==1?'':'s'} added for ${mLbl(m)}${pmT}`)}
 regen();
 const tc=t=>({Recruiter:'pk',Coding:'yl','System Design':'yl',Assessment:'or',Presentation:'or',Onsite:'bl'})[t]||'';
-const TR=/(\d{1,2})(?:\s*[:.]\s*(\d{2}))?\s*([ap])\.?m\b/i,MO='jan feb mar apr may jun jul aug sep oct nov dec'.split(' '),CT=/^\(?(uk|ireland|us|usa|canada|australia|uae|india)\)?$/i,pfind=n=>team.find(t=>nm(t.name)==nm(n)||nm(t.name.split(' ')[0])==nm(n)),tcase=s=>s.replace(/\s+/g,' ').trim().replace(/(^|\s)(\S)/g,(a,b,c)=>b+c.toUpperCase());
+const TR=/(\d{1,2})(?:\s*[:.]\s*(\d{2}))?\s*([ap])\.?m\b/i,MO='jan feb mar apr may jun jul aug sep oct nov dec'.split(' '),CT=/^\(?(uk|ireland|us|usa|canada|australia|uae|india)\)?$/i,/* a team member by name: the exact name first ("Karthik" is Karthik, not Karthik D); a first name alone only when one member has it */
+pfind=n=>{const k=nm(n);if(!k)return undefined;return team.find(t=>nm(t.name)==k)||(L=>L.length==1?L[0]:undefined)(team.filter(t=>nm(t.name.split(' ')[0])==k))},tcase=s=>s.replace(/\s+/g,' ').trim().replace(/(^|\s)(\S)/g,(a,b,c)=>b+c.toUpperCase());
 let BP=[],BPM=0,BPT='',BPS=[];
 let BF={q:'',st:'all',cl:'',dt:''},bft;
 const bpst=r=>bpok(r)?'ready':r.fl.includes('Candidate not added yet')||r.fl.some(f=>f.startsWith('Several candidates'))?'cand':r.fl.some(f=>f.startsWith('Already exists')||f.startsWith('Same round exists'))||r.fl.includes('Repeated in this paste')?'dupe':'fix',
