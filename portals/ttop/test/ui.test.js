@@ -171,3 +171,16 @@ test('Add Interview: one card like Call Pilots, both lists side by side, one Pre
   assert.match(html, /function tdP\(\)\{if\(\$\('#adsum'\)\)return addDraw\(\);/);
   assert.match(html, /<th>Interview list<\/th><th>Tool Drive now<\/th><th>New Tool Drive<\/th>/);
 });
+
+test('speed: candidates found through an index, live updates patch rows instead of reloading everything', () => {
+  assert.match(html, /function cBy\(n\)\{/);
+  assert.match(html, /cOf=i=>cBy\(i\.cand\)\|\|\{\}/);
+  assert.match(html, /cidOf=n=>\(cBy\(n\)\|\|\{\}\)\.id/);
+  assert.doesNotMatch(html, /C\.find\(c=>nm\(c\.name\)==nm\(/);                 // no scan of every candidate per lookup
+  assert.match(html, /iv\.forEach\(x=>I\.push\(ivRow\(x,tn,cm,clm\)\)\)/);         // loadAll and the live patch build rows the same way
+  assert.match(html, /p=>\{LV\.q\.push\(\{t,p\}\);clearTimeout\(LV\.ft\);LV\.ft=setTimeout\(lvFlush,700\)\}/);
+  assert.match(html, /if\(k>=0&&SNAP\.i\[id\]===js\)return'ok'/);                 // your own save coming back changes nothing
+  assert.match(html, /if\(r=='full'\)\{LV\.chg=0;return lvRun\(\)\}/);             // only what cannot be applied reloads everything
+  assert.match(html, /Date\.now\(\)-LV\.hid>30\*60e3/);                             // back to the tab: no full reload after just a minute
+  assert.match(html, /let ISTF=null;function istD\(\)/);
+});
