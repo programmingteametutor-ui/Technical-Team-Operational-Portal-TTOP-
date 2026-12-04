@@ -454,3 +454,17 @@ test('a short name from the team board (alias) finds the person', () => {
   assert.equal(CORE.findMember('karthik d', mem).id, 4);
   assert.equal(CORE.findMember('Pavan', mem), null);          // two Pavans: never guessed
 });
+
+test('import check: "Did you mean" candidates and clients, like the TTOP card', () => {
+  const pool = ['Privan Tesko', 'Tesko Ravi Kumar', 'Meena Sample', 'Privat Tesko'];
+  const got = CORE.candSuggest('Privat Teskoo', pool);
+  assert.ok(got.includes('Privat Tesko') && got.includes('Privan Tesko'));
+  assert.ok(!got.includes('Meena Sample'));
+  assert.ok(got.length <= 3);
+  assert.deepEqual(CORE.candSuggest('Meena Sample', ['Meena Sample']), []);   // itself is not a suggestion
+  assert.deepEqual(CORE.clientSuggest('Acme Widgets Inc', ['Acme Widgets', 'Acme Widgetz LLC', 'Zeta Corp']), ['Acme Widgets', 'Acme Widgetz LLC']);
+  assert.deepEqual(CORE.clientSuggest('The Group', ['Zeta Corp']), []);       // only suffixes: no key, no guess
+  assert.match(html, /checkBox\(c\)/);
+  assert.match(SQL, /create or replace function public\.cp_import_fix\(p_id bigint, p_action text, p_value text default null\)/);
+  assert.match(SQL, /'check', public\.cp_check_tidy\(i\.import_check\) - 'by'/);
+});
