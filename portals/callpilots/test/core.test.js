@@ -162,6 +162,44 @@ test('two interviews at the same time: not set until one is picked, then matched
   const p = CORE.matchToolDrive([r.e], [r.choices[0]], members, { HYD: members[3] })[0];   // what the page does on pick
   assert.equal(p.ok, true); assert.equal(p.call.id, 41); assert.equal(p.member.id, 4);
 });
+/* ---------- auto assign (Call Tracker rules) ---------- */
+const crew = [
+  { id: 1, name: 'Arun Test', team: 'Lead Team' }, { id: 2, name: 'Bala Test', team: 'Lead Team' },
+  { id: 3, name: 'Chitra Test', team: 'Lead Team' }, { id: 9, name: 'Lead Team', team: 'Lead Team' },
+];
+const call = (id, time, extra) => Object.assign({ id, time, duration: 30, status: 'Scheduled', toolDriveMemberId: null, notes: '' }, extra || {});
+const who = plan => Object.fromEntries(plan.map(x => [x.id, x.memberId]));
+
+test('auto assign: fewest calls today, no overlaps, existing calls stay and count', () => {
+  const existing = [call(1, '18:00', { toolDriveMemberId: 1 }), call(2, '18:30', { toolDriveMemberId: 1 })];
+  const pending = [call(10, '18:00'), call(11, '18:15'), call(12, '19:00')];
+  const w = who(CORE.autoPlan(existing.concat(pending), pending, crew, { team: 'Lead Team' }));
+  assert.notEqual(w[10], 1);                      // Arun is busy at 18:00
+  assert.notEqual(w[10], w[11]);                  // 18:00 and 18:15 overlap
+  assert.ok([w[10], w[11]].every(x => x === 2 || x === 3));
+  assert.notEqual(w[12], 9);                      // the lead is not needed: someone is free
+});
+test('auto assign: the lead only when everyone else is busy, then the call stays open', () => {
+  const pending = [call(20, '20:00'), call(21, '20:00'), call(22, '20:00'), call(23, '20:00'), call(24, '20:00')];
+  const plan = CORE.autoPlan(pending, pending, crew, { team: 'Lead Team' });
+  const w = who(plan);
+  assert.deepEqual([w[20], w[21], w[22]].sort(), [1, 2, 3]);
+  assert.equal(w[23], 9);
+  assert.equal(w[24], null); assert.match(plan.find(x => x.id === 24).why, /busy/);
+});
+test('auto assign: asked for in the notes; leave; past midnight; night calls go to the fewest this week', () => {
+  const pending = [call(30, '21:00', { notes: 'Phone call (strictly Chitra)' }), call(31, '23:45', { duration: 60 }), call(32, '00:15'),
+    call(33, '02:30'), call(34, '15:00', { notes: 'handler: Bala' })];
+  const plan = CORE.autoPlan(pending, pending, crew, { team: 'Lead Team', leave: [2], night: { 1: 3, 3: 1 } });
+  const w = who(plan);
+  assert.equal(w[30], 3);                                                    // strictly Chitra
+  assert.equal(w[34], null); assert.match(plan.find(x => x.id === 34).why, /on leave/);   // Bala asked for, on leave
+  assert.notEqual(w[32], w[31]);                                             // 00:15 is inside 23:45 + 60 min
+  assert.equal(w[33], 3);                                                    // night: Chitra has fewer night calls than Arun
+  assert.ok(Object.values(w).every(x => x !== 2));                           // Bala on leave
+  assert.equal(CORE.isNightTime('02:00'), true); assert.equal(CORE.isNightTime('01:59'), false);
+  assert.ok(CORE.lineMin('00:15') > CORE.lineMin('23:45'));
+});
 
 /* ---------- page and SQL ---------- */
 test('every inline script on the page parses', () => {

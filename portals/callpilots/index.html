@@ -382,7 +382,68 @@ var CORE = (function () {
     return g;
   }
 
-  return { pad: pad, nm: nm, nameKey: nameKey, tcase: tcase, inr: inr, monthLabel: monthLabel, monthLong: monthLong, addDays: addDays,
+  /* ---------- Auto assign (the Call Tracker scheduler's rules) ----------
+     The list's day runs past midnight: times before 6:00 AM come after 11:59 PM.
+     A night call starts at 2:00 AM (2:00 to 5:59 AM).
+       1. Calls already assigned stay as they are; they keep their person busy and count to their load.
+       2. A call whose notes ask for a person ("strictly X", "only X", "handler: X") gets that person,
+          or stays open if they are busy or on leave.
+       3. Other calls, earliest first, go to a free person of the team (no overlap with their calls):
+          the fewest calls today; for night calls the fewest night calls this week first.
+       4. The team lead (the person named like the team, e.g. "Pradeep Anna") only takes a call when
+          everyone else is busy. If nobody is free the call stays open.
+     calls: every call of the day (for who is busy); pending: the calls to fill; people: the team. */
+  function clockMin(t) { var m = /^(\d{1,2}):(\d{2})/.exec(String(t || "")); return m ? (+m[1]) * 60 + (+m[2]) : -1; }
+  function lineMin(t) { var c = clockMin(t); return c < 0 ? -1 : c < 360 ? c + 1440 : c; }
+  function isNightTime(t) { var c = clockMin(t); return c >= 120 && c < 360; }
+  function askedFor(notes, people) {
+    var s = " " + nm(notes) + " ";
+    return people.find(function (p) {
+      var first = nm(p.name).split(" ")[0];
+      return first.length >= 3 && new RegExp("\\b(?:strictly|only|handler)\\s+(?:" + first + ")\\b").test(s.replace(/handler\s*:/g, "handler "));
+    }) || null;
+  }
+  function autoPlan(calls, pending, people, opts) {
+    opts = opts || {};
+    var leave = (opts.leave || []).map(String), night = Object.assign({}, opts.night || {});
+    var lead = people.find(function (p) { return opts.team && nameKey(p.name) === nameKey(opts.team); }) || null;
+    var busy = {}, load = {}, out = [];
+    people.forEach(function (p) { busy[p.id] = []; load[p.id] = 0; });
+    var span = function (c) { var s = lineMin(c.time); return s < 0 ? null : [s, s + (Number(c.duration) > 0 ? Number(c.duration) : 30)]; };
+    var free = function (p, sp) { return leave.indexOf(String(p.id)) < 0 && busy[p.id].every(function (b) { return sp[1] <= b[0] || sp[0] >= b[1]; }); };
+    var take = function (c, p, sp, why) {
+      busy[p.id].push(sp); load[p.id]++; if (isNightTime(c.time)) night[p.id] = (night[p.id] || 0) + 1;
+      out.push({ id: c.id, memberId: p.id, name: p.name, why: why });
+    };
+    (calls || []).forEach(function (c) {   // 1. existing assignments
+      if (!c.toolDriveMemberId || busy[c.toolDriveMemberId] === undefined || c.status === "Cancelled" || c.status === "Rescheduled") return;
+      var sp = span(c); load[c.toolDriveMemberId]++; if (sp) busy[c.toolDriveMemberId].push(sp);
+    });
+    var todo = pending.slice().sort(function (a, b) { return lineMin(a.time) - lineMin(b.time); });
+    var rest = [];
+    todo.forEach(function (c) {             // 2. asked-for person first
+      var sp = span(c);
+      if (!sp) { out.push({ id: c.id, memberId: null, why: "No time yet" }); return; }
+      var p = askedFor(c.notes, people);
+      if (!p) { rest.push(c); return; }
+      if (free(p, sp)) take(c, p, sp, "Asked for " + p.name + " in the notes");
+      else out.push({ id: c.id, memberId: null, why: p.name + " was asked for but is " + (leave.indexOf(String(p.id)) >= 0 ? "on leave" : "busy") });
+    });
+    rest.forEach(function (c) {             // 3 and 4
+      var sp = span(c), nightCall = isNightTime(c.time);
+      var ok = people.filter(function (p) { return p !== lead && free(p, sp); }).sort(function (a, b) {
+        if (nightCall && (night[a.id] || 0) !== (night[b.id] || 0)) return (night[a.id] || 0) - (night[b.id] || 0);
+        return load[a.id] - load[b.id] || a.name.localeCompare(b.name);
+      });
+      if (ok.length) take(c, ok[0], sp, nightCall ? "Fewest night calls this week" : "Fewest calls today");
+      else if (lead && free(lead, sp)) take(c, lead, sp, "Everyone else busy");
+      else out.push({ id: c.id, memberId: null, why: "Everyone in the team is busy or on leave" });
+    });
+    return out;
+  }
+
+  return { autoPlan: autoPlan, isNightTime: isNightTime, lineMin: lineMin,
+    pad: pad, nm: nm, nameKey: nameKey, tcase: tcase, inr: inr, monthLabel: monthLabel, monthLong: monthLong, addDays: addDays,
     listToday: listToday, time12: time12, parseDocList: parseDocList, whatsappToDoc: whatsappToDoc, parseToolDriveList: parseToolDriveList,
     tdRes: tdRes, findMember: findMember, sameName: sameName, headingDate: headingDate, teamOf: teamOf, matchToolDrive: matchToolDrive, groupCalls: groupCalls };
 })();
@@ -826,7 +887,24 @@ var CORE = (function () {
      The day's calls that still need a Tool Drive, with a dropdown of the chosen team's people.
      "Needs a Tool Drive": nobody set, a name that is not on the Tool Drive list, or the team
      itself as a placeholder (like "HYD Team", only shown for that team). */
-  var ASG = { date: "", pick: {}, done: null };
+  var ASG = { date: "", pick: {}, done: null, why: {} };
+  // people on leave for a date and team (remembered in this browser only)
+  var leaveKey = function (d, t) { return "cp_leave_" + d + "_" + t; };
+  function getLeave(d, t) { try { return JSON.parse(localStorage.getItem(leaveKey(d, t)) || "[]") || []; } catch (e) { return []; } }
+  function setLeave(d, t, ids) { try { localStorage.setItem(leaveKey(d, t), JSON.stringify(ids)); } catch (e) {} }
+  // night calls (2:00 to 5:59 AM) each person drove on the earlier days of this week (Monday first)
+  function weekNights(date, people) {
+    var wd = (new Date(date + "T00:00:00Z").getUTCDay() + 6) % 7, days = [];
+    for (var k = wd; k >= 1; k--) days.push(C.addDays(date, -k));
+    return Promise.all(days.map(function (d) { return rpc("cp_day_calls", { p_date: d }); })).then(function (all) {
+      var n = {};
+      all.forEach(function (list) { (list || []).forEach(function (c) {
+        if (c.toolDriveMemberId && c.status !== "Cancelled" && C.isNightTime(c.time) && people.some(function (p) { return p.id === c.toolDriveMemberId; }))
+          n[c.toolDriveMemberId] = (n[c.toolDriveMemberId] || 0) + 1;
+      }); });
+      return n;
+    });
+  }
   function needsTd(c, mem, teams) {
     if (c.status === "Cancelled" || c.status === "Rescheduled") return false;
     var m = c.toolDriveMemberId ? mem.find(function (x) { return x.id === c.toolDriveMemberId; }) : null;
@@ -854,6 +932,14 @@ var CORE = (function () {
         '<button id="s_ref">Refresh</button>';
       var h = head("Assign Interviews", "Calls of " + esc(ASG.date) + " that still need a Tool Drive. Pick a person" + (team ? " of " + esc(team) : "") + " for each call and save.", ctl);
       var n = Object.keys(ASG.pick).filter(function (k) { return ASG.pick[k]; }).length;
+      var onLeave = team ? getLeave(ASG.date, team).map(String) : [];
+      if (team && L.length) h += '<div class="card"><div class="ch"><div><b>Auto assign</b><small>Tick who is on leave on ' + esc(ASG.date) + ', then Auto assign. ' +
+          'It fills the Tool Drive choices below the way the Call Tracker did: a person asked for in the notes ("strictly …") first, then the free person with the fewest calls today ' +
+          '(fewest night calls this week for calls from 2:00 AM)' + (people.some(function (p) { return C.nameKey(p.name) === C.nameKey(team); }) ? ', and ' + esc(team) + ' only when everyone else is busy' : '') +
+          '. Nothing is saved until you press Save.</small></div><button class="p" id="s_auto">⚡ Auto assign</button></div>' +
+        '<div class="cb" style="display:flex;flex-wrap:wrap;gap:8px 16px"><span class="muted">On leave:</span>' + people.map(function (p) {
+          return '<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-leave="' + p.id + '"' + (onLeave.indexOf(String(p.id)) >= 0 ? " checked" : "") + '>' + esc(p.name) + '</label>';
+        }).join("") + '</div></div>';
       h += '<div class="card"><div class="ch"><div><b>Needs a Tool Drive</b><small>' + L.length + ' call' + (L.length === 1 ? '' : 's') + (team ? '' : ' · choose the team to see its people') + '</small></div>' +
         (team ? '<button class="p" id="s_go"' + (n ? '' : ' disabled') + '>Save ' + n + ' assignment' + (n === 1 ? '' : 's') + '</button>' : '') + '</div>' +
         (L.length ? '<div class="cb scroll"><table class="resp"><thead><tr><th>Time</th><th>Candidate</th><th>Interview</th><th>Status</th><th>Now</th><th>Tool Drive</th></tr></thead><tbody>' +
@@ -865,7 +951,8 @@ var CORE = (function () {
               '<td data-l="Now">' + (c.toolDrive ? esc(c.toolDrive) : '<span class="pill w">Not assigned yet</span>') + '</td>' +
               '<td data-l="Tool Drive">' + (team ? '<select data-c="' + c.id + '" aria-label="Tool Drive for ' + esc(c.candidate) + '"><option value="">Choose…</option>' +
                 people.map(function (m) { return '<option value="' + m.id + '"' + (String(ASG.pick[c.id] || "") === String(m.id) ? " selected" : "") + '>' + esc(m.name) + (busy(m, c) ? " (busy at this time)" : "") + '</option>'; }).join("") + '</select>' : '<span class="muted">Choose the team</span>') +
-                (res ? '<div class="' + (res.result === "assigned" || res.result === "changed" ? "ok" : "muted") + '" style="font-size:12px">' + esc(String(res.result).replace(/_/g, " ")) + '</div>' : '') + '</td></tr>';
+                (res ? '<div class="' + (res.result === "assigned" || res.result === "changed" ? "ok" : "muted") + '" style="font-size:12px">' + esc(String(res.result).replace(/_/g, " ")) + '</div>'
+                  : ASG.why[c.id] ? '<div class="' + (ASG.pick[c.id] ? "muted" : "err") + '" style="font-size:12px">Auto: ' + esc(ASG.why[c.id]) + '</div>' : '') + '</td></tr>';
           }).join("") + '</tbody></table></div>'
           : '<div class="cb"><div class="empty">Every call on this day has a Tool Drive.</div></div>') + '</div>';
       h += '<div class="card"><div class="ch"><div><b>Tool Drive list</b><small>Everyone who can be the Tool Drive of a call, by team. ' +
@@ -873,9 +960,28 @@ var CORE = (function () {
         '<div class="cb" id="s_tdl"></div></div>';
       main().innerHTML = h;
       drawToolDriveList(mem);
-      document.getElementById("s_d").onchange = function () { ASG.date = this.value || C.listToday(); ASG.pick = {}; ASG.done = null; pAssign(); };
+      document.getElementById("s_d").onchange = function () { ASG.date = this.value || C.listToday(); ASG.pick = {}; ASG.why = {}; ASG.done = null; pAssign(); };
       document.getElementById("s_ref").onclick = function () { ASG.done = null; pAssign(); };
-      var st = document.getElementById("s_team"); if (st) st.onchange = function () { STATE.team = st.value; ASG.pick = {}; ASG.done = null; pAssign(); };
+      var st = document.getElementById("s_team"); if (st) st.onchange = function () { STATE.team = st.value; ASG.pick = {}; ASG.why = {}; ASG.done = null; pAssign(); };
+      Array.prototype.forEach.call(main().querySelectorAll("[data-leave]"), function (b) {
+        b.onchange = function () {
+          var ids = getLeave(ASG.date, team).map(String).filter(function (x) { return x !== b.dataset.leave; });
+          if (b.checked) ids.push(b.dataset.leave);
+          setLeave(ASG.date, team, ids);
+        };
+      });
+      var au = document.getElementById("s_auto");
+      if (au) au.onclick = function () {
+        au.disabled = true; au.textContent = "Working…";
+        weekNights(ASG.date, people).then(function (nights) {
+          var plan = C.autoPlan(day, L, people, { team: team, leave: getLeave(ASG.date, team), night: nights });
+          var got = 0; ASG.why = {};
+          plan.forEach(function (x) { ASG.why[x.id] = x.why; if (x.memberId) { ASG.pick[x.id] = String(x.memberId); got++; } else delete ASG.pick[x.id]; });
+          ASG.done = null;
+          toast("Auto assign filled " + got + " of " + plan.length + " calls. Check them, then press Save.");
+          pAssign();
+        }).catch(function (e) { au.disabled = false; au.textContent = "⚡ Auto assign"; toast(e.message); });
+      };
       Array.prototype.forEach.call(main().querySelectorAll("[data-c]"), function (s) {
         s.onchange = function () {
           ASG.pick[s.dataset.c] = s.value;
