@@ -264,7 +264,20 @@ test('cp_day_workload: Tool Drive calls of one day, rescheduled counted, same ac
   assert.match(fn, /when adm and p_member is not null and public\.cp_member_in_scope\(p_member\) then p_member/);
   assert.match(fn, /else tm\.id = me end/);                                                    // a handler sees only themselves
   assert.match(SQL, /revoke all on function public\.cp_day_workload\(date, bigint\) from public, anon/);
-  assert.match(html, /rpc\("cp_day_workload", \{ p_date: day, p_member: member \}\)/);
+  assert.match(html, /one \? \{ p_date: from, p_member: member \} : \{ p_from: from, p_to: to, p_member: member \}/);   // same member scope as the call lists
+});
+test('cp_range_workload: the month in Past calls List, same counts and access as cp_day_workload', () => {
+  const body = SQL.slice(SQL.indexOf('function public.cp_range_workload('));
+  const fn = body.slice(0, body.indexOf('end $$'));
+  assert.match(fn, /perform public\.cp_require\(\)/);
+  assert.match(fn, /p_to - p_from > 62/);
+  assert.match(fn, /i\.interview_date between p_from and p_to and i\.tool_drive_member_id = tm\.id/);
+  assert.match(fn, /interview_status = 'Rescheduled'\) as rescheduled/);
+  assert.match(fn, /when adm and p_member is not null and public\.cp_member_in_scope\(p_member\) then p_member/);
+  assert.match(fn, /else tm\.id = me end/);
+  assert.match(SQL, /revoke all on function public\.cp_range_workload\(date, date, bigint\) from public, anon/);
+  assert.doesNotMatch(html, /id="c_wld"/);                                                   // no day picker in List view any more
+  assert.match(html, /loadWl\(PAST\.month \+ "-01", mEnd < yday \? mEnd : yday, true\)/);   // whole month, up to yesterday
 });
 
 /* ---------- Past calls: months, calendar, calls per day ---------- */

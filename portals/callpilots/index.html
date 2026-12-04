@@ -898,27 +898,31 @@ var CORE = (function () {
         bindCk();
       }), function () {});
       each("[data-a]", function (b) { b.onclick = function () { callAction(Number(b.dataset.id), b.dataset.a, all.find(function (x) { return x.id === Number(b.dataset.id); })); }; });
-      // Handler Workload of one day: today on Today, the picked day on Past calls
-      var loadWl = function (day) {
+      // Handler Workload: today on Today, the clicked day on the Calendar, the whole month (to yesterday) on the List
+      var loadWl = function (from, to, monthly) {
         var el = document.getElementById("c_wl"); if (!el) return;
-        if (!day) { el.innerHTML = ""; return; }
+        if (!from || !to || to < from) { el.innerHTML = ""; return; }
+        var one = from === to && !monthly, fn = one ? "cp_day_workload" : "cp_range_workload";
         el.innerHTML = '<div class="wl"><div class="muted" style="font-size:13px">Loading workload…</div></div>';
-        rpc("cp_day_workload", { p_date: day, p_member: member }).then(guard(function (w) {
+        rpc(fn, one ? { p_date: from, p_member: member } : { p_from: from, p_to: to, p_member: member }).then(guard(function (w) {
           var rows = (w.rows || []).filter(function (x) { return !ME.isAdmin || sel.indexOf(x.team) >= 0; });
-          el.innerHTML = workloadBox(day, rows, day < C.listToday());
+          el.innerHTML = workloadBox(from, to, rows, to < C.listToday(), !!monthly);
         }), guard(function (e) {
-          el.innerHTML = '<div class="wl"><div class="err" style="font-size:13px">' + (/cp_day_workload/.test(e.message)
-            ? "Handler Workload is not set up yet. Run the SQL file 20261204000005_callpilots_day_workload.sql in Supabase." : esc(e.message)) + '</div></div>';
+          el.innerHTML = '<div class="wl"><div class="err" style="font-size:13px">' + (new RegExp(fn).test(e.message)
+            ? "Handler Workload is not set up yet. Run the SQL file " + (one ? "20261204000005_callpilots_day_workload.sql" : "20261204000010_callpilots_month_workload.sql") + " in Supabase." : esc(e.message)) + '</div></div>';
         }));
       };
-      var wd = document.getElementById("c_wld"); if (wd) wd.onchange = function () { PAST.day = wd.value; loadWl(PAST.day); };
-      loadWl(tab === "today" ? C.listToday() : PAST.day);
+      if (tab === "today") loadWl(C.listToday(), C.listToday());
+      else if (PAST.view === "list") { var mEnd = C.addDays(C.addMonths(PAST.month, 1) + "-01", -1), yday = C.addDays(C.listToday(), -1); loadWl(PAST.month + "-01", mEnd < yday ? mEnd : yday, true); }
+      else loadWl(PAST.day, PAST.day);
     })).catch(guard(fail));
   }
 
-  /* Handler Workload table: per handler, the calls they drive as Tool Drive on one list day.
-     past: Scheduled on a past day means "not updated" (shown in amber). */
-  function workloadBox(day, rows, past) {
+  /* Handler Workload table: per handler, the calls they drive as Tool Drive on one list day
+     (from = to) or over a month (from..to). past: Scheduled on past days means "not updated" (amber). */
+  function workloadBox(from, to, rows, past, month) {
+    var when = !month ? C.dayLabel(from)
+      : C.monthLong(from.slice(0, 7)) + " · " + C.dayLabel(from).split(", ")[1] + " – " + C.dayLabel(to).split(", ")[1];
     var t = C.workloadTotals(rows), K = ["assigned", "scheduled", "completed", "cancelled", "rescheduled", "night"];
     var L = ["Assigned", past ? "Not updated" : "Scheduled", "Completed", "Cancelled", "Rescheduled", "Night calls"];
     var S = ["Asgd", past ? "Not upd" : "Sched", "Done", "Canc", "Resch", "Night"];   // short headings on phones
@@ -926,12 +930,12 @@ var CORE = (function () {
       var v = x[k] || 0, warn = k === "scheduled" && past && v;
       return '<td data-l="' + L[i] + '" class="num' + (v ? '' : ' muted') + '">' + (warn ? '<span class="pill w">' + v + '</span>' : k === "assigned" ? '<b>' + v + '</b>' : v) + '</td>';
     };
-    return '<div class="wl"><div class="wl-h"><div><b>Handler Workload</b><small class="muted">' + esc(C.dayLabel(day)) + ' · calls each handler drives as Tool Drive · night calls are 2:00–5:59 AM</small></div></div>' +
+    return '<div class="wl"><div class="wl-h"><div><b>' + (month ? "Monthly Handler Workload" : "Handler Workload") + '</b><small class="muted">' + esc(when) + ' · calls each handler drives as Tool Drive · night calls are 2:00–5:59 AM</small></div></div>' +
       (rows.length ? '<div class="scroll"><table class="compact"><thead><tr><th>Handler</th>' + L.map(function (l, i) { return '<th class="num" title="' + l + '"><span class="lg">' + l + '</span><span class="sh">' + S[i] + '</span></th>'; }).join("") + '</tr></thead><tbody>' +
         rows.map(function (x) { return '<tr' + (x.assigned ? '' : ' class="muted"') + '><td data-l="Handler"><b>' + esc(x.name) + '</b>' + (ME.isAdmin && (ME.teams || []).length > 1 ? ' <small class="muted">' + esc(x.team || "") + '</small>' : '') + '</td>' +
           K.map(function (k, i) { return td(x, k, i); }).join("") + '</tr>'; }).join("") +
         (rows.length > 1 ? '<tr class="tot"><td data-l="Handler"><b>Total</b></td>' + K.map(function (k, i) { return td(t, k, i); }).join("") + '</tr>' : '') +
-        '</tbody></table></div>' : '<div class="muted" style="font-size:13px">No handlers to show for this day.</div>') + '</div>';
+        '</tbody></table></div>' : '<div class="muted" style="font-size:13px">No handlers to show for ' + (month ? "this month" : "this day") + '.</div>') + '</div>';
   }
 
   /* Past calls tab: every past call of one month as a List (newest day first) or a Calendar
@@ -962,11 +966,7 @@ var CORE = (function () {
     // the day for Handler Workload (and the calendar): kept while it is in this month, else the latest day with calls
     if (!PAST.day || PAST.day.slice(0, 7) !== ym || PAST.day > last) PAST.day = byDay.length ? byDay[0].date : "";
     if (PAST.view === "list") {
-      var days = C.monthGrid(ym).flat().filter(function (x) { return x && x <= last; }).reverse();
-      if (!PAST.day && days.length) PAST.day = days[0];
-      if (days.length) h += '<div class="ctl" style="margin:4px 0 8px"><label class="muted" for="c_wld">Workload for</label><select id="c_wld">' +
-        days.map(function (x) { return '<option value="' + x + '"' + (x === PAST.day ? " selected" : "") + '>' + esc(C.dayLabel(x)) + (cnt[x] ? " · " + cnt[x].total + (cnt[x].total === 1 ? " call" : " calls") : "") + '</option>'; }).join("") + '</select></div>';
-      h += '<div id="c_wl"></div>';
+      h += '<div id="c_wl"></div>';   // monthly workload (the whole month up to yesterday)
       return h + (byDay.length ? byDay.map(function (x) { return dayHead(x.date, x.calls.length) + '<div class="calls">' + x.calls.map(callCard).join("") + '</div>'; }).join("")
         : '<div class="empty">No past calls in ' + esc(C.monthLong(ym)) + '.</div>');
     }
