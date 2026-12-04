@@ -48,7 +48,7 @@ begin
   -- a person that a more specific name already claimed
   for r in select name, team from (values
     ('Akhil','HYD'), ('Anji','HYD'), ('Karthikeya','HYD'), ('Stephen','HYD'), ('Uday','HYD'), ('Vamshidhar','HYD'),
-    ('Avinash','Pradeep Anna'), ('Bharath','Pradeep Anna'), ('Dhruva','Pradeep Anna'), ('Karthik','Pradeep Anna'),
+    ('Avinash','Pradeep Anna'), ('Bharat','Pradeep Anna'), ('Dhruva','Pradeep Anna'), ('Karthik','Pradeep Anna'),
     ('Naresh','Pradeep Anna'), ('Pradeep Anna','Pradeep Anna'),
     ('Dilip B','Development'), ('Gopal','Development'), ('Gopi','Development'), ('Karthik D','Development'),
     ('Kishore','Development'), ('Kumar','Development'), ('N Sai','Development'), ('Pavan M','Development'), ('Vamsi P','Development'),
