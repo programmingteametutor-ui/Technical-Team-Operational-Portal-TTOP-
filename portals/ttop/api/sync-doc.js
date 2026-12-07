@@ -312,3 +312,5 @@ module.exports.parseDoc = parseDoc;
 // Allow up to 60 seconds (older Vercel projects stop functions after 10 seconds by default)
 module.exports.config = { maxDuration: 60 };
 module.exports.runSync = runSync;   // for tests
+// shared with the Coverage Desk sync (api/sync-coverage.js)
+module.exports.h = { rest, all, allowed, candFind, clientCanon, nm, nk, ckey, strip, clean, tcase, istDate, istStamp, pad };
