@@ -603,6 +603,27 @@ var CORE = (function () {
     return out;
   }
 
+  /* Reassign (Assign Interviews): a pasted Tool Drive list fixes the calls it names with a person of the team;
+     every other call of the team that day is given out again around them by autoPlan (time slots, leave,
+     busy slots, load). Nobody free -> memberId null (the page offers "Support needed").
+     teamCalls: the team's calls of the day; matches: tdListMatch rows; people: the team.
+     Returns { fixed: { callId: memberId }, plan: autoPlan rows for the other calls, notes: list lines not used } */
+  function reassignPlan(teamCalls, people, matches, opts) {
+    var byId = {}, fixed = {}, notes = [];
+    (teamCalls || []).forEach(function (c) { byId[c.id] = c; });
+    (matches || []).forEach(function (r) {
+      var line = r.e.name + " " + time12(r.e.time);
+      if (!r.call || !byId[r.call.id]) { notes.push(line + ": " + (r.msg || "not a call of this team") + " (not used)"); return; }
+      var m = r.member ? people.find(function (p) { return p.id === r.member.id; }) : null;
+      if (!m) { notes.push(line + ": " + (r.e.tool ? "“" + r.e.tool + "” is not a person of this team" : "no person named") + ", so it is reassigned"); return; }
+      fixed[r.call.id] = m.id;
+    });
+    var live = (teamCalls || []).filter(function (c) { return c.status !== "Cancelled" && c.status !== "Rescheduled"; });
+    var kept = live.filter(function (c) { return fixed[c.id] != null; }).map(function (c) { return Object.assign({}, c, { toolDriveMemberId: fixed[c.id] }); });
+    var rest = live.filter(function (c) { return fixed[c.id] == null; });
+    return { fixed: fixed, plan: autoPlan(kept, rest, people, opts), notes: notes };
+  }
+
   /* "Did you mean": the closest existing candidates / clients for a new one, scored like TTOP's
      interview card (candSuggest / prSimC), best 3. */
   function ckStrip(s) {
@@ -630,7 +651,7 @@ var CORE = (function () {
     }).slice(0, 3);
   }
 
-  return { autoPlan: autoPlan, isNightTime: isNightTime, lineMin: lineMin, candSuggest: candSuggest, clientSuggest: clientSuggest, looseName: looseName, tdListMatch: tdListMatch,
+  return { autoPlan: autoPlan, reassignPlan: reassignPlan, isNightTime: isNightTime, lineMin: lineMin, candSuggest: candSuggest, clientSuggest: clientSuggest, looseName: looseName, tdListMatch: tdListMatch,
     pad: pad, nm: nm, nameKey: nameKey, tcase: tcase, inr: inr, monthLabel: monthLabel, monthLong: monthLong, addDays: addDays,
     listToday: listToday, time12: time12, parseDocList: parseDocList, whatsappToDoc: whatsappToDoc, parseToolDriveList: parseToolDriveList,
     tdRes: tdRes, findMember: findMember, sameName: sameName, headingDate: headingDate, teamOf: teamOf, matchToolDrive: matchToolDrive, groupCalls: groupCalls,
@@ -1365,7 +1386,7 @@ var CORE = (function () {
      The day's calls that still need a Tool Drive, with a dropdown of the chosen team's people.
      "Needs a Tool Drive": nobody set, a name that is not on the Tool Drive list, or the team
      itself as a placeholder (like "HYD Team", only shown for that team). */
-  var ASG = { date: "", pick: {}, done: null, why: {} };
+  var ASG = { date: "", pick: {}, done: null, why: {}, re: false, reText: "", reNotes: null };
   // people on leave for a date and team (remembered in this browser only)
   var leaveKey = function (d, t) { return "cp_leave_" + d + "_" + t; };
   function getLeave(d, t) { try { return JSON.parse(localStorage.getItem(leaveKey(d, t)) || "[]") || []; } catch (e) { return []; } }
@@ -1422,7 +1443,20 @@ var CORE = (function () {
         var s = C.lineMin(c.time), e = s + (Number(c.duration) || 30);
         return s >= 0 && slots.some(function (b) { var bs = C.lineMin(b.time); return b.memberId === m.id && s < bs + b.duration && e > bs; });
       };
-      var busy = function (m, c) { return inSlot(m, c) || day.some(function (x) { return x.id !== c.id && x.toolDriveMemberId === m.id && x.time === c.time && x.status !== "Cancelled"; }); };
+      // who drives a call now: the unsaved choice on this page, else the saved Tool Drive ("support" = nobody)
+      var holder = function (x) { var v = ASG.pick[x.id]; return v === "support" ? null : v ? Number(v) : x.toolDriveMemberId; };
+      var spanOf = function (x) { var s = C.lineMin(x.time); return s < 0 ? null : [s, s + (Number(x.duration) || 30)]; };
+      var leaveIds = team ? getLeave(ASG.date, team).map(String) : [];
+      // free for a call: not on leave, no busy slot and no other call of theirs overlapping it
+      var avail = function (m, c) {
+        var sp = spanOf(c); if (!sp) return true;
+        if (leaveIds.indexOf(String(m.id)) >= 0 || inSlot(m, c)) return false;
+        return !day.some(function (x) {
+          if (x.id === c.id || x.status === "Cancelled" || x.status === "Rescheduled" || holder(x) !== m.id) return false;
+          var s2 = spanOf(x); return !!s2 && sp[0] < s2[1] && s2[0] < sp[1];
+        });
+      };
+      var SUPPORT = team + " Team · Support needed";
       var ctl = '<label class="muted">Date <input type="date" id="s_d" value="' + esc(ASG.date) + '"></label>' +
         ((ME.teams || []).length > 1 ? '<select id="s_team" aria-label="Team"><option value="">Choose the team…</option>' +
           ME.teams.map(function (t) { return '<option' + (t === team ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") + '</select>' : '') +
@@ -1456,26 +1490,40 @@ var CORE = (function () {
       var A = day.filter(function (c) { return c.toolDriveMemberId && people.some(function (p) { return p.id === c.toolDriveMemberId; }); });
       var ALL = L.map(function (c) { return { c: c, edit: true }; }).concat(A.map(function (c) { return { c: c, edit: false }; }))
         .sort(function (x, y) { return C.lineMin(x.c.time) - C.lineMin(y.c.time) || String(x.c.candidate).localeCompare(String(y.c.candidate)); });
-      h += '<div class="card"><div class="ch"><div><b>Calls of ' + esc(ASG.date) + '</b><small>' + L.length + ' to assign · ' + A.length + ' already assigned (view only; change them on Calls)' +
+      h += '<div class="card"><div class="ch"><div><b>Calls of ' + esc(ASG.date) + '</b><small>' + L.length + ' to assign · ' + A.length + ' assigned (change any Tool Drive below)' +
           (team ? '' : ' · choose the team to see its people') + '</small></div>' +
         '<div class="ctl" style="justify-content:flex-end"><button id="s_copy" title="Copy every call of this day with its Tool Drive, ready to paste into Google Sheets">📋 Copy all calls</button>' +
+        (team ? '<button id="s_re" title="Paste the Tool Drive list: the names in it stay, every other call is given out again by time slot">⇄ Reassign</button>' : '') +
         (team ? '<button class="p" id="s_go"' + (n ? '' : ' disabled') + '>Save ' + n + ' assignment' + (n === 1 ? '' : 's') + '</button>' : '') + '</div></div>' +
+        (team && ASG.re ? '<div class="cb" style="border-bottom:1px solid #e5e7eb"><b>Reassign</b><div class="muted" style="font-size:13px">Paste the Tool Drive list of ' + esc(ASG.date) +
+          '. A call the list gives to a person of ' + esc(team) + ' stays with that person. Every other call of the team is given again to a free person by time slot ' +
+          '(on leave, busy slots, overlapping calls and the number of calls count). If nobody is free: Support needed. Nothing is saved until you press Save.</div>' +
+          '<textarea id="s_rel" rows="8" style="width:100%;margin-top:8px;box-sizing:border-box" placeholder="Candidate (UK) - 7:30 (*Name*)">' + esc(ASG.reText || "") + '</textarea>' +
+          '<div class="ctl" style="margin-top:8px"><button class="p" id="s_rego">Reassign calls</button><button id="s_recx">Close</button></div>' +
+          (ASG.reNotes && ASG.reNotes.length ? '<div class="muted" style="font-size:12px;margin-top:6px">' + ASG.reNotes.map(esc).join('<br>') + '</div>' : '') + '</div>' : '') +
         (ALL.length ? '<div class="cb scroll"><table class="resp"><thead><tr><th>Time</th><th>Candidate</th><th>Interview</th><th>Status</th><th>Now</th><th>Tool Drive</th></tr></thead><tbody>' +
           ALL.map(function (x) {
             var c = x.c, res = ASG.done && ASG.done[c.id];
             var cells = '<td data-l="Time"><b>' + C.time12(c.time) + '</b><div class="muted">' + esc(c.duration ? c.duration + " min" : "") + '</div></td>' +
               '<td data-l="Candidate"><b>' + esc(c.candidate) + '</b>' + (c.role ? '<div class="muted">' + esc(c.role) + '</div>' : '') + '</td>' +
               '<td data-l="Interview">' + esc(c.client) + ' · ' + esc(c.round) + '</td><td data-l="Status">' + esc(c.status) + '</td>';
-            if (!x.edit) {
-              var m = people.find(function (p) { return p.id === c.toolDriveMemberId; });
-              return '<tr>' + cells + '<td data-l="Now"><span class="pill">Assigned</span></td>' +
-                '<td data-l="Tool Drive"><b>' + esc((m && m.name) || c.toolDrive || "") + '</b>' + (!team && m && m.team ? '<div class="muted">' + esc(m.team) + '</div>' : '') + '</td></tr>';
-            }
-            return '<tr>' + cells + '<td data-l="Now"><span class="pill w">' + esc(c.toolDrive || "To assign") + '</span></td>' +
-              '<td data-l="Tool Drive">' + (team ? '<select data-c="' + c.id + '" aria-label="Tool Drive for ' + esc(c.candidate) + '"><option value="">Choose…</option>' +
-                people.map(function (m) { return '<option value="' + m.id + '"' + (String(ASG.pick[c.id] || "") === String(m.id) ? " selected" : "") + '>' + esc(m.name) + (busy(m, c) ? " (busy at this time)" : "") + '</option>'; }).join("") + '</select>' : '<span class="muted">Choose the team</span>') +
-                (res ? '<div class="' + (res.result === "assigned" || res.result === "changed" ? "ok" : "muted") + '" style="font-size:12px">' + esc(String(res.result).replace(/_/g, " ")) + '</div>'
-                  : ASG.why[c.id] ? '<div class="' + (ASG.pick[c.id] ? "muted" : "err") + '" style="font-size:12px">Auto: ' + esc(ASG.why[c.id]) + '</div>' : '') + '</td></tr>';
+            var m = !x.edit ? people.find(function (p) { return p.id === c.toolDriveMemberId; }) : null;
+            var cur = m ? String(m.id) : "", pk = ASG.pick[c.id] ? String(ASG.pick[c.id]) : cur;
+            var live = c.status !== "Cancelled" && c.status !== "Rescheduled";
+            // only the people of the team who are free at this time (and whoever has the call now)
+            var opt = people.filter(function (p) { return String(p.id) === pk || String(p.id) === cur || avail(p, c); });
+            var nFree = people.filter(function (p) { return avail(p, c); }).length;
+            var td = team && live
+              ? '<select data-c="' + c.id + '" data-cur="' + cur + '" aria-label="Tool Drive for ' + esc(c.candidate) + '">' + (cur ? '' : '<option value="">Choose…</option>') +
+                opt.map(function (p) { return '<option value="' + p.id + '"' + (pk === String(p.id) ? " selected" : "") + '>' + esc(p.name) + (avail(p, c) ? "" : " (busy at this time)") + '</option>'; }).join("") +
+                '<option value="support"' + (pk === "support" ? " selected" : "") + '>Support needed</option></select>' +
+                (nFree ? '' : '<div class="muted" style="font-size:12px">Nobody of ' + esc(team) + ' is free at this time</div>')
+              : m ? '<b>' + esc(m.name) + '</b>' + (!team && m.team ? '<div class="muted">' + esc(m.team) + '</div>' : '')
+              : team ? '<b>' + esc(c.toolDrive || "") + '</b>' : '<span class="muted">Choose the team</span>';
+            return '<tr>' + cells + '<td data-l="Now">' + (x.edit ? '<span class="pill w">' + esc(c.toolDrive || "To assign") + '</span>' : '<span class="pill">Assigned</span>') + '</td>' +
+              '<td data-l="Tool Drive">' + td +
+                (res ? '<div class="' + (res.result === "assigned" || res.result === "changed" || res.result === "support_needed" ? "ok" : "muted") + '" style="font-size:12px">' + esc(String(res.result).replace(/_/g, " ")) + '</div>'
+                  : ASG.why[c.id] ? '<div class="' + (ASG.pick[c.id] === "support" || (!ASG.pick[c.id] && /busy|leave/.test(ASG.why[c.id])) ? "err" : "muted") + '" style="font-size:12px">Auto: ' + esc(ASG.why[c.id]) + '</div>' : '') + '</td></tr>';
           }).join("") + '</tbody></table></div>'
           : '<div class="cb"><div class="empty">No calls of your team on this day.</div></div>') + '</div>';
       h += '<div class="card"><div class="ch"><div><b>Tool Drive list</b><small>Everyone who can be the Tool Drive of a call, by team. ' +
@@ -1489,10 +1537,10 @@ var CORE = (function () {
       document.getElementById("s_copy").onclick = function () {
         var unsaved = 0;
         var rows = ALL.filter(function (x) { return x.c.status !== "Cancelled"; }).map(function (x) {
-          var c = x.c, pick = x.edit && ASG.pick[c.id] ? people.find(function (p) { return String(p.id) === String(ASG.pick[c.id]); }) : null;
+          var c = x.c, v = ASG.pick[c.id], pick = v && v !== "support" ? people.find(function (p) { return String(p.id) === String(v); }) : null;
           var m = !x.edit ? people.find(function (p) { return p.id === c.toolDriveMemberId; }) : null;
-          if (pick) unsaved++;
-          return [C.callLine(c), (pick && pick.name) || (m && m.name) || c.toolDrive || ""];
+          if (v) unsaved++;
+          return [C.callLine(c), v === "support" ? SUPPORT : (pick && pick.name) || (m && m.name) || c.toolDrive || ""];
         });
         if (!rows.length) return toast("No calls to copy on " + ASG.date);
         copyRich(C.copyTable(rows)).then(function () {
@@ -1523,6 +1571,34 @@ var CORE = (function () {
           rpc("cp_delete_busy_slot", { p_id: Number(b.dataset.slotDel) }).then(function () { toast("Busy slot removed"); pAssign(); }).catch(function (e) { toast(e.message); });
         };
       });
+      var rb = document.getElementById("s_re");
+      if (rb) rb.onclick = function () { ASG.re = !ASG.re; if (!ASG.re) ASG.reNotes = null; pAssign(); };
+      var rx = document.getElementById("s_recx");
+      if (rx) rx.onclick = function () { ASG.re = false; ASG.reNotes = null; pAssign(); };
+      var rg = document.getElementById("s_rego");
+      if (rg) rg.onclick = function () {
+        var txt = document.getElementById("s_rel").value; ASG.reText = txt;
+        var entries = C.parseToolDriveList(txt);
+        if (!entries.length && !confirm("No Tool Drive list lines found. Give out every call of " + team + " again?")) return;
+        rg.disabled = true; rg.textContent = "Working…";
+        var teamCalls = ALL.map(function (x) { return x.c; });
+        var curOf = function (id) { var c = teamCalls.find(function (y) { return String(y.id) === String(id); }); return c && people.some(function (p) { return p.id === c.toolDriveMemberId; }) ? c.toolDriveMemberId : null; };
+        weekNights(ASG.date, people).then(function (nights) {
+          var r = C.reassignPlan(teamCalls, people, C.tdListMatch(entries, day, mem), { team: team, leave: getLeave(ASG.date, team), night: nights, busy: slots });
+          var kept = 0, moved = 0, sup = 0;
+          ASG.pick = {}; ASG.why = {}; ASG.done = null;
+          Object.keys(r.fixed).forEach(function (id) { kept++; ASG.why[id] = "Kept from the Tool Drive list"; if (curOf(id) !== r.fixed[id]) ASG.pick[id] = String(r.fixed[id]); });
+          r.plan.forEach(function (x) {
+            if (x.why === "No time yet") return;
+            ASG.why[x.id] = x.why;
+            if (!x.memberId) { ASG.pick[x.id] = "support"; sup++; }
+            else if (curOf(x.id) !== x.memberId) { ASG.pick[x.id] = String(x.memberId); moved++; }
+          });
+          ASG.reNotes = r.notes;
+          toast("Reassign: " + kept + " kept from the list, " + moved + " changed, " + sup + " need support. Check them, then press Save.");
+          pAssign();
+        }).catch(function (e) { rg.disabled = false; rg.textContent = "Reassign calls"; toast(e.message); });
+      };
       var au = document.getElementById("s_auto");
       if (au) au.onclick = function () {
         au.disabled = true; au.textContent = "Working…";
@@ -1537,21 +1613,24 @@ var CORE = (function () {
       };
       Array.prototype.forEach.call(main().querySelectorAll("[data-c]"), function (s) {
         s.onchange = function () {
-          ASG.pick[s.dataset.c] = s.value;
+          if (s.value && s.value !== s.dataset.cur) ASG.pick[s.dataset.c] = s.value; else delete ASG.pick[s.dataset.c];
           var n2 = Object.keys(ASG.pick).filter(function (k) { return ASG.pick[k]; }).length, b = document.getElementById("s_go");
           if (b) { b.disabled = !n2; b.textContent = "Save " + n2 + " assignment" + (n2 === 1 ? "" : "s"); }
         };
       });
       var go = document.getElementById("s_go");
       if (go) go.onclick = function () {
-        var rows = Object.keys(ASG.pick).filter(function (k) { return ASG.pick[k]; }).map(function (k) { return { interviewId: Number(k), memberId: Number(ASG.pick[k]) }; });
-        if (!rows.length) return;
+        var rows = [], sup = [];
+        Object.keys(ASG.pick).forEach(function (k) { var v = ASG.pick[k]; if (!v) return; if (v === "support") sup.push(Number(k)); else rows.push({ interviewId: Number(k), memberId: Number(v) }); });
+        if (!rows.length && !sup.length) return;
         go.disabled = true; go.textContent = "Saving…";
-        rpc("cp_assign_tool_drive", { p_date: ASG.date, p_rows: rows, p_dry: false }).then(function (x) {
-          ASG.done = {}; (x.rows || []).forEach(function (y) { ASG.done[y.interviewId] = y; });
-          ASG.pick = {};
-          var bad = (x.rows || []).filter(function (y) { return y.result !== "assigned" && y.result !== "changed" && y.result !== "unchanged"; });
-          toast("Tool Drive set on " + x.set + " call" + (x.set === 1 ? "" : "s") + (bad.length ? ", " + bad.length + " not applied" : ""));
+        Promise.all([rows.length ? rpc("cp_assign_tool_drive", { p_date: ASG.date, p_rows: rows, p_dry: false }) : { set: 0, rows: [] },
+                     sup.length ? rpc("cp_support_needed", { p_date: ASG.date, p_ids: sup, p_team: team }) : { set: 0, rows: [] }]).then(function (xs) {
+          var all = (xs[0].rows || []).concat(xs[1].rows || []), set = (xs[0].set || 0) + (xs[1].set || 0);
+          ASG.done = {}; all.forEach(function (y) { ASG.done[y.interviewId] = y; });
+          ASG.pick = {}; ASG.reNotes = null;
+          var bad = all.filter(function (y) { return ["assigned", "changed", "unchanged", "support_needed"].indexOf(y.result) < 0; });
+          toast("Tool Drive set on " + set + " call" + (set === 1 ? "" : "s") + (sup.length ? " (" + sup.length + " Support needed)" : "") + (bad.length ? ", " + bad.length + " not applied" : ""));
           pAssign();
         }).catch(function (e) { go.disabled = false; go.textContent = "Save"; toast(e.message); });
       };

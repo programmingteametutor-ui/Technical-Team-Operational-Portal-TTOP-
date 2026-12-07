@@ -550,3 +550,36 @@ test('Tool Drive list tab: tag = person, no tag = the team heading, same-time na
   assert.equal((html.match(/id="a_p">Preview</g) || []).length, 1);
   assert.match(html, /idMap\["n" \+ i\] = s\.interviewId/);             // new calls get their Tool Drive in the same Save all
 });
+
+/* ---------- Assign Interviews: Reassign from a Tool Drive list, Support needed ---------- */
+test('reassign: list names stay, the other calls are given out again by time slot, nobody free = support', () => {
+  const calls = [
+    call(40, '19:00', { candidate: 'Cand One', toolDriveMemberId: 2 }),
+    call(41, '19:00', { candidate: 'Cand Two', toolDriveMemberId: 1 }),
+    call(42, '19:00', { candidate: 'Cand Three', toolDriveMemberId: 1 }),
+    call(43, '19:00', { candidate: 'Cand Four', toolDriveMemberId: 3 }),
+    call(44, '19:00', { candidate: 'Cand Five', toolDriveMemberId: 3 }),
+    call(45, '19:00', { candidate: 'Cand Six', toolDriveMemberId: 3, status: 'Cancelled' })
+  ];
+  const entries = CORE.parseToolDriveList('Cand One - 7:00 (*Arun*)\nCand Two - 7:00 (*Chitra*)\nNobody Here - 7:00 (*Bala*)');
+  const r = CORE.reassignPlan(calls, crew, CORE.tdListMatch(entries, calls, crew), { team: 'Lead Team' });
+  assert.deepEqual(r.fixed, { 40: 1, 41: 3 });                     // the list's names are kept
+  const w = who(r.plan);
+  assert.deepEqual(Object.keys(w).map(Number).sort(), [42, 43, 44]); // the cancelled call is left alone
+  assert.ok(Object.values(w).every(x => x !== 1 && x !== 3));       // Arun and Chitra are busy at 19:00 now
+  assert.equal(Object.values(w).filter(x => x === 2).length, 1);    // Bala takes one
+  assert.equal(Object.values(w).filter(x => x === 9).length, 1);    // the lead only when everyone else is busy
+  assert.equal(Object.values(w).filter(x => x === null).length, 1); // nobody free: Support needed on the page
+  assert.equal(r.notes.length, 1); assert.match(r.notes[0], /Nobody Here/);
+});
+test('assign page: free people only, Support needed option, Reassign button; SQL marks Support needed', () => {
+  assert.match(html, /var opt = people\.filter\(function \(p\) \{ return String\(p\.id\) === pk \|\| String\(p\.id\) === cur \|\| avail\(p, c\); \}\);/);
+  assert.match(html, /<option value="support"/);
+  assert.match(html, /id="s_re"[^>]*>⇄ Reassign<\/button>/);
+  assert.match(html, /rpc\("cp_support_needed", \{ p_date: ASG\.date, p_ids: sup, p_team: team \}\)/);
+  assert.match(SQL, /create or replace function public\.cp_support_needed\(p_date date, p_ids bigint\[\], p_team text\)/);
+  assert.match(SQL, /lbl := t \|\| ' Team · Support needed';/);
+  // the placeholder stays in the team's "to assign" list
+  assert.equal(CORE.teamOf('HYD Team · Support needed', ['Pradeep Anna', 'HYD']), 'HYD');
+  assert.equal(CORE.teamOf('Pradeep Anna Team · Support needed', ['Pradeep Anna', 'HYD']), 'Pradeep Anna');
+});
