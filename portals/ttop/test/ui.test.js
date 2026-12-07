@@ -221,3 +221,9 @@ test('Incentives: a super admin sees every team (a tab per team); another admin 
   assert.match(html, /tm:t\.call_pilot_team\|\|'',db:1\}\)\);/);                 // team of each member is loaded
   assert.match(html, /\$\{isSA\(\)\?\(\(\)=>\{const b=INC\.filter\(x=>incBase\(x\)/);    // tabs only for the super admin
 });
+
+test('sign-in never fails on the other teams list: 2 requests at a time, an error keeps the list as it was', () => {
+  assert.match(html, /async function fetchAll\(t,f,par\)\{/);
+  assert.match(html, /fetchAll\('interview_records_all',b=>b\.eq\('is_mine',false\)\.order\('sort_key',\{ascending:false\}\),2\)\.catch\(e=>\{console\.warn\([^)]*\);return null\}\)/);
+  assert.match(html, /if\(al\)OT\.length=0;\(al\|\|\[\]\)\.forEach\(r=>OT\.push\(/);
+});

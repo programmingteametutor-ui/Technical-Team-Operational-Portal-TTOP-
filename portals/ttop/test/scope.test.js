@@ -5,7 +5,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const CORE = new Function(html.slice(html.indexOf('/* core:start */'), html.indexOf('/* core:end */')) + '\nreturn CORE;')();
 
 test('the page keeps other teams\' students out of every list', () => {
-  assert.match(html, /OT\.length=0;al\.forEach\(r=>OT\.push\([\s\S]*?\}\)\);\{const k=OT\.filter\(x=>ourI\(x\)\|\|!x\.pocName\);OT\.length=0;k\.forEach\(x=>OT\.push\(x\)\)\}/);   // loaded for a POC
+  assert.match(html, /if\(al\)OT\.length=0;\(al\|\|\[\]\)\.forEach\(r=>OT\.push\([\s\S]*?\}\)\);\{const k=OT\.filter\(x=>ourI\(x\)\|\|!x\.pocName\);OT\.length=0;k\.forEach\(x=>OT\.push\(x\)\)\}/);   // loaded for a POC
   assert.match(html, /prev:'',notes:''\}\)\);const k=OT\.filter\(x=>ourI\(x\)\|\|!x\.pocName\)/);                                                            // an Admin's User view
   assert.match(html, /allI=\(\)=>uniqI\(I\.concat\(OT\)\)\.filter\(ourI\)/);                                                        // Reports and lists
   assert.match(html, /fI=\(sd,all\)=>\(all\?\(isA\(\)&&F\.poc=='No Technical POC'\?I\.filter\(i=>!ourI\(i\)&&!unaI\(i\)\):scI\(\)\):vI\(\)\)/);  // Interviews table + exports
