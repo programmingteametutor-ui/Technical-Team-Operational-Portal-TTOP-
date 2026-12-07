@@ -227,3 +227,41 @@ test('sign-in never fails on the other teams list: 2 requests at a time, an erro
   assert.match(html, /fetchAll\('interview_records_all',b=>b\.eq\('is_mine',false\)\.order\('sort_key',\{ascending:false\}\),2\)\.catch\(e=>\{console\.warn\([^)]*\);return null\}\)/);
   assert.match(html, /if\(al\)OT\.length=0;\(al\|\|\[\]\)\.forEach\(r=>OT\.push\(/);
 });
+
+/* ---------- Promotion check page (old-tool promotions list vs TTOP, fixes wait for Approve) ---------- */
+test('Promotion check: the old tool list is read (dates, rounds, client name, amount)', () => {
+  const s = html.indexOf('const promRound='), e = html.indexOf('let PROM=');
+  const pad = n => String(n).padStart(2, '0');
+  const P = new Function('pad', html.slice(s, e) + '\nreturn {promRound,promDate,promClient,promParse};')(pad);
+  assert.equal(P.promRound('1st Round'), 'Round 1'); assert.equal(P.promRound('2nd round'), 'Round 2'); assert.equal(P.promRound('Final'), 'Final');
+  assert.equal(P.promDate('30-Nov-2026'), '2026-11-30'); assert.equal(P.promDate('09-Oct-2026'), '2026-10-09'); assert.equal(P.promDate('x'), '');
+  assert.equal(P.promClient('(UK) - Phn Interview - Thermo Fisher Scientific - (IFS ERP System Analyst)'), 'Thermo Fisher Scientific');
+  assert.equal(P.promClient('Technical Interview - IG Group - Senior Platform Engineer'), 'IG Group');
+  assert.equal(P.promClient('(Interview) - Freres Engineered Wood - Network Administrator'), 'Freres Engineered Wood');
+  assert.equal(P.promClient('GE Vernova - (Manufacturing Test Engineer Shift Based)'), 'GE Vernova');
+  assert.equal(P.promClient('Allica bank'), 'Allica bank');
+  const rows = P.promParse('Promotion Date\tHandler\tCandidate\tClient\tFrom Round\tTo Round\tPrevious Date\tAmount\tStatus\n' +
+    '30-Nov-2026\tUday\tRaghu vardhan\tBask Health - Pricing Analyst\t1st Round\t3rd Round\t09-Nov-2026\t₹500\tPending\n' +
+    '06-Nov-2026\tStephen\tVijetha nonwar\tOviva - Senior Finance Systems Accountant\t2nd Round\tFinal\t29-Oct-2026\t₹500\tPending\n');
+  assert.equal(rows.length, 2);   // the header row is skipped
+  assert.deepEqual(rows[0], { n: 1, promoDate: '2026-11-30', handler: 'Uday', candidate: 'Raghu vardhan', client: 'Bask Health', clientFull: 'Bask Health - Pricing Analyst', fromRound: 'Round 1', toRound: 'Round 3', prevDate: '2026-11-09', amount: 500 });
+  assert.equal(rows[1].toRound, 'Final');
+});
+test('Promotion check: admin page, every change waits for Approve, functions admin-only', () => {
+  assert.ok(html.includes("['prom','Promotion check',1]"));                 // admin-only nav entry
+  assert.ok(html.includes("['Business',['cli','ass','inc','prom']]"));
+  assert.match(html, /P\.prom=\(\)=>\{if\(!isA\(\)\)return/);
+  assert.match(html, /SB\.rpc\('pc_decide',\{p_id:id,p_approve:!!ok\}\)/);
+  const sql = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20261208000004_promotion_check.sql'), 'utf8');
+  for (const f of ['pc_load', 'pc_decide', 'pc_edit', 'pc_recheck', 'pc_batches', 'pc_list', 'pc_delete_batch']) {
+    const b = sql.slice(sql.indexOf('function public.' + f + '('));
+    assert.match(b.slice(0, b.indexOf('end $$')), /if not public\.is_admin\(\) then raise exception/, f + ' checks for an admin');
+  }
+  assert.match(sql, /revoke all on function public\.pc_eval\(bigint\) from public, anon, authenticated/);   // the check itself is never called directly
+  assert.doesNotMatch(sql, /grant[^;]*to\s+anon/i);
+  assert.match(sql, /enable row level security/);
+  // approving checks again first and never adds the same round twice
+  const d = sql.slice(sql.indexOf('function public.pc_decide('));
+  assert.ok(d.indexOf('perform public.pc_eval(p_id)') < d.indexOf('insert into interviews'));
+  assert.match(d, /if not exists \(select 1 from interviews x where x\.candidate_id = r\.candidate_id and x\.client_id = r\.client_id\s+and x\.round = a->>'round' and x\.interview_date = \(a->>'date'\)::date/);
+});
