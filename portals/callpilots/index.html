@@ -299,7 +299,7 @@ var CORE = (function () {
   var tdTm = function (t) { return pad(Math.floor(t / 60) % 24) + ":" + pad(t % 60); };
   function parseToolDriveList(txt) {
     var out = [], grp = "", prev = null;
-    String(txt || "").split(/\r?\n/).forEach(function (raw) {
+    String(txt || "").split(/\r?\n/).forEach(function (raw, li) {
       // WhatsApp prefix only: the *bold* (*Name*) tags carry the Tool Drive names, so they stay
       var s = stripChatPrefix(raw).replace(/\t/g, " ").replace(/^\s*(?:\d+[.)]\s+|[-•]\s+)/, "").trim();
       if (!s || /^<media omitted>$|^this message was deleted$/i.test(s)) return;
@@ -312,7 +312,7 @@ var CORE = (function () {
       var isF = function (x) { return /candidate|1st|first|interview/i.test(x); };
       var name = s.slice(0, t.index).replace(/\([^)]*\)/g, " ").replace(/[*_]/g, "").replace(/\s+/g, " ").trim();
       var min = tdRes(t[1], t[2], t[3], prev); prev = Math.max(prev == null ? 0 : prev, min);
-      if (name) out.push({ name: name, time: tdTm(min), ampm: !!t[3], tool: tags.filter(function (x) { return !isF(x); })[0] || "", first: tags.some(isF), grp: grp });
+      if (name) out.push({ name: name, time: tdTm(min), ampm: !!t[3], tool: tags.filter(function (x) { return !isF(x); })[0] || "", first: tags.some(isF), grp: grp, ln: li });
     });
     // a line repeated word for word is kept once; the same candidate again with another name or team stays,
     // so the Tool Drive check can skip it and say why
@@ -495,6 +495,38 @@ var CORE = (function () {
     };
   }
 
+  /* "Copy Tool Drive list": the pasted Tool Drive list again, line for line in its own order (never
+     sorted), each call line ending with the Tool Drive it has now: "Mathew K (UK) - 7:45 (Dhruva)".
+     Headings and lines that are no call of the day stay as they were; an old Tool Drive tag is
+     replaced, a "(1st interview)" tag stays. tdOf(call) -> the name to show ("" = no tag).
+     Returns { lines, used: { callId: true } } so the page can add the calls the list left out. */
+  function tdListCopy(txt, calls, members, tdOf) {
+    var raws = String(txt || "").split(/\r?\n/), byLn = {}, used = {}, lines = [];
+    tdListMatch(parseToolDriveList(txt), calls, members).forEach(function (r) { if (r.call && !r.dup && !used[r.call.id]) { byLn[r.e.ln] = r.call; used[r.call.id] = true; } });
+    var isF = function (x) { return /candidate|1st|first|interview/i.test(x); };
+    raws.forEach(function (raw, i) {
+      var s = stripChatPrefix(raw).replace(/\t/g, " ").replace(/\s+$/, "");
+      if (/^\s*(<media omitted>|this message was deleted)\s*$/i.test(s)) return;
+      if (!s.trim()) { if (lines.length && lines[lines.length - 1] !== "") lines.push(""); return; }
+      var c = byLn[i];
+      if (!c) { lines.push(s.trim()); return; }
+      var t = /\s*[-–—]\s*\d{1,2}:\d{2}\s*(?:am|pm)?/i.exec(s), cut = t.index + t[0].length, bold = false;
+      var rest = s.slice(cut).replace(/\(([^()]*)\)/g, function (all, x) {
+        if (isF(x.replace(/[*_]/g, ""))) return all;
+        if (/\*/.test(x)) bold = true; return "";
+      }).replace(/\s+/g, " ").trim();
+      var name = String(tdOf(c) || "").trim();
+      lines.push((s.slice(0, cut).trim() + (rest ? " " + rest : "") + (name ? (bold ? " (*" + name + "*)" : " (" + name + ")") : "")));
+    });
+    while (lines.length && lines[lines.length - 1] === "") lines.pop();
+    return { lines: lines, used: used };
+  }
+  /* One call as a Tool Drive list line: "Candidate (UK) - 7:45 (Name)" */
+  function tdLine(c, name) {
+    var one = function (x) { return String(x == null ? "" : x).replace(/\s+/g, " ").trim(); };
+    return one(c.candidate) + (one(c.location) ? " (" + one(c.location) + ")" : "") + " - " + (c.time ? time12(c.time).replace(/ [AP]M$/, "") : "TBD") + (one(name) ? " (" + one(name) + ")" : "");
+  }
+
   /* Handler Workload: sum of the per-handler counts */
   function workloadTotals(rows) {
     var t = { assigned: 0, scheduled: 0, completed: 0, cancelled: 0, rescheduled: 0, night: 0 };
@@ -651,7 +683,7 @@ var CORE = (function () {
     }).slice(0, 3);
   }
 
-  return { autoPlan: autoPlan, reassignPlan: reassignPlan, isNightTime: isNightTime, lineMin: lineMin, candSuggest: candSuggest, clientSuggest: clientSuggest, looseName: looseName, tdListMatch: tdListMatch,
+  return { autoPlan: autoPlan, reassignPlan: reassignPlan, tdListCopy: tdListCopy, tdLine: tdLine, isNightTime: isNightTime, lineMin: lineMin, candSuggest: candSuggest, clientSuggest: clientSuggest, looseName: looseName, tdListMatch: tdListMatch,
     pad: pad, nm: nm, nameKey: nameKey, tcase: tcase, inr: inr, monthLabel: monthLabel, monthLong: monthLong, addDays: addDays,
     listToday: listToday, time12: time12, parseDocList: parseDocList, whatsappToDoc: whatsappToDoc, parseToolDriveList: parseToolDriveList,
     tdRes: tdRes, findMember: findMember, sameName: sameName, headingDate: headingDate, teamOf: teamOf, matchToolDrive: matchToolDrive, groupCalls: groupCalls,
@@ -1457,6 +1489,9 @@ var CORE = (function () {
         });
       };
       var SUPPORT = team + " Team · Support needed";
+      // the pasted Tool Drive list of this date and team (kept in this browser so its order can be copied back)
+      var tdKey = "cp_tdlist_" + ASG.date + "_" + team;
+      if (ASG.reKey !== tdKey) { ASG.reKey = tdKey; try { ASG.reText = localStorage.getItem(tdKey) || ""; } catch (e) { ASG.reText = ""; } }
       var ctl = '<label class="muted">Date <input type="date" id="s_d" value="' + esc(ASG.date) + '"></label>' +
         ((ME.teams || []).length > 1 ? '<select id="s_team" aria-label="Team"><option value="">Choose the team…</option>' +
           ME.teams.map(function (t) { return '<option' + (t === team ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") + '</select>' : '') +
@@ -1493,6 +1528,7 @@ var CORE = (function () {
       h += '<div class="card"><div class="ch"><div><b>Calls of ' + esc(ASG.date) + '</b><small>' + L.length + ' to assign · ' + A.length + ' assigned (change any Tool Drive below)' +
           (team ? '' : ' · choose the team to see its people') + '</small></div>' +
         '<div class="ctl" style="justify-content:flex-end"><button id="s_copy" title="Copy every call of this day with its Tool Drive, ready to paste into Google Sheets">📋 Copy all calls</button>' +
+        '<button id="s_tdcopy" title="Copy the Tool Drive list in the order it was pasted (Reassign), each call with its Tool Drive now">📝 Copy Tool Drive list</button>' +
         (team ? '<button id="s_re" title="Paste the Tool Drive list: the names in it stay, every other call is given out again by time slot">⇄ Reassign</button>' : '') +
         (team ? '<button class="p" id="s_go"' + (n ? '' : ' disabled') + '>Save ' + n + ' assignment' + (n === 1 ? '' : 's') + '</button>' : '') + '</div></div>' +
         (team && ASG.re ? '<div class="cb" style="border-bottom:1px solid #e5e7eb"><b>Reassign</b><div class="muted" style="font-size:13px">Paste the Tool Drive list of ' + esc(ASG.date) +
@@ -1547,6 +1583,27 @@ var CORE = (function () {
           toast("Copied " + rows.length + " call" + (rows.length === 1 ? "" : "s") + (unsaved ? " · " + unsaved + " Tool Drive choice" + (unsaved === 1 ? " is" : "s are") + " not saved yet" : "") + ". Paste into Google Sheets.");
         }, function () { toast("Could not copy. Allow clipboard access for this site and try again."); });
       };
+      // Copy the Tool Drive list: the pasted list in its own order with every call's Tool Drive now
+      // (unsaved choices included); calls the list left out come after it, by time
+      document.getElementById("s_tdcopy").onclick = function () {
+        var tdOf = function (c) {
+          if (c.status === "Cancelled") return "Cancelled";
+          var v = ASG.pick[c.id];
+          if (v === "support") return "Support needed";
+          var p = people.find(function (x) { return String(x.id) === String(v || c.toolDriveMemberId); }) || mem.find(function (x) { return x.id === c.toolDriveMemberId; });
+          return (p && p.name) || c.toolDrive || "";
+        };
+        var r = ASG.reText.trim() ? C.tdListCopy(ASG.reText, day, mem, tdOf) : { lines: [], used: {} };
+        var extra = ALL.map(function (x) { return x.c; }).filter(function (c) { return !r.used[c.id] && c.status !== "Cancelled" && c.status !== "Rescheduled"; })
+          .map(function (c) { return C.tdLine(c, tdOf(c)); });
+        var lines = r.lines.concat(r.lines.length && extra.length ? [""] : [], extra);
+        if (!lines.length) return toast("No calls to copy on " + ASG.date);
+        var text = lines.join("\n");
+        copyRich({ text: text, html: lines.map(esc).join("<br>") }).then(function () {
+          toast(ASG.reText.trim() ? "Copied the Tool Drive list in its own order" + (extra.length ? " · " + extra.length + " call" + (extra.length === 1 ? "" : "s") + " not in the list added at the end" : "")
+            : "No Tool Drive list pasted for " + ASG.date + " (Reassign), so the calls are copied by time");
+        }, function () { toast("Could not copy. Allow clipboard access for this site and try again."); });
+      };
       var st = document.getElementById("s_team"); if (st) st.onchange = function () { STATE.team = st.value; ASG.pick = {}; ASG.why = {}; ASG.done = null; pAssign(); };
       Array.prototype.forEach.call(main().querySelectorAll("[data-leave]"), function (b) {
         b.onchange = function () {
@@ -1578,6 +1635,7 @@ var CORE = (function () {
       var rg = document.getElementById("s_rego");
       if (rg) rg.onclick = function () {
         var txt = document.getElementById("s_rel").value; ASG.reText = txt;
+        try { if (txt.trim()) localStorage.setItem(tdKey, txt); else localStorage.removeItem(tdKey); } catch (e) {}
         var entries = C.parseToolDriveList(txt);
         if (!entries.length && !confirm("No Tool Drive list lines found. Give out every call of " + team + " again?")) return;
         rg.disabled = true; rg.textContent = "Working…";

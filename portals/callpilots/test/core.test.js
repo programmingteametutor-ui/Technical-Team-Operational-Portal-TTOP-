@@ -475,7 +475,8 @@ test('Tool Drive list copied with WhatsApp prefixes keeps headings and (*Name*) 
     '[9:15 pm, 24/11/2026] Pradeep: Meera Bhaskaran (UK) - 7:00 (*Karthik D*)', '24/11/2026, 21:16 - Pradeep: *Pradeep Anna Team*',
     '24/11/2026, 21:16 - Pradeep: Tara Menon - 12:00', '<Media omitted>'].join('\n');
   const a = CORE.parseToolDriveList(plain), b = CORE.parseToolDriveList(wa);
-  assert.deepEqual(b, a);
+  const noLn = L => L.map(({ ln, ...x }) => x);   // line numbers differ (blank lines in the plain paste)
+  assert.deepEqual(noLn(b), noLn(a));
   assert.deepEqual(b.map(x => [x.name, x.time, x.tool, x.grp]), [
     ['Asha Kiran Rao', '14:30', '', 'HYD Team'], ['Meera Bhaskaran', '19:00', 'Karthik D', 'HYD Team'], ['Tara Menon', '12:00', '', 'Pradeep Anna Team']]);   // first line after a heading: noon (TTOP rule)
 });
@@ -582,4 +583,27 @@ test('assign page: free people only, Support needed option, Reassign button; SQL
   // the placeholder stays in the team's "to assign" list
   assert.equal(CORE.teamOf('HYD Team · Support needed', ['Pradeep Anna', 'HYD']), 'HYD');
   assert.equal(CORE.teamOf('Pradeep Anna Team · Support needed', ['Pradeep Anna', 'HYD']), 'Pradeep Anna');
+});
+
+test('Copy Tool Drive list: the pasted order is kept, every call gets its Tool Drive now, left-out calls follow', () => {
+  const mem = [{ id: 1, name: 'Arun', team: 'HYD', isCallPilot: true }, { id: 2, name: 'Bala', team: 'HYD', isCallPilot: true }];
+  const calls = [
+    { id: 11, candidate: 'Zara Sample', location: 'UK', time: '19:45', status: 'Scheduled', toolDriveMemberId: 1 },
+    { id: 12, candidate: 'Amit Example', time: '20:00', status: 'Scheduled', toolDriveMemberId: 2 },
+    { id: 13, candidate: 'Mona Test', time: '00:30', status: 'Scheduled', toolDriveMemberId: null, toolDrive: 'HYD Team · Support needed' },
+    { id: 14, candidate: 'Late Person', time: '21:15', status: 'Scheduled', toolDriveMemberId: 2 },
+  ];
+  const tdOf = c => c.toolDriveMemberId ? mem.find(m => m.id === c.toolDriveMemberId).name : c.toolDrive ? 'Support needed' : '';
+  const txt = 'Zara Sample (UK) - 7:45 (Bala)\nMona Test - 12:30 (1st interview)\nAmit Example - 8:00\nNot A Call - 9:00';
+  const r = CORE.tdListCopy(txt, calls, mem, tdOf);
+  assert.deepEqual(r.lines, [
+    'Zara Sample (UK) - 7:45 (Arun)',                     // the old tag is replaced by the Tool Drive now
+    'Mona Test - 12:30 (1st interview) (Support needed)', // order of the list kept, not by time
+    'Amit Example - 8:00 (Bala)',
+    'Not A Call - 9:00',                                  // no call: left as it was
+  ]);
+  assert.deepEqual(Object.keys(r.used).sort(), ['11', '12', '13']);
+  assert.equal(CORE.tdLine(calls[3], 'Bala'), 'Late Person - 9:15 (Bala)');
+  assert.equal(CORE.tdLine(calls[0], 'Arun'), 'Zara Sample (UK) - 7:45 (Arun)');
+  assert.match(html, /id="s_tdcopy"/);
 });
