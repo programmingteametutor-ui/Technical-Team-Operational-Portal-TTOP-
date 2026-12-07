@@ -20,7 +20,7 @@
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET   already used by the doc sync
 'use strict';
 const { h } = require('./sync-doc');
-const { rest, all, allowed, candFind, clientCanon, nm, clean, tcase, istDate, istStamp, pad } = h;
+const { rest, all, allowed, candFind, clientCanon, clientsAll, nm, clean, tcase, istDate, istStamp, pad } = h;
 
 /* ---------- Coverage Desk values -> TTOP values ---------- */
 const WORDS = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5 };
@@ -90,7 +90,7 @@ async function runCoverageSync({ dry = false, readCalls = readCallsMysql, from, 
   const today = istDate(Date.now() - 6 * 3600e3), sheetDate = istDate(Date.now()), now = new Date();
   from = from || addDays(today, -7); to = to || addDays(today, 60);
   const [calls, team, cls, cands, ivs, links] = await Promise.all([
-    readCalls(from, to), all('team_members', 'id,name'), all('clients', 'id,name'), all('candidates', 'id,name,technical_poc_id'),
+    readCalls(from, to), all('team_members', 'id,name'), clientsAll(), all('candidates', 'id,name,technical_poc_id'),
     all('interviews', 'id,candidate_id,client_id,role,round,interview_date,interview_time,duration_minutes,interview_status,tool_drive'),
     all('coverage_sync_links', 'id,call_id,interview_id,last')
   ]);

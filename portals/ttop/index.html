@@ -567,7 +567,7 @@ b=(f,t,x)=>`<button type="button" data-n="${esc(x)}" onclick="${f}(this.dataset.
 return (L.length?tbl([['Client',x=>`<b>${esc(x)}</b>`],['Candidates',x=>X.get(x).c.size],['Interviews',x=>X.get(x).n],['',x=>b('cliE','Edit',x)]],L,x=>`cliV(decodeURIComponent('${encodeURIComponent(x).replace(/'/g,'%27')}'))`)+`<p class="mu">Showing ${L.length} client${L.length==1?'':'s'} with interviews</p>`:'<p class="mu">No clients with interviews match.</p>')
 +(U0.length?`<div class="row"><button type="button" onclick="CSH=!CSH;$('#clt').innerHTML=cliT()">${CSH?'Hide':'Show'} clients without interviews (${U0.length})</button></div>`:'')
 +(CSH&&U0.length?(U.length?tbl([['Client without interviews',x=>esc(x)],['',x=>b('cliE','Edit',x)+b('cliD','Delete',x)]],U)+`<div class="row"><button type="button" onclick="cliDU()">Delete all ${U0.length} clients without interviews</button></div><p class="mu">Clients used by assessments or closers cannot be deleted and are kept.</p>`:'<p class="mu">No match.</p>'):'')};
-P.cli=()=>`<h2>Clients</h2><div class="row"><input id="nc" placeholder="New client name"><button class="p" onclick="ac()">Add client</button></div><div class="row"><input id="cq" type="search" placeholder="Search clients" aria-label="Search clients" value="${esc(CQ)}" oninput="CQ=this.value;$('#clt').innerHTML=cliT()"></div><p class="mu">Only clients that appear in interviews are listed. A client you add here shows under "clients without interviews" until it has an interview.</p><div id="clt">${cliT()}</div>`;
+P.cli=()=>`<h2>Clients</h2><div class="row"><input id="nc" placeholder="New client name"><button class="p" onclick="ac()">Add client</button>${isAdm()?'<button onclick="cliSim()" title="Client names that look like the same company, to merge">🔍 Find similar names</button>':''}</div><div class="row"><input id="cq" type="search" placeholder="Search clients" aria-label="Search clients" value="${esc(CQ)}" oninput="CQ=this.value;$('#clt').innerHTML=cliT()"></div><p class="mu">Only clients that appear in interviews are listed. A client you add here shows under "clients without interviews" until it has an interview.</p><div id="clt">${cliT()}</div>`;
 async function cliDU(){const X=cliX(),U=clients.filter(x=>!X.has(x)&&CID[x]);if(!U.length)return;
 if(!confirm(`Delete ${U.length} client${U.length==1?'':'s'} that have no interviews?\n\nClients used by assessments or closers are kept.`))return;
 let ok=0,keep=0;const del=n=>{clients.splice(clients.indexOf(n),1);delete CID[n];ok++};
@@ -576,7 +576,31 @@ if(!r.error&&r.data){const gone=new Set(r.data.map(x=>x.id));U.forEach(n=>{if(go
 else for(const n of U){const q=await SB.from('clients').delete().eq('id',CID[n]).select('id');if(q.error||!q.data||!q.data.length){keep++;continue}del(n)}
 L(`Deleted ${ok} clients without interviews`);render();toast(`${ok} client${ok==1?'':'s'} deleted${keep?', '+keep+' kept (still used elsewhere)':''}`)}
 function cliV(n){const L=cliN(n).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))),cs=new Set(L.map(i=>nm(i.cand))).size,up=L.filter(i=>i.status=='Scheduled'&&i.date>=TODAY).length,pl=L.filter(i=>i.placement=='Placed').length;SIDE=1;DCUR='';
-mdl(`<h3>${esc(n)}</h3><p class="dsub">${L.length} interview${L.length==1?'':'s'} · ${cs} candidate${cs==1?'':'s'} · ${up} upcoming${pl?` · <b>${pl} placed</b>`:''}</p><div class="row"><button onclick="cm_();go('int');F.client=decodeURIComponent('${encodeURIComponent(n).replace(/'/g,'%27')}');render()">Show on Interviews page</button><button data-n="${esc(n)}" onclick="cliE(this.dataset.n)">Rename</button></div>${L.length?scoreH(L):''}`+(L.length?tbl([['Candidate',i=>`<b>${esc(i.cand)}</b>${tdBadge(i)}<small class="mu" style="display:block">${esc(i.role)||'—'}</small>`],['When',i=>i.date?`${fD(i.date)}<small class="mu" style="display:block">${tm(i.time)}</small>`:'<span class="mu">To be confirmed</span>'],['Round',i=>esc(i.round)],['Status',i=>pill(i.status)],['',i=>`<button type="button" onclick="vi(${i.id})">View</button>`]],L):'<p class="mu">No interviews for this client yet.</p>'))}
+mdl(`<h3>${esc(n)}</h3><p class="dsub">${L.length} interview${L.length==1?'':'s'} · ${cs} candidate${cs==1?'':'s'} · ${up} upcoming${pl?` · <b>${pl} placed</b>`:''}</p><div class="row"><button onclick="cm_();go('int');F.client=decodeURIComponent('${encodeURIComponent(n).replace(/'/g,'%27')}');render()">Show on Interviews page</button><button data-n="${esc(n)}" onclick="cliE(this.dataset.n)">Rename</button>${isAdm()?`<button data-n="${esc(n)}" onclick="cliM(this.dataset.n)" title="Same company under two names (UFCU = University Federal Credit Union)">Merge into another client…</button>`:''}</div>${L.length?scoreH(L):''}`+(L.length?tbl([['Candidate',i=>`<b>${esc(i.cand)}</b>${tdBadge(i)}<small class="mu" style="display:block">${esc(i.role)||'—'}</small>`],['When',i=>i.date?`${fD(i.date)}<small class="mu" style="display:block">${tm(i.time)}</small>`:'<span class="mu">To be confirmed</span>'],['Round',i=>esc(i.round)],['Status',i=>pill(i.status)],['',i=>`<button type="button" onclick="vi(${i.id})">View</button>`]],L):'<p class="mu">No interviews for this client yet.</p>'))}
+/* Merge two clients that are the same company: everything of "n" moves to the chosen client, "n" becomes its alias */
+function cliM(n,t){const o=clients.filter(c=>c!=n&&CID[c]).sort((a,b)=>a.localeCompare(b));
+mdl(`<h3>Merge client</h3><p class="mu">Every interview, incentive, assessment and closer of <b>${esc(n)}</b> moves to the client you choose, and <b>${esc(n)}</b> is kept as another name of it, so imports and syncs that say “${esc(n)}” go to that client from now on. The same call recorded under both names is kept once: the other copy is set to Cancelled (nothing is deleted).</p><label>Merge into<select id="cm_t"><option value="">Choose the client…</option>${o.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label><div id="cm_p" class="mu" style="margin:10px 0"></div><div class="row"><button type="button" data-n="${esc(n)}" onclick="cliMgo(this.dataset.n,1)">Preview</button><button type="button" class="p" id="cm_go" data-n="${esc(n)}" onclick="cliMgo(this.dataset.n,0)" disabled>Merge</button><button type="button" onclick="cm_()">Cancel</button></div>`);
+$('#cm_t').onchange=()=>{$('#cm_go').disabled=true;$('#cm_p').innerHTML=''};if(t&&o.includes(t))$('#cm_t').value=t}
+/* Find similar names: each pair with its interviews, "Keep" merges the other name into it; "Not the same" hides the pair (this browser) */
+const CLNS='ttop_clients_not_same',clNS=()=>{try{return JSON.parse(localStorage.getItem(CLNS)||'[]')||[]}catch(e){return[]}};
+function cliSim(){const P=CORE.clSimilar(clients.filter(c=>CID[c]),clNS()),ni=x=>{const k=cliN(x).length;return k+' interview'+(k==1?'':'s')},
+enc=x=>encodeURIComponent(x).replace(/'/g,'%27'),keep=(f,t)=>`<button type="button" onclick="cliM(decodeURIComponent('${enc(f)}'),decodeURIComponent('${enc(t)}'))">Keep ${esc(t)}</button>`;
+mdl(`<h3>Similar client names</h3><p class="mu">Pairs that may be the same company. Choose the name to keep: the other is merged into it (you see a preview first). Pairs that are different companies can be hidden.</p>`+
+(P.length?`<table><tbody>${P.map((x,k)=>`<tr><td><b>${esc(x.a)}</b> <small class="mu">${ni(x.a)}</small><br><b>${esc(x.b)}</b> <small class="mu">${ni(x.b)}</small><br><small class="mu">${esc(x.why)}</small></td><td><div class="row">${keep(x.a,x.b)}${keep(x.b,x.a)}<button type="button" onclick="cliNS(decodeURIComponent('${enc(x.a)}'),decodeURIComponent('${enc(x.b)}'))">Not the same</button></div></td></tr>`).join('')}</tbody></table>`
+:'<p class="mu">No similar client names found.</p>')+`<div class="row"><button type="button" onclick="cm_()">Close</button>${clNS().length?`<button type="button" onclick="try{localStorage.removeItem(CLNS)}catch(e){};cliSim()">Show hidden pairs again (${clNS().length})</button>`:''}</div>`)}
+function cliNS(a,b){const L=clNS();L.push(a+'|'+b);try{localStorage.setItem(CLNS,JSON.stringify(L))}catch(e){}cliSim()}
+async function cliMgo(n,dry){const t=$('#cm_t').value;if(!t)return toast('Choose the client to merge into');if(!CID[n]||!CID[t])return toast('Wait for pending changes to save, then try again');
+if(!dry&&!confirm(`Merge "${n}" into "${t}"?
+
+"${n}" is removed and all its records move to "${t}".`))return;
+const r=await SB.rpc('merge_clients',{p_from:CID[n],p_into:CID[t],p_dry:!!dry});
+if(r.error)return toast(/merge_clients/.test(r.error.message)&&/find|exist|schema/i.test(r.error.message)?'Run the SQL file 20261208000001_merge_clients.sql in Supabase first':'Could not merge: '+r.error.message);
+const x=r.data||{},mv=Object.entries(x.moved||{}).map(([k,v])=>`${v} ${k.replace(/^public\./,'')}`).join(', ')||'nothing',cn=id=>(C.find(c=>c.id==id)||{}).name||('#'+id),
+du=(x.duplicates||[]).map(d=>`<li>${esc(cn(d.candidateId))} · ${esc(d.round)} · ${esc(d.date||'Date pending')} ${d.time?esc(tm(d.time)):''}: interview #${d.drop} is set to Cancelled, #${d.keep} stays</li>`).join(''),
+bl=(x.blocked||[]).map(b=>`<li>${esc(cn(b.candidateId))}: the same ${esc(b.kind)}${b.round?' ('+esc(b.round)+', '+esc(b.type)+')':''} under both names (#${b.ids.join(', #')}). Remove one, then merge.</li>`).join('');
+if(dry){$('#cm_p').innerHTML=`<b>Moves:</b> ${esc(mv)}${du?`<br><b>Same call under both names:</b><ul>${du}</ul>`:''}${bl?`<br><b class="err">Cannot merge yet:</b><ul>${bl}</ul>`:''}`;$('#cm_go').disabled=!!bl;return}
+if(x.dry)return toast('Not merged: the same incentive, closer or assessment is under both names. Press Preview to see them');
+L(`Merged client ${n} into ${t}`);cm_();await loadAll();render();toast(`Merged ${n} into ${t}`+((x.duplicates||[]).length?` · ${x.duplicates.length} duplicate call${x.duplicates.length==1?'':'s'} set to Cancelled`:''))}
 function cliE(n){mdl(`<h3>Edit client</h3><label>Client name<input id="ce_n" value="${esc(n)}"></label><p class="mu">The new name applies to every interview and assessment of this client.</p><div class="row"><button type="button" class="p" data-n="${esc(n)}" onclick="cliS(this.dataset.n)">Save</button><button type="button" onclick="cm_()">Cancel</button></div>`)}
 async function cliS(o){const v=$('#ce_n').value.trim().replace(/\s+/g,' ');if(!v)return toast('Enter a client name');if(v==o){cm_();return}
 const dup=clients.find(c=>c!=o&&(nm(c)==nm(v)||dbKey(c)==dbKey(v)));if(dup)return toast('A client like this already exists: '+dup);
@@ -880,8 +904,9 @@ if(m.length>1){const e=m.filter(c=>strip(c.name).split(' ')[0]==P[0]);if(e.lengt
 return m.length==1?{c:m[0],fuzzy:1}:m.length?{amb:m}:{}}
 const dbKey=s=>String(s||'').toLowerCase().replace(/\b(inc|llc|ltd|limited|corp|corporation|co|company|technologies|technology|tech|group|pvt|plc|the)\b/g,' ').replace(/[^a-z0-9]+/g,''),SUF=/\b(inc|llc|ltd|limited|corp|corporation|co|company|technologies|technology|tech|group|pvt|plc|the)\b/g,ckey=s=>strip(s).replace(SUF,' ').replace(/ /g,'');
 /* Returns the client name already in the system when the typed one is the same apart from case, spaces, punctuation or Inc/LLC/Ltd */
-function clientCanon(name,extra){const n=(name||'').trim(),k=ckey(n);if(!k)return n;const all=[...clients,...(extra||[])].filter(Boolean);
-return all.find(c=>nm(c)==nm(n))||all.find(c=>ckey(c)==k||dbKey(c)==dbKey(n))||(k.length>=6&&all.find(c=>{const q=ckey(c);return q.length>=6&&lev(q,k)<=1}))||n}
+var CALIAS=new Map();   // other names of a client (clients.aliases, set by Merge): alias key -> client name
+function clientCanon(name,extra){const n=(name||'').trim(),k=ckey(n);if(!k)return n;const all=[...clients,...(extra||[])].filter(Boolean),al=CALIAS.get(k);
+return all.find(c=>nm(c)==nm(n))||(al&&all.includes(al)?al:null)||all.find(c=>ckey(c)==k||dbKey(c)==dbKey(n))||(k.length>=6&&all.find(c=>{const q=ckey(c);return q.length>=6&&lev(q,k)<=1}))||n}
 const BPMC=new Map();let BPLIM=200;
 function bpm(r){r.fl=r.fl.filter(f=>!f.startsWith('Name matched')&&!f.startsWith('Several candidates')&&!f.startsWith('Did you mean'));r.amb=0;r.sug=[];const mk=C.length+'|'+strip(r.cand)+'|'+(r.poc||'');let me_=BPMC.get(mk);if(!me_){const m0=candFind(r.cand,C,r.poc);me_={m:m0,sug:(m0.c||m0.amb)?[]:candSuggest(r.cand,C,r.poc)};if(BPMC.size>20000)BPMC.clear();BPMC.set(mk,me_)}const m=me_.m;
 if(m.c){if(nm(m.c.name)!=nm(r.cand)){r.fl.push('Name matched to '+m.c.name);r.cand=m.c.name}return m.c}
@@ -1224,7 +1249,7 @@ async function loadInc(){const clP=fetchAll('closers').catch(()=>null),ic=await 
 CL.length=0;{try{(await clP).forEach(x=>CL.push({id:x.id,cid:x.candidate_id,clid:x.client_id,cand:cm.get(x.candidate_id)||'—',client:clm.get(x.client_id)||'—',role:x.role||'',salary:x.salary||'',td:x.tool_drive||'',month:(x.closer_month||'').slice(0,7),poc:(C.find(c=>c.id==x.candidate_id)||{}).poc||''}))}catch(e){}}}
 async function loadAll(){const ad=isAdm(),[tm_,cl,ca,iv,as,lg,pr,al]=await Promise.all([fetchAll('team_members'),fetchAll('clients'),fetchAll('candidates'),fetchAll('interviews'),fetchAll('assessments'),ad?fetchAll('activity_log',b=>b.order('at',{ascending:false})):[],ad?fetchAll('profiles'):[],ad?[]:fetchAll('interview_records_all',b=>b.eq('is_mine',false).order('sort_key',{ascending:false}),2).catch(e=>{console.warn('Other teams interviews not loaded',e);return null})]);
 team.length=0;tm_.forEach(t=>team.push({id:t.id,name:t.name,email:t.email,poc:+t.is_technical_poc,td:+t.is_tool_drive,cs:+t.is_call_support,tm:t.call_pilot_team||'',db:1}));
-clients.length=0;CID={};cl.forEach(c=>{clients.push(c.name);CID[c.name]=c.id});
+clients.length=0;CID={};CALIAS=new Map();cl.forEach(c=>{clients.push(c.name);CID[c.name]=c.id;(c.aliases||[]).forEach(a=>{const k=ckey(a);if(k)CALIAS.set(k,c.name)})});
 const tn=id=>(team.find(t=>t.id==id)||{}).name||'',cm=new Map(ca.map(c=>[c.id,c.name])),clm=new Map(cl.map(c=>[c.id,c.name]));
 C=ca.map(c=>cRow(c,tn));
 TECHDB=!!(iv[0]&&'is_technical' in iv[0]);CHKDB=!!(iv[0]&&'import_check' in iv[0]);I.length=0;iv.forEach(x=>I.push(ivRow(x,tn,cm,clm)));
@@ -1870,7 +1895,25 @@ function tdIs(td,name,team,candPoc){const a=sp(td),b=sp(name);if(!a||!b)return f
 function ourI(candPoc,td,me,team){const p=sp(candPoc);return (!!p&&(team||[]).some(t=>t.poc&&sp(t.name)==p))||(!!sp(me)&&tdIs(td,me,team,candPoc))}
 function r1In(candPoc,admin,me,filter){const p=sp(candPoc);if(admin)return !filter||(filter=='—'?!p:p==sp(filter));return !!sp(me)&&p==sp(me)}
 
-return {days,addD,low,key,ckey,rank,lmin,dur,live,byDate,stuck,clashes,funnel,listDiff,eodText,suggestTD,tdIs,r1In,ourI}})();
+// Clients page "Find similar names": pairs of client names that look like the same company.
+// Same apart from spaces/punctuation/Inc, initials ("UFCU" = University Federal Credit Union),
+// one name inside the other ("University of Cincinnati" / "... Foundation"), or a small spelling slip.
+const CLSUF=/\b(inc|llc|ltd|limited|corp|corporation|co|company|technologies|technology|tech|group|pvt|plc)\b/g,CLSTOP=new Set(['of','the','and','for','at','in','a']);
+const clWords=s=>low(s).replace(/&/g,' and ').replace(CLSUF,' ').replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(w=>w&&!CLSTOP.has(w));
+function clLev(a,b){if(a==b)return 0;if(Math.abs(a.length-b.length)>2)return 9;let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]==b[j-1]?0:1));p=q}return p[b.length]}
+function clSimilar(names,notSame){const ns=new Set(notSame||[]),L=[...new Set(names||[])].map(n=>{const w=clWords(n);return{n,w,k:w.join('')}}).filter(x=>x.k),out=[];
+ const ini=(x,y)=>x.w.length==1&&x.k.length>=2&&x.k.length<=6&&y.w.length>=2&&y.w.map(w=>w[0]).join('')==x.k;
+ for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const A=L[i],B=L[j];if(ns.has(A.n+'|'+B.n)||ns.has(B.n+'|'+A.n))continue;
+  const[S,G]=A.w.length<=B.w.length?[A,B]:[B,A];let why='';
+  if(A.k==B.k)why='Same name apart from spaces, punctuation or Inc / LLC';
+  else if(ini(A,B)||ini(B,A))why='Short form (initials)';
+  else if(S.k.length>=5&&S.w.length<G.w.length&&S.w.every(w=>G.w.includes(w)))why='One name contains the other';
+  else if(A.k.length>=6&&B.k.length>=6&&clLev(A.k,B.k)<=2)why='Spelling differs slightly';
+  else if(S.k.length>=6&&G.k.startsWith(S.k))why='One name starts with the other';
+  if(why)out.push({a:A.n,b:B.n,why})}
+ return out}
+
+return {days,addD,low,key,ckey,rank,lmin,dur,live,byDate,stuck,clashes,funnel,listDiff,eodText,suggestTD,tdIs,r1In,ourI,clSimilar}})();
 
 /* core:end */
 

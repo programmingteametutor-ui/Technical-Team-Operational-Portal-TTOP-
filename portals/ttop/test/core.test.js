@@ -117,3 +117,16 @@ test('suggestTD: same client first, then similar role, ties by lighter load', ()
   assert.deepEqual(s.map(x => x.name), ['Gopi', 'Kishore']);
   assert.equal(s[0].client, 2); assert.equal(s[0].load, 1); assert.equal(s[1].role, 1);
 });
+
+test('clients: similar names (initials, one inside the other, spelling, Inc) and hidden pairs', () => {
+  const names = ['Example Federal Credit Union', 'EFCU', 'University of Sampleton', 'University of Sampleton Foundation',
+    'Greenfield Systems', 'Greenfeld Systems', 'Acme Corp', 'Acme Inc.', 'University of Otherplace', 'Natus Demo'];
+  const r = CORE.clSimilar(names), has = (a, b) => r.find(x => (x.a == a && x.b == b) || (x.a == b && x.b == a));
+  assert.equal(has('EFCU', 'Example Federal Credit Union').why, 'Short form (initials)');
+  assert.equal(has('University of Sampleton', 'University of Sampleton Foundation').why, 'One name contains the other');
+  assert.equal(has('Greenfield Systems', 'Greenfeld Systems').why, 'Spelling differs slightly');
+  assert.ok(has('Acme Corp', 'Acme Inc.'));
+  assert.ok(!has('University of Sampleton', 'University of Otherplace'));   // only "University" shared: different
+  assert.ok(!has('Natus Demo', 'Acme Corp'));
+  assert.ok(!CORE.clSimilar(names, ['EFCU|Example Federal Credit Union']).some(x => x.a == 'EFCU' || x.b == 'EFCU'));   // "Not the same"
+});

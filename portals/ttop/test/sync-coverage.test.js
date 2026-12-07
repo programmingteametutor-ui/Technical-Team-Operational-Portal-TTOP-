@@ -98,3 +98,27 @@ test('a call on the same day as a TTOP interview with another round updates it, 
   assert.deepEqual([S.added, S.updated, S.roundDiffers], [0, 1, 1]);
   assert.equal(db.interviews.length, 1); assert.equal(db.interviews[0].round, 'Round 1'); assert.equal(db.interviews[0].tool_drive, 'Gopi Krishna');
 });
+
+test('a client alias (from Merge) maps the short name to the merged client', async () => {
+  const db = {
+    team_members: [{ id: 1, name: 'Gopi Krishna' }],
+    clients: [{ id: 10, name: 'Example Federal Credit Union', aliases: ['EFCU'] }],
+    candidates: [{ id: 100, name: 'Cand Alpha', technical_poc_id: 1 }],
+    interviews: [{ id: 700, candidate_id: 100, client_id: 10, role: '', round: 'Round 2', interview_date: D, interview_time: '14:00:00', duration_minutes: 60, interview_status: 'Scheduled', tool_drive: null }],
+    coverage_sync_links: []
+  };
+  fakeDb(db);
+  const { S } = await runCoverageSync({ readCalls: async () => [{ id: 'y', d: D, time: '2:00 PM', candidate: 'Cand Alpha', company: 'EFCU', round: '2nd', duration: '', driving_person: 'Gopi', status: '' }] });
+  assert.deepEqual([S.added, S.updated], [0, 1]);
+  assert.equal(db.clients.length, 1);                       // no new "EFCU" client
+  assert.equal(db.interviews[0].tool_drive, 'Gopi Krishna');
+});
+
+test('merge_clients SQL: preview, duplicate calls cancelled not deleted, aliases kept', () => {
+  const sql = require('fs').readFileSync(require('path').join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20261208000001_merge_clients.sql'), 'utf8');
+  assert.match(sql, /add column if not exists aliases text\[\]/);
+  assert.match(sql, /function public\.merge_clients\(p_from bigint, p_into bigint, p_dry boolean default true\)/);
+  assert.match(sql, /is_admin\(\)/);
+  assert.match(sql, /interview_status = 'Cancelled'/);
+  assert.doesNotMatch(sql, /delete from interviews/);
+});

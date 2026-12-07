@@ -63,9 +63,17 @@ function candFind(name, pool, hint) {
   if (m.length > 1) { const e = m.filter(c => strip(c.name).split(' ')[0] == P[0]); if (e.length == 1) m = e }
   return m.length == 1 ? { c: m[0] } : m.length ? { amb: m } : {};
 }
+/* Other names of a client (clients.aliases, set when two clients are merged): alias key -> client name */
+let ALIAS = new Map();
+async function clientsAll() {
+  let cls; try { cls = await all('clients', 'id,name,aliases') } catch (e) { cls = await all('clients', 'id,name') }   // before the merge_clients SQL: no aliases yet
+  ALIAS = new Map(); cls.forEach(c => (c.aliases || []).forEach(a => { const k = ckey(a); if (k) ALIAS.set(k, c.name) }));
+  return cls;
+}
 function clientCanon(name, list) {
   const n = (name || '').trim(), k = ckey(n); if (!k) return n;
-  return list.find(c => nm(c) == nm(n)) || list.find(c => ckey(c) == k || dbKey(c) == dbKey(n)) || (k.length >= 6 && list.find(c => { const q = ckey(c); return q.length >= 6 && lev(q, k) <= 1 })) || n;
+  const al = ALIAS.get(k);
+  return list.find(c => nm(c) == nm(n)) || (al && list.includes(al) ? al : null) || list.find(c => ckey(c) == k || dbKey(c) == dbKey(n)) || (k.length >= 6 && list.find(c => { const q = ckey(c); return q.length >= 6 && lev(q, k) <= 1 })) || n;
 }
 const istDate = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
 const istStamp = d => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(d) + ' IST';
@@ -151,7 +159,7 @@ async function runSync(dry) {
   if (!r.ok || /<html/i.test(text.slice(0, 1000))) throw new Error('Could not read the Google Doc. In the doc, click Share > General access > "Anyone with the link" (Viewer).');
 
   const [team, cls, cands, ivs, seenRows] = await Promise.all([
-    all('team_members', 'id,name'), all('clients', 'id,name'), all('candidates', 'id,name,technical_poc_id'),
+    all('team_members', 'id,name'), clientsAll(), all('candidates', 'id,name,technical_poc_id'),
     all('interviews', 'id,candidate_id,client_id,role,round,interview_date,interview_time,interview_status'),
     rest('doc_sync_lines?select=key&limit=100000')
   ]);
@@ -266,7 +274,7 @@ async function runSync(dry) {
 async function repairSync() {
   const r = await fetch(`https://docs.google.com/document/d/${DOC_ID}/export?format=txt`, { redirect: 'follow' }), text = (await r.text()).replace(/^\uFEFF/, '');
   if (!r.ok || /<html/i.test(text.slice(0, 1000))) throw new Error('Could not read the Google Doc');
-  const [team, cls, lines] = await Promise.all([all('team_members', 'id,name'), all('clients', 'id,name'), rest('doc_sync_lines?select=key,interview_id,action&interview_id=not.is.null&limit=100000')]);
+  const [team, cls, lines] = await Promise.all([all('team_members', 'id,name'), clientsAll(), rest('doc_sync_lines?select=key,interview_id,action&interview_id=not.is.null&limit=100000')]);
   const rows = parseDoc(text, team, cls.map(c => c.name), istDate(Date.now() - 6 * 3600e3)), byKey = new Map(rows.map(x => [[nk(x.cand), ckey(x.client), x.round, x.date, x.time].join('|'), x]));
   const mine = lines.filter(l => ['added', 'rescheduled', 'updated', null].includes(l.action)), ids = mine.map(l => l.interview_id);
   const ivs = []; for (let i = 0; i < ids.length; i += 200) ivs.push(...await rest(`interviews?select=id,role,prep_status&id=in.(${ids.slice(i, i + 200).join(',')})`));
@@ -313,4 +321,4 @@ module.exports.parseDoc = parseDoc;
 module.exports.config = { maxDuration: 60 };
 module.exports.runSync = runSync;   // for tests
 // shared with the Coverage Desk sync (api/sync-coverage.js)
-module.exports.h = { rest, all, allowed, candFind, clientCanon, nm, nk, ckey, strip, clean, tcase, istDate, istStamp, pad };
+module.exports.h = { rest, all, allowed, candFind, clientCanon, clientsAll, nm, nk, ckey, strip, clean, tcase, istDate, istStamp, pad };
