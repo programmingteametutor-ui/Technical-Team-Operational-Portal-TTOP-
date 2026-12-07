@@ -135,7 +135,7 @@ begin
              case when t.id is null and dp.id is null then 'The ' || r.to_round || ' interview is not in TTOP.' end,
              case when dp.id is not null then 'The ' || r.to_round || ' interview is Date Pending (no date), so it pays nothing yet.' end),
            proposal = concat_ws(' ',
-             case when jsonb_array_length(adds) > 0 then 'Add interview: ' || array_to_string(words, '; ') || ' (status Completed, time not known).' end,
+             case when jsonb_array_length(adds) > 0 then 'Add interview: ' || array_to_string(words, '; ') || ' (status Completed; you give the call''s time when you approve).' end,
              case when dp.id is not null then 'Give the Date Pending ' || r.to_round || ' interview the date ' || to_char(r.promo_date, 'DD Mon YYYY') || '.' end)
      where id = p_id;
     return;
@@ -226,11 +226,17 @@ begin
 end $$;
 
 -- ---------- approve / reject one line ----------
-create or replace function public.pc_decide(p_id bigint, p_approve boolean) returns jsonb
+-- p_time: the time of an interview that Approve adds (or of a Date Pending one it fills in). A Scheduled or
+-- Completed interview must have a date AND a time (constraint interviews_date_required); the old list has
+-- no time, so the page asks for it (12:00 PM when left as it is).
+drop function if exists public.pc_decide(bigint, boolean);   -- first version had no p_time
+create or replace function public.pc_decide(p_id bigint, p_approve boolean, p_time time default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   r promotion_check%rowtype; a jsonb; who text := coalesce(auth.jwt() ->> 'email', ''); today date := (now() at time zone 'Asia/Kolkata')::date;
   done_txt text; new_id bigint; ivid bigint; inc incentives%rowtype;
+  v_time time := coalesce(p_time, time '12:00');
+  t_note text := case when p_time is null then ' Time not in the old list: 12:00 PM used.' else '' end;
 begin
   if not public.is_admin() then raise exception 'Only an admin can approve promotion fixes' using errcode = '42501'; end if;
   select * into r from promotion_check where id = p_id for update;
@@ -256,14 +262,14 @@ begin
       if not exists (select 1 from interviews x where x.candidate_id = r.candidate_id and x.client_id = r.client_id
                        and x.round = a->>'round' and x.interview_date = (a->>'date')::date and x.interview_status <> 'Cancelled') then
         insert into interviews (candidate_id, client_id, interview_date, interview_time, round, source, tool_drive, interview_status, notes)
-        values (r.candidate_id, r.client_id, (a->>'date')::date, null, a->>'round', 'Direct', nullif(a->>'toolDrive', ''),
+        values (r.candidate_id, r.client_id, (a->>'date')::date, v_time, a->>'round', 'Direct', nullif(a->>'toolDrive', ''),
                 case when (a->>'date')::date <= today then 'Completed' else 'Scheduled' end,
-                'Added by Promotion check (old tool list "' || r.batch || '", line ' || r.line_no || '). Time not known.')
+                'Added by Promotion check (old tool list "' || r.batch || '", line ' || r.line_no || ').' || t_note)
         returning id into new_id;
       end if;
     end loop;
     if (r.action_detail->>'fillDatePending') is not null then
-      update interviews set interview_date = (r.action_detail->>'fillDate')::date,
+      update interviews set interview_date = (r.action_detail->>'fillDate')::date, interview_time = coalesce(interview_time, v_time),
              interview_status = case when (r.action_detail->>'fillDate')::date <= today then 'Completed' else 'Scheduled' end
        where id = (r.action_detail->>'fillDatePending')::bigint and interview_status = 'Date Pending';
     end if;
@@ -354,9 +360,9 @@ end $$;
 do $g$
 begin
   revoke all on function public.pc_eval(bigint) from public, anon, authenticated;
-  revoke all on function public.pc_load(text, jsonb), public.pc_decide(bigint, boolean), public.pc_edit(bigint, text, text),
+  revoke all on function public.pc_load(text, jsonb), public.pc_decide(bigint, boolean, time), public.pc_edit(bigint, text, text),
                 public.pc_recheck(text), public.pc_batches(), public.pc_list(text), public.pc_delete_batch(text) from public, anon;
-  grant execute on function public.pc_load(text, jsonb), public.pc_decide(bigint, boolean), public.pc_edit(bigint, text, text),
+  grant execute on function public.pc_load(text, jsonb), public.pc_decide(bigint, boolean, time), public.pc_edit(bigint, text, text),
                 public.pc_recheck(text), public.pc_batches(), public.pc_list(text), public.pc_delete_batch(text) to authenticated;
 end $g$;
 

@@ -251,7 +251,8 @@ test('Promotion check: admin page, every change waits for Approve, functions adm
   assert.ok(html.includes("['prom','Promotion check',1]"));                 // admin-only nav entry
   assert.ok(html.includes("['Business',['cli','ass','inc','prom']]"));
   assert.match(html, /P\.prom=\(\)=>\{if\(!isA\(\)\)return/);
-  assert.match(html, /SB\.rpc\('pc_decide',\{p_id:id,p_approve:!!ok\}\)/);
+  assert.match(html, /SB\.rpc\('pc_decide',\{p_id:id,p_approve:!!ok,p_time:tm\|\|null\}\)/);
+  assert.match(html, /if\(ok&&r\.action=='add_interviews'&&!tm\)return promTimeAsk\(id\)/);   // adding an interview asks for its time
   const sql = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20261208000004_promotion_check.sql'), 'utf8');
   for (const f of ['pc_load', 'pc_decide', 'pc_edit', 'pc_recheck', 'pc_batches', 'pc_list', 'pc_delete_batch']) {
     const b = sql.slice(sql.indexOf('function public.' + f + '('));
@@ -264,4 +265,10 @@ test('Promotion check: admin page, every change waits for Approve, functions adm
   const d = sql.slice(sql.indexOf('function public.pc_decide('));
   assert.ok(d.indexOf('perform public.pc_eval(p_id)') < d.indexOf('insert into interviews'));
   assert.match(d, /if not exists \(select 1 from interviews x where x\.candidate_id = r\.candidate_id and x\.client_id = r\.client_id\s+and x\.round = a->>'round' and x\.interview_date = \(a->>'date'\)::date/);
+  // a Scheduled / Completed interview needs date AND time (constraint interviews_date_required): never a null time
+  assert.match(d, /v_time time := coalesce\(p_time, time '12:00'\)/);
+  assert.match(d, /values \(r\.candidate_id, r\.client_id, \(a->>'date'\)::date, v_time,/);
+  assert.match(d, /interview_time = coalesce\(interview_time, v_time\)/);
+  assert.match(sql, /drop function if exists public\.pc_decide\(bigint, boolean\);/);
+  assert.match(sql, /grant execute on function [^;]*public\.pc_decide\(bigint, boolean, time\)/);
 });
