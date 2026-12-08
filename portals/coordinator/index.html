@@ -399,7 +399,7 @@ var CORE = (function () {
   "use strict";
   var C = CORE, $root = document.getElementById("root");
   var SB, ME = null, APP = null, LK = { members: [], clients: [], recruiters: [], locked: [] }, CANDS = null, CANDS_P = null, ALERTS = null, GEN = 0;
-  var ST = { kinc: false, cq: "", cst: "active", cpoc: "", crec: "", cloc: "", ccl: "", cdup: false, cpage: 0, sel: {},
+  var ST = { kinc: false, cq: "", cst: "active", cpoc: "", cteam: "", crec: "", cloc: "", ccl: "", cdup: false, cpage: 0, sel: {},
              itab: "day", idate: "", ito: "", ist: "", iq: "", month: "", ifrom: "", ito2: "", iview: "lines", iperson: "", iclient: "", iqc: "" };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var nf = function (n) { return Number(n || 0).toLocaleString("en-IN"); };
@@ -412,6 +412,9 @@ var CORE = (function () {
   var START = function () { return String(LK.start || "2026-12-01").slice(0, 10); };
   var atLeast = function (d) { return d < START() ? START() : d; };
   var atLeastM = function (m) { return m < START().slice(0, 7) ? START().slice(0, 7) : m; };
+  /* Recruiter POC = the team; the names TTOP keeps (marketing_poc) are the Marketing POC */
+  var RTEAMS = [["HYD", "HYD Team"], ["Pradeep Anna", "Pradeep Anna Team"]];
+  var teamLabel = function (t) { var x = RTEAMS.find(function (r) { return r[0] === t; }); return x ? x[1] : ""; };
   var memberById = function (id) { return LK.members.find(function (m) { return m.id == id; }); };
   var memberName = function (id) { var m = memberById(id); return m ? m.name : ""; };
   var clientName = function (id) { var c = LK.clients.find(function (x) { return x.id == id; }); return c ? c.name : ""; };
@@ -546,6 +549,7 @@ var CORE = (function () {
       if (ST.cst === "archived" && !c.merged) return false;
       if (ST.cst === "all" && c.merged) return false;
       if (ST.cpoc && String(c.poc || "") !== ST.cpoc) return false;
+      if (ST.cteam && (ST.cteam === "__none" ? !!c.team : c.team !== ST.cteam)) return false;
       if (ST.crec && C.nm(c.rec) !== C.nm(ST.crec)) return false;
       if (ST.cloc && C.countryKey(c.loc) !== ST.cloc) return false;
       if (ST.ccl && (c.clients || []).indexOf(+ST.ccl) < 0) return false;
@@ -566,29 +570,31 @@ var CORE = (function () {
       '<input id="c_q" type="search" placeholder="Search name, email or phone" value="' + esc(ST.cq) + '" style="flex:2 1 220px">' +
       '<select id="c_st">' + opts([["active", "Active"], ["inactive", "Inactive"], ["all", "Active + inactive"], ["archived", "Archived (merged)"]], ST.cst) + '</select>' +
       '<select id="c_poc">' + opts(LK.members.filter(function (x) { return x.poc; }).map(function (x) { return [x.id, x.name]; }), ST.cpoc, "Technical POC: all") + '</select>' +
-      '<select id="c_rec">' + opts(LK.recruiters, ST.crec, "Recruiter POC: all") + '</select>' +
+      '<select id="c_team">' + opts(RTEAMS.concat([["__none", "No Recruiter POC team"]]), ST.cteam, "Recruiter POC: all") + '</select>' +
+      '<select id="c_rec">' + opts(LK.recruiters, ST.crec, "Marketing POC: all") + '</select>' +
       '<select id="c_loc">' + opts(Object.keys(locs).sort().map(function (k) { return [k, locs[k]]; }), ST.cloc, "Country: all") + '</select>' +
       '<select id="c_cl">' + opts(LK.clients.map(function (x) { return [x.id, x.name]; }), ST.ccl, "Client: all") + '</select>' +
       '<label class="ck"><input type="checkbox" id="c_dup"' + (ST.cdup ? " checked" : "") + '> Has a duplicate</label></div></div>' +
       (selN ? '<div class="bulk"><b>' + selN + ' selected</b><span class="grow"></span>' +
         '<select id="b_poc">' + pocOpts("", "Technical POC: keep") + '<option value="__none">— remove Technical POC —</option></select>' +
-        '<select id="b_rec"><option value="">Recruiter POC: keep</option>' + LK.recruiters.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join("") + '<option value="__new">Other…</option><option value="__none">— remove Recruiter POC —</option></select>' +
+        '<select id="b_team"><option value="">Recruiter POC: keep</option>' + RTEAMS.map(function (t) { return '<option value="' + esc(t[0]) + '">' + esc(t[1]) + '</option>'; }).join("") + '<option value="__none">— remove Recruiter POC —</option></select>' +
+        '<select id="b_rec"><option value="">Marketing POC: keep</option>' + LK.recruiters.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join("") + '<option value="__new">Other…</option><option value="__none">— remove Marketing POC —</option></select>' +
         '<select id="b_st"><option value="">Status: keep</option><option value="true">Active</option><option value="false">Inactive</option></select>' +
         '<button class="p" id="b_go">Review change</button><button id="b_clear">Clear selection</button></div>' : '') +
-      '<div class="card"><div class="scroll"><table class="resp"><thead><tr><th><input type="checkbox" id="c_all" title="Select all shown"></th><th>Name</th><th>Country</th><th>Technical POC</th><th>Recruiter POC</th><th>Status</th><th class="num">Calls</th><th>Last call</th><th>Clients</th></tr></thead><tbody>' +
+      '<div class="card"><div class="scroll"><table class="resp"><thead><tr><th><input type="checkbox" id="c_all" title="Select all shown"></th><th>Name</th><th>Country</th><th>Technical POC</th><th>Recruiter POC</th><th>Marketing POC</th><th>Status</th><th class="num">Calls</th><th>Last call</th><th>Clients</th></tr></thead><tbody>' +
       (rows.length ? rows.map(function (c) {
         var cls = (c.clients || []).map(clientName).filter(Boolean);
         return '<tr class="click' + (ST.sel[c.id] ? " sel" : "") + '" data-id="' + c.id + '"><td data-l="Select"><input type="checkbox" class="c_ck" data-id="' + c.id + '"' + (ST.sel[c.id] ? " checked" : "") + (c.merged ? " disabled" : "") + '></td>' +
           '<td data-l="Name"><b>' + esc(c.name) + '</b>' + (c.dup ? ' <span class="pill bad">duplicate?</span>' : '') + (c.merged ? ' <span class="pill mute">merged into #' + c.merged + '</span>' : '') + '<div class="muted" style="font-size:12px">#' + c.id + (c.email ? " · " + esc(c.email) : "") + '</div></td>' +
-          '<td data-l="Country">' + esc(c.loc || "—") + '</td><td data-l="Technical POC">' + esc(memberName(c.poc) || "—") + '</td><td data-l="Recruiter POC">' + esc(c.rec || "—") + '</td>' +
+          '<td data-l="Country">' + esc(c.loc || "—") + '</td><td data-l="Technical POC">' + esc(memberName(c.poc) || "—") + '</td><td data-l="Recruiter POC">' + (c.team ? '<span class="pill">' + esc(teamLabel(c.team)) + '</span>' : '<span class="muted">—</span>') + '</td><td data-l="Marketing POC">' + esc(c.rec || "—") + '</td>' +
           '<td data-l="Status">' + (c.merged ? '<span class="pill mute">Archived</span>' : c.active ? '<span class="pill ok">Active</span>' : '<span class="pill mute">Inactive</span>') + '</td>' +
           '<td data-l="Calls" class="num">' + c.n + '</td><td data-l="Last call">' + (c.last ? C.fmtDate(c.last) : "—") + '</td>' +
           '<td data-l="Clients">' + esc(cls.slice(0, 2).join(", ")) + (cls.length > 2 ? ' <span class="muted">+' + (cls.length - 2) + '</span>' : '') + '</td></tr>';
-      }).join("") : '<tr><td colspan="9" class="empty">No candidates match.</td></tr>') +
+      }).join("") : '<tr><td colspan="10" class="empty">No candidates match.</td></tr>') +
       '</tbody></table></div>' + (pages > 1 ? '<div class="pager"><button class="sm" id="pg_p"' + (ST.cpage ? "" : " disabled") + '>‹ Previous</button><span class="muted">Page ' + (ST.cpage + 1) + ' of ' + pages + '</span><button class="sm" id="pg_n"' + (ST.cpage < pages - 1 ? "" : " disabled") + '>Next ›</button></div>' : '') + '</div>';
     var redraw = function () { drawCandidates(); };
     $("#c_q").oninput = function () { ST.cq = this.value; ST.cpage = 0; var p = this.selectionStart; redraw(); var q = $("#c_q"); q.focus(); try { q.setSelectionRange(p, p); } catch (e) {} };
-    [["c_st", "cst"], ["c_poc", "cpoc"], ["c_rec", "crec"], ["c_loc", "cloc"], ["c_cl", "ccl"]].forEach(function (x) { $("#" + x[0]).onchange = function () { ST[x[1]] = this.value; ST.cpage = 0; redraw(); }; });
+    [["c_st", "cst"], ["c_poc", "cpoc"], ["c_team", "cteam"], ["c_rec", "crec"], ["c_loc", "cloc"], ["c_cl", "ccl"]].forEach(function (x) { $("#" + x[0]).onchange = function () { ST[x[1]] = this.value; ST.cpage = 0; redraw(); }; });
     $("#c_dup").onchange = function () { ST.cdup = this.checked; ST.cpage = 0; redraw(); };
     if ($("#pg_p")) { $("#pg_p").onclick = function () { ST.cpage--; redraw(); }; $("#pg_n").onclick = function () { ST.cpage++; redraw(); }; }
     $("#c_all").onchange = function () { var on = this.checked; rows.forEach(function (c) { if (c.merged) return; if (on) ST.sel[c.id] = 1; else delete ST.sel[c.id]; }); redraw(); };
@@ -599,18 +605,19 @@ var CORE = (function () {
     $("#c_merges").onclick = showMerges;
     if (selN) {
       $("#b_clear").onclick = function () { ST.sel = {}; redraw(); };
-      $("#b_rec").onchange = function () { if (this.value === "__new") { var v = prompt("Recruiter POC name"); if (v) { var o = document.createElement("option"); o.value = o.textContent = v.trim(); this.insertBefore(o, this.firstChild.nextSibling); this.value = v.trim(); } else this.value = ""; } };
+      $("#b_rec").onchange = function () { if (this.value === "__new") { var v = prompt("Marketing POC name"); if (v) { var o = document.createElement("option"); o.value = o.textContent = v.trim(); this.insertBefore(o, this.firstChild.nextSibling); this.value = v.trim(); } else this.value = ""; } };
       $("#b_go").onclick = function () { bulkReview(); };
     }
   }
   function bulkReview() {
-    var p = {}, poc = $("#b_poc").value, rec = $("#b_rec").value, st = $("#b_st").value, ids = Object.keys(ST.sel).map(Number);
+    var p = {}, poc = $("#b_poc").value, team = $("#b_team").value, rec = $("#b_rec").value, st = $("#b_st").value, ids = Object.keys(ST.sel).map(Number);
+    if (team) p.recruiter_team = team === "__none" ? "" : team;
     if (poc) p.technical_poc_id = poc === "__none" ? "" : poc;
     if (rec) p.marketing_poc = rec === "__none" ? "" : rec;
     if (st) p.active = st === "true";
     if (!Object.keys(p).length) return toast("Choose what to change first");
     rpc("co_bulk_candidates", { p_ids: ids, p: p, p_dry: true }).then(function (r) {
-      var what = [p.technical_poc_id != null ? "Technical POC → " + (memberName(p.technical_poc_id) || "none") : "", p.marketing_poc != null ? "Recruiter POC → " + (p.marketing_poc || "none") : "", p.active != null ? "Status → " + (p.active ? "Active" : "Inactive") : ""].filter(Boolean);
+      var what = [p.technical_poc_id != null ? "Technical POC → " + (memberName(p.technical_poc_id) || "none") : "", p.recruiter_team != null ? "Recruiter POC → " + (teamLabel(p.recruiter_team) || "none") : "", p.marketing_poc != null ? "Marketing POC → " + (p.marketing_poc || "none") : "", p.active != null ? "Status → " + (p.active ? "Active" : "Inactive") : ""].filter(Boolean);
       var d = modal('<h3>Bulk edit</h3><p><b>' + r.count + '</b> of ' + ids.length + ' selected candidate' + (ids.length === 1 ? "" : "s") + ' will change' + (r.count < ids.length ? ' (the others already have these values)' : '') + ':</p><ul>' +
         what.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul>' + (p.technical_poc_id != null ? '<div class="note">Unpaid Technical POC incentives of these candidates move to the new POC, as in TTOP.</div>' : '') +
         '<p class="muted">Each change is written to the candidate\'s history.</p><div class="row"><button data-close>Cancel</button><button class="p" id="bk_ok"' + (r.count ? "" : " disabled") + '>Change ' + r.count + '</button></div>');
@@ -624,11 +631,12 @@ var CORE = (function () {
     return '<div class="g2"><div><label>Name</label><input id="f_name" value="' + esc(c.name) + '"></div><div><label>Country / location</label><input id="f_loc" value="' + esc(c.location || c.loc || "") + '" list="dl_loc"></div>' +
       '<div><label>Phone</label><input id="f_phone" value="' + esc(c.phone) + '"></div><div><label>Email</label><input id="f_email" value="' + esc(c.email) + '"></div>' +
       '<div><label>Technical POC</label><select id="f_poc">' + pocOpts(c.technical_poc_id || c.poc || "") + '</select></div>' +
-      '<div><label>Recruiter POC</label><input id="f_rec" list="dl_rec" value="' + esc(c.marketing_poc || c.rec || "") + '"></div></div>' +
+      '<div><label>Recruiter POC (team)</label><select id="f_team">' + opts(RTEAMS, c.recruiter_team || c.team || "", "— not set —") + '</select></div>' +
+      '<div><label>Marketing POC</label><input id="f_rec" list="dl_rec" value="' + esc(c.marketing_poc || c.rec || "") + '"></div></div>' +
       '<datalist id="dl_loc"><option>UK</option><option>Ireland</option><option>USA</option><option>Canada</option><option>Australia</option><option>UAE</option></datalist>' +
       '<datalist id="dl_rec">' + LK.recruiters.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join("") + '</datalist>';
   }
-  var readCand = function (d) { return { name: $("#f_name", d).value.trim(), location: $("#f_loc", d).value.trim(), phone: $("#f_phone", d).value.trim(), email: $("#f_email", d).value.trim(), technical_poc_id: $("#f_poc", d).value, marketing_poc: $("#f_rec", d).value.trim() }; };
+  var readCand = function (d) { return { name: $("#f_name", d).value.trim(), location: $("#f_loc", d).value.trim(), phone: $("#f_phone", d).value.trim(), email: $("#f_email", d).value.trim(), technical_poc_id: $("#f_poc", d).value, recruiter_team: $("#f_team", d).value, marketing_poc: $("#f_rec", d).value.trim() }; };
   function dupCheckBox(d, then) {
     var box = $("#f_chk", d), v = readCand(d);
     if (!v.name) { box.innerHTML = ""; return Promise.resolve(null); }
@@ -657,7 +665,7 @@ var CORE = (function () {
   }
 
   var ENT = { candidates: "Candidate", interviews: "Interview", closers: "Closure", incentives: "Incentive" };
-  var FIELD = { name: "name", location: "country", phone: "phone", email: "email", technical_poc_id: "Technical POC", marketing_poc: "Recruiter POC", active: "active",
+  var FIELD = { name: "name", location: "country", phone: "phone", email: "email", technical_poc_id: "Technical POC", marketing_poc: "Marketing POC", recruiter_team: "Recruiter POC", active: "active",
     tool_drive: "Tool Drive", tool_drive_member_id: "Tool Drive person", interview_status: "status", interview_date: "date", interview_time: "time", round: "round", client_id: "client",
     recipient_name: "person", amount: "amount", event_date: "date", status: "status", candidate_id: "candidate", placement_status: "placement", backfilled: "backfilled", merged_into: "merged into" };
   function fmtVal(k, v) {
@@ -733,7 +741,7 @@ var CORE = (function () {
     var A = candById(a), B = candById(b);
     if (!A || !B) return toast("Candidate not found");
     var S = {}, other = function (x) { return x.id === A.id ? B : A; };
-    var setPrim = function (id) { var P = id === A.id ? A : B, O = other(P); S.prim = P.id; S.poc = P.poc || !O.poc ? P.id : O.id; S.rec = P.rec || !O.rec ? P.id : O.id; };
+    var setPrim = function (id) { var P = id === A.id ? A : B, O = other(P); S.prim = P.id; S.poc = P.poc || !O.poc ? P.id : O.id; S.rec = P.rec || !O.rec ? P.id : O.id; S.team = P.team || !O.team ? P.id : O.id; };
     setPrim((B.n || 0) > (A.n || 0) ? B.id : A.id);
     var d = modal('<h3>Merge two candidate records</h3><p class="muted">Pick the record that stays (primary). Interviews, closures and history move to it; the other is archived, not deleted. Incentives already earned never change. You can unmerge within 7 days.</p><div class="cmp" id="mg_c"></div><div id="mg_prev"></div><div class="row"><button data-close>Cancel</button><button id="mg_check">Preview</button><button class="p" id="mg_go" disabled>Merge</button></div>', "wide");
     var reset = function () { $("#mg_go", d).disabled = true; $("#mg_prev", d).innerHTML = ""; };
@@ -743,16 +751,18 @@ var CORE = (function () {
           '<div style="font-size:18px;font-weight:800">' + esc(x.name) + ' <span class="muted" style="font-size:13px">#' + x.id + '</span></div>' +
           '<div class="muted">' + esc(x.loc || "no country") + ' · ' + esc(x.email || "no email") + ' · ' + esc(x.phone || "no phone") + '</div><div class="muted">' + (x.n || 0) + ' calls · last ' + (x.last ? C.fmtDate(x.last) : "—") + '</div>' +
           '<label class="ck"><input type="radio" name="mg_poc" value="' + x.id + '"' + (x.id === S.poc ? " checked" : "") + '> Technical POC: <b>' + esc(memberName(x.poc) || "none") + '</b></label>' +
-          '<label class="ck"><input type="radio" name="mg_rec" value="' + x.id + '"' + (x.id === S.rec ? " checked" : "") + '> Recruiter POC: <b>' + esc(x.rec || "none") + '</b></label></div></div>';
+          '<label class="ck"><input type="radio" name="mg_team" value="' + x.id + '"' + (x.id === S.team ? " checked" : "") + '> Recruiter POC: <b>' + esc(teamLabel(x.team) || "none") + '</b></label>' +
+          '<label class="ck"><input type="radio" name="mg_rec" value="' + x.id + '"' + (x.id === S.rec ? " checked" : "") + '> Marketing POC: <b>' + esc(x.rec || "none") + '</b></label></div></div>';
       }).join("");
       $$("[name=mg_p]", d).forEach(function (r) { r.onchange = function () { setPrim(+r.value); reset(); draw(); }; });
       $$("[name=mg_poc]", d).forEach(function (r) { r.onchange = function () { S.poc = +r.value; reset(); }; });
       $$("[name=mg_rec]", d).forEach(function (r) { r.onchange = function () { S.rec = +r.value; reset(); }; });
+      $$("[name=mg_team]", d).forEach(function (r) { r.onchange = function () { S.team = +r.value; reset(); }; });
     };
     draw();
     var args = function (dry) {
       var into = S.prim, from = S.prim === A.id ? B.id : A.id;
-      return { p_from: from, p_into: into, p_keep: { technical_poc_id: S.poc === from ? "from" : "into", marketing_poc: S.rec === from ? "from" : "into" }, p_dry: dry };
+      return { p_from: from, p_into: into, p_keep: { technical_poc_id: S.poc === from ? "from" : "into", marketing_poc: S.rec === from ? "from" : "into", recruiter_team: S.team === from ? "from" : "into" }, p_dry: dry };
     };
     $("#mg_check", d).onclick = function () {
       busy(this, rpc("co_merge_candidates", args(true))).then(function (r) {
