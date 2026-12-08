@@ -501,7 +501,6 @@ var CORE = (function () {
   function badges() {
     var set = function (id, n, title) { var b = $("#bd_" + id); if (!b) return; b.hidden = !n; b.textContent = n || ""; b.title = title; };
     set("candidates", ALERTS && ALERTS.duplicates, "Probable duplicates");
-    set("interviews", ALERTS && ALERTS.pendingOld + ALERTS.pendingToday, "Date Pending");
     set("closures", ALERTS && ALERTS.closuresIncomplete, "Missing Tool Drive or round");
   }
 
@@ -511,7 +510,7 @@ var CORE = (function () {
       ALERTS = a; badges();
       var key = "co_alerts_seen_" + ME.today, seen = false;
       try { seen = sessionStorage.getItem(key) === "1"; sessionStorage.setItem(key, "1"); } catch (e) {}
-      var any = a.duplicates || a.pendingOld || a.missingRounds || a.closuresIncomplete;
+      var any = a.duplicates || a.missingRounds || a.closuresIncomplete;
       if (show && (force || (!seen && any))) showAlerts(a);
     }).catch(function (e) { if (force) toast(e.message); });
   }
@@ -519,7 +518,6 @@ var CORE = (function () {
     var it = function (n, title, sub, href) { return '<a href="' + href + '" class="' + (n ? "" : "z") + '" data-close><div><b class="' + (n ? "err" : "ok") + '">' + nf(n) + '</b> ' + esc(title) + '<div class="muted" style="font-size:12px">' + esc(sub) + '</div></div><span>›</span></a>'; };
     modal('<h3>Waiting for you</h3><div class="alerts">' +
       it(a.duplicates, "Duplicate candidates", "Same name and country (written differently) or a very similar name", "#candidates/dups") +
-      it(a.pendingOld, "Date Pending from earlier dates", "Calls not saved, or incomplete, from before today", "#interviews/pending") +
       it(a.missingRounds, "Interviews with missing earlier rounds", "Last 30 days and upcoming: Round 2 with no Round 1 on record, …", "#interviews/missing") +
       it(a.closuresIncomplete, "Closures missing a Tool Drive person or round", "Fill them in on Closures", "#closures/incomplete") +
       '</div><div class="row"><button class="p" data-close>OK</button></div>');
@@ -790,18 +788,18 @@ var CORE = (function () {
   }
 
   /* =============================== INTERVIEWS =============================== */
-  var PEND = null;
   function pgInterviews() {
     var sub = location.hash.split("/")[1];
-    if (sub) { ST.itab = { pending: "pending", missing: "missing", import: "import" }[sub] || "day"; history.replaceState(null, "", "#interviews"); }
-    var m = main(), pc = ALERTS ? ALERTS.pendingOld + ALERTS.pendingToday : 0;
+    if (sub) { ST.itab = { missing: "missing", import: "import" }[sub] || "day"; history.replaceState(null, "", "#interviews"); }
+    if (ST.itab === "pending") ST.itab = "day";
+    var m = main();
     m.innerHTML = '<div class="head"><div><h1>Interviews</h1><p>Added on the day, with the Tool Drive list. Times are IST; a call before 6:00 AM belongs to the evening list of the day before.</p></div><div class="ctl"><button class="p" id="i_add">+ Add interview</button></div></div>' +
-      '<div class="tabs">' + [["day", "Day list"], ["pending", "Date Pending"], ["missing", "Missing earlier rounds"], ["import", "Paste & Import"]].map(function (t) {
-        return '<button data-it="' + t[0] + '" aria-pressed="' + (ST.itab === t[0]) + '">' + t[1] + (t[0] === "pending" && pc ? '<span class="n">' + pc + '</span>' : t[0] === "missing" && ALERTS && ALERTS.missingRounds ? '<span class="n">' + ALERTS.missingRounds + '</span>' : '') + '</button>';
+      '<div class="tabs">' + [["day", "Day list"], ["missing", "Missing earlier rounds"], ["import", "Paste & Import"]].map(function (t) {
+        return '<button data-it="' + t[0] + '" aria-pressed="' + (ST.itab === t[0]) + '">' + t[1] + (t[0] === "missing" && ALERTS && ALERTS.missingRounds ? '<span class="n">' + ALERTS.missingRounds + '</span>' : '') + '</button>';
       }).join("") + '</div><div id="i_body"></div>';
     $$("[data-it]").forEach(function (b) { b.onclick = function () { ST.itab = b.dataset.it; pgInterviews(); }; });
     $("#i_add").onclick = function () { addInterview({ date: ST.idate }); };
-    loadCands().then(guard(function () { ({ day: ivDay, pending: ivPending, missing: ivMissing, import: ivImport })[ST.itab](); }));
+    loadCands().then(guard(function () { ({ day: ivDay, missing: ivMissing, import: ivImport })[ST.itab](); }));
   }
   function ivRow(x, extra) {
     var td = x.td ? esc(x.td) : '<span class="pill w">Unassigned</span>';
@@ -819,7 +817,7 @@ var CORE = (function () {
     ST.idate = atLeast(ST.idate);
     b.innerHTML = '<div class="card"><div class="cb ctl"><label class="muted">From</label><input type="date" id="d_from" min="' + START() + '" value="' + ST.idate + '"><label class="muted">to</label><input type="date" id="d_to" min="' + START() + '" value="' + (ST.ito || "") + '" placeholder="same day">' +
       '<button class="sm" id="d_prev"' + (ST.idate <= START() ? " disabled" : "") + '>‹ Day</button><button class="sm" id="d_today">Today</button><button class="sm" id="d_next">Day ›</button>' +
-      '<select id="d_st">' + opts(["Scheduled", "Completed", "Date Pending", "Cancelled", "Rescheduled"], ST.ist, "Status: all") + '</select><input type="search" id="d_q" placeholder="Candidate, client, Tool Drive" value="' + esc(ST.iq) + '"></div></div><div class="card" id="d_list"><div class="empty">Loading…</div></div>';
+      '<select id="d_st">' + opts(["Scheduled", "Completed", "Cancelled", "Rescheduled"], ST.ist, "Status: all") + '</select><input type="search" id="d_q" placeholder="Candidate, client, Tool Drive" value="' + esc(ST.iq) + '"></div></div><div class="card" id="d_list"><div class="empty">Loading…</div></div>';
     var go = function () { ivDay(); };
     $("#d_from").onchange = function () { ST.idate = atLeast(this.value || ME.today); go(); };
     $("#d_to").onchange = function () { ST.ito = this.value; go(); };
@@ -838,28 +836,6 @@ var CORE = (function () {
       $("#d_q").oninput = function () { ST.iq = this.value; draw(); };
       draw();
     })).catch(function (e) { $("#d_list").innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
-  }
-  function ivPending() {
-    var b = $("#i_body"); b.innerHTML = '<div class="empty">Loading…</div>';
-    Promise.all([rpc("co_pending_list"), rpc("co_interviews", { p_from: null, p_to: null, p_status: "Date Pending" })]).then(guard(function (a) {
-      var Q = a[0], I = a[1];
-      PEND = Q;
-      b.innerHTML = '<div class="kpis"><div class="kpi"><span>Date Pending lines</span><b class="' + (Q.length ? "err" : "ok") + '">' + Q.length + '</b></div><div class="kpi"><span>from earlier dates</span><b>' + Q.filter(function (q) { return q.date < ME.today; }).length + '</b></div><div class="kpi"><span>Interviews waiting for a date</span><b>' + I.length + '</b></div></div>' +
-        '<div class="card"><div class="ch"><div><b>Tool Drive list lines not saved</b><small>Details missing, record not listed, or not saved on the day. Complete each one, or dismiss it.</small></div></div>' +
-        (Q.length ? '<div class="scroll"><table class="resp"><thead><tr><th>List date</th><th>Time</th><th>Candidate</th><th>Team</th><th>Tool Drive</th><th>Why</th><th></th></tr></thead><tbody>' + Q.map(function (q) {
-          return '<tr><td data-l="List date">' + C.fmtDate(q.date) + (q.date < ME.today ? ' <span class="pill bad">earlier</span>' : '') + '</td><td data-l="Time">' + (q.time ? C.time12(q.time) : "—") + '</td><td data-l="Candidate"><b>' + esc(q.name) + '</b>' + (q.country ? ' (' + esc(q.country) + ')' : '') + flagPills(q.flags) + '</td>' +
-            '<td data-l="Team">' + esc(q.team || "—") + '</td><td data-l="Tool Drive">' + esc(q.td || "—") + '</td><td data-l="Why"><span class="pill w">' + esc(q.reason) + '</span></td>' +
-            '<td><button class="sm p" data-cp="' + q.id + '">Complete</button> <button class="sm" data-dm="' + q.id + '">Dismiss</button></td></tr>';
-        }).join("") + '</tbody></table></div>' : '<div class="empty">Nothing pending. 🎉</div>') + '</div>' +
-        '<div class="card"><div class="ch"><div><b>Interviews waiting for a date (Date Pending)</b><small>Open one to set the date and time.</small></div></div>' +
-        (I.length ? '<div class="scroll"><table class="resp">' + IVHEAD + '<tbody>' + I.map(function (x) { return ivRow(x, true); }).join("") + '</tbody></table></div>' : '<div class="empty">None.</div>') + '</div>';
-      $$("[data-cp]").forEach(function (x) { x.onclick = function () {
-        var q = Q.find(function (y) { return y.id == x.dataset.cp; }), f = C.findCandidate(q.name, q.country, CANDS);
-        addInterview({ pending: q, candidate: q.candidateId ? candById(q.candidateId) : f.exact, newName: q.name, country: q.country, date: q.date, time: q.time, team: q.team, td: q.tdId, flags: q.flags });
-      }; });
-      $$("[data-dm]").forEach(function (x) { x.onclick = function () { var n = prompt("Dismiss this line? Optional note:"); if (n === null) return; busy(x, rpc("co_pending_dismiss", { p_id: +x.dataset.dm, p_note: n })).then(function () { loadAlerts(false); ivPending(); }).catch(function (e) { toast(e.message); }); }; });
-      bindIvRows(I, ivPending);
-    })).catch(function (e) { b.innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
   }
   function ivMissing() {
     var b = $("#i_body"); b.innerHTML = '<div class="empty">Loading…</div>';
@@ -1053,8 +1029,8 @@ var CORE = (function () {
     var P = $("#p_prev"), R = IMP.rows;
     var complete = function (r) { return r.client && r.round && r.time && r.date && !r.conflictTeams; };
     var nSel = R.filter(function (r) { return r.sel && complete(r); }).length, nPend = R.filter(function (r) { return !(r.sel && complete(r)); }).length;
-    P.innerHTML = '<div class="card"><div class="ch"><div><b>Preview · ' + R.length + ' call(s)</b><small>' + R.filter(function (r) { return r.issues.length; }).length + ' with something to check. Edit the cells; untick a row to send it to Date Pending.</small></div>' +
-      '<div class="ctl"><button class="p" id="p_save">Save ' + nSel + ' · send ' + nPend + ' to Date Pending</button></div></div>' +
+    P.innerHTML = '<div class="card"><div class="ch"><div><b>Preview · ' + R.length + ' call(s)</b><small>' + R.filter(function (r) { return r.issues.length; }).length + ' with something to check. Fill in what is missing in the cells; rows that are not ticked or not complete are not saved.</small></div>' +
+      '<div class="ctl"><button class="p" id="p_save"' + (nSel ? '' : ' disabled') + '>Save ' + nSel + ' call(s)' + (nPend ? ' · ' + nPend + ' not saved' : '') + '</button></div></div>' +
       (IMP.skipped.length ? '<div class="cb warnbox">Lines not understood (not imported): ' + IMP.skipped.map(esc).join(" · ") + '</div>' : '') +
       '<div class="scroll"><table><thead><tr><th>✓</th><th>Date / time</th><th>Candidate</th><th>Client</th><th>Role</th><th>Round</th><th>Type · min</th><th>Team</th><th>Tool Drive</th><th>Check</th></tr></thead><tbody>' +
       R.map(function (r) {
@@ -1089,28 +1065,25 @@ var CORE = (function () {
   function saveImport(btn) {
     var R = IMP.rows, complete = function (r) { return r.client && r.round && r.time && r.date && !r.conflictTeams; };
     var go = R.filter(function (r) { return r.sel && complete(r); }), rest = R.filter(function (r) { return !(r.sel && complete(r)); });
-    if (!go.length && !rest.length) return;
-    if (!confirm("Save " + go.length + " call(s)" + (rest.length ? " and send " + rest.length + " line(s) to Date Pending" : "") + "?")) return;
+    if (!go.length) return;
+    if (!confirm("Save " + go.length + " call(s)?" + (rest.length ? " " + rest.length + " row(s) not ticked or not complete are not saved." : ""))) return;
     var rows = go.map(function (r) {
       return Object.assign({ key: r.k, client: r.client, role: r.role, round: r.round, call_type: r.callType, duration: r.dur || 60, date: r.date, time: r.time, team: r.team,
         td_member_id: r.tdId || null, td_name: r.tdId ? null : r.tdName || null, flags: r.flags, notes: r.notes },
         r.cand ? { candidate_id: r.cand } : { new_candidate: { name: r.name, location: r.country } });
     });
-    var pend = rest.map(function (r) {
-      return { date: r.date, name: r.name, country: r.country, time: r.time || null, team: r.team, td_name: r.tdId ? memberName(r.tdId) : r.tdName, td_member_id: r.tdId || null,
-        flags: r.flags, raw: r.raw, candidate_id: r.cand || null, reason: !r.client ? (r.cand ? "Details missing" : "Record not listed") : r.conflictTeams ? "Listed under two teams" : !r.time ? "Time missing" : "Not saved on the day" };
-    });
     busy(btn, (rows.length ? rpc("co_save_interviews", { p_rows: rows }) : Promise.resolve([])).then(function (res) {
-      return (pend.length ? rpc("co_pending_add", { p_rows: pend }) : Promise.resolve(0)).then(function (n) { return [res, n]; });
+      return [res, 0];
     })).then(function (a) {
       var res = a[0], bad = res.filter(function (x) { return !x.ok; }), gaps = res.filter(function (x) { return x.ok && x.missing && x.missing.length; });
       var added = res.filter(function (x) { return x.ok && x.action !== "exists"; }).length, ex = res.filter(function (x) { return x.action === "exists"; }).length;
-      var d = modal('<h3>Import done</h3><p>' + added + ' call(s) saved' + (ex ? ', ' + ex + ' already recorded' : '') + (a[1] ? ', ' + a[1] + ' line(s) sent to Date Pending' : '') + '.</p>' +
+      var d = modal('<h3>Import done</h3><p>' + added + ' call(s) saved' + (ex ? ', ' + ex + ' already recorded' : '') + (rest.length ? ', ' + rest.length + ' row(s) not saved' : '') + '.</p>' +
         (bad.length ? '<div class="badbox">' + bad.map(function (x) { var r = R[x.key]; return esc(r ? r.name : "") + ': ' + esc(x.error); }).join("<br>") + '</div>' : '') +
         (gaps.length ? '<div class="warnbox">' + gaps.length + ' call(s) have earlier rounds not on record. Add them under “Missing earlier rounds” (Backfilled, no incentive).</div>' : '') +
         '<div class="row"><button class="p" data-close>OK</button></div>');
       void d;
-      if (!bad.length) { IMP = null; try { localStorage.removeItem("co_import_draft"); } catch (e) {} }
+      if (!bad.length && !rest.length) { IMP = null; try { localStorage.removeItem("co_import_draft"); } catch (e) {} }
+      else if (IMP) { var done = {}; res.forEach(function (x) { if (x.ok) done[x.key] = 1; }); IMP.rows = IMP.rows.filter(function (r) { return !done[r.k]; }); }
       loadCands(true); loadAlerts(false); pgInterviews();
     }).catch(function (e) { toast(e.message); });
   }

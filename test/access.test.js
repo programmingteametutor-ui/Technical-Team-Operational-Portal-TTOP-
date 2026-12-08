@@ -202,7 +202,7 @@ test('no Import Review: every import adds directly and the interview card carrie
   assert.doesNotMatch(ttop, /\['rev','Review',2\]/);                            // no Review page in the menu
   assert.match(ttop, /\['Interviews',\['int','add','sync'\]\]/);
   assert.match(ttop, /P\.rev=P\.revm=\(\)=>\{cur='int';return P\.int\(\)\}/);    // old links open Interviews
-  assert.match(ttop, /\['chk','To check',chkL\(\)\]/);                          // "To check" tab
+  assert.doesNotMatch(ttop, /\['chk','To check'/);                                // the "To check" tab was removed (2026-12-09)
   assert.match(ttop, /\$\{chkB\(i\)\}<div class="mu smt">POC/);                  // the check on the card
   assert.match(ttop, /chk:x\.import_check\|\|null/);                            // loaded ...
   assert.match(ttop, /\.\.\.\(CHKDB\?\{import_check:/);                         // ... and saved

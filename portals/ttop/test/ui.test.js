@@ -94,9 +94,9 @@ test('sheet updated date: on interview cards, the candidate Interviews table and
   assert.match(html, /\$\{i\.sheet\?' <small class="mu">· Sheet updated '\+fD\(i\.sheet\)\+'<\/small>':''\}/);
 });
 
-test('Rescheduled: calls with no new date move to the Date pending tab (Set new date); the list hides Rescheduled unless that status is chosen', () => {
+test('Rescheduled: calls with no new date keep Set new date; there is no Date pending tab; the list hides Rescheduled unless that status is chosen', () => {
   assert.match(html, /rsNo=i=>i\.status=='Rescheduled'&&i\.id>0&&!I\.some\(x=>String\(x\.prev\)==String\(i\.id\)\)/);
-  assert.match(html, /\['pend','Date pending',vI\(\)\.filter\(i=>i\.id>0&&\(i\.status=='Date Pending'\|\|rsNo\(i\)\)\)\]/);
+  assert.doesNotMatch(html, /\['pend','Date pending'/);
   assert.match(html, /rsNo\(i\)\?`<button class="p" onclick="rs\(\$\{i\.id\}\)">Set new date<\/button>`/);
   assert.match(html, /\(F\.status\?i\.status==F\.status:i\.status!='Rescheduled'\)/);
 });
