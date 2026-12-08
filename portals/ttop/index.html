@@ -798,7 +798,7 @@ rd=/final/i.test(rest)?'Final':/\bloop\b/i.test(rest)?'Loop':(x=>x?'Round '+x[1]
 tdm=tre.exec(rest),notes=tdm?rest.slice(tdm.index+tdm[0].length).replace(/\d{1,2}\/\d{1,2}(\/\d{2,4})?/g,'').replace(/^[\s>\-–—→]+|[\s>\-–—→]+$/g,'').trim():'',
 type=/\bon\s*-?site/i.test(rest)?'Onsite':/coding/i.test(rest)?'Coding':/system design/i.test(rest)?'System Design':/technical/i.test(rest)?'Technical':/director/i.test(rest)?'Director':/\b(vp|cto|ceo|head|leadership)\b/i.test(rest)?'Leadership':/manager|panel/i.test(rest)?'Hiring Manager':'Technical';
 const pcs=ln.split(new RegExp(sep)).map(x=>x.trim()),isCall=pcs.some(x=>/^(?:phn|phone)?\s*call$/i.test(x)||/^(?:phn|phone)\b/i.test(x)),ex_=[...rest.matchAll(/\(([^)]*)\)/g)].map(x=>x[1].trim()).filter(x=>x&&!/round|^(?:loop|final)$|^\d+\s*mins?\b/i.test(x)&&!/^el[ao]bor/i.test(x)&&!CT.test(x));let time='';if(tt){let h=+tt[1];const p=tt[3].toLowerCase();if(p=='p'&&h<12)h+=12;if(p=='a'&&h==12)h=0;time=pad(h)+':'+(tt[2]||'00')}
-const r={sel:1,cand:tcase(s0.replace(/\(.*$/,'').replace(/[\s-]*(?:phn\s*|phone\s*)?interview\w*\s*$/i,'').replace(/[\s-]+$/,'')),role:par.find(x=>!CT.test(x))||'',loc:par.find(x=>CT.test(x))||'',client,date,time,dur:(mins||60)+' Minutes',round:rd,type,t1:/\btechnical\b/i.test(rest),td:'',poc:tdm?(pfind(tdm[1])||{name:tcase(tdm[1])}).name:'',prep:'Pending',notes:[notes,isCall?'Phone call':'',...ex_].filter(Boolean).join(' · '),fl:[]},
+const r={sel:1,cand:tcase(s0.replace(/\(.*$/,'').replace(/[\s-]*(?:phn\s*|phone\s*)?interview\w*\s*$/i,'').replace(/[\s-]+$/,'')),role:par.find(x=>!CT.test(x))||'',loc:par.find(x=>CT.test(x))||'',client,date,time,dur:(mins||60)+' Minutes',mins,round:rd,type,t1:/\btechnical\b|\btech\s*(?:round|call|interview|screen)|coding|\bcode\b|system\s*design|programming|hacker\s*rank|codility|leet\s*code/i.test(rest),td:'',poc:tdm?(pfind(tdm[1])||{name:tcase(tdm[1])}).name:'',prep:'Pending',notes:[notes,isCall?'Phone call':'',...ex_].filter(Boolean).join(' · '),fl:[]},
 o=rmap.get(nm(r.cand)+'|'+nm(r.client)+'|'+date+'|'+time);
 if(o){mg++;if(!o.fl.includes('Merged duplicate line'))o.fl.push('Merged duplicate line');if(!o.poc)o.poc=r.poc;if(r.prep=='Done')o.prep='Done';if(!o.notes)o.notes=r.notes;if(!o.round)o.round=r.round;if(r.t1)o.t1=true}else{rows.push(r);rmap.set(nm(r.cand)+'|'+nm(r.client)+'|'+date+'|'+time,r);if(!clx.includes(r.client))clx.push(r.client)}});
 return {rows,skp,mg,clx}}
@@ -809,6 +809,7 @@ if(!r.time){r.sel=0;r.fl.push('No time, add manually')}
 if(!r.round){r.round='Round 1';r.fl.push('Round missing, set to Round 1')}
 if(!prRoleKnown(r.role))r.fl.push('New role: check the title');
 if(r.round=='Round 1'&&r.t1){r.tech='1';r.fl.push('Technical (1st round)')}
+if(r.round=='Round 1'&&!(r.tech&&r.mins>=60)){r.sel=0;r.fl.push(r.tech?'1st round under 60 min, not imported unless ticked':'1st round, not technical: not imported unless ticked')}
 if(ex&&!mine(ex)||!isA()&&r.poc&&r.poc!=(myT()||{}).name){r.sel=0;r.fl.push('Other POC, skipped')}
 else if(!ex){r.sel=0;if(!r.amb){nn.add(nm(r.cand));r.fl.push('Candidate not added yet')}}
 else if(bpDP(r)){r.dpId=bpDP(r).id;r.fl.push(BPDPF)}

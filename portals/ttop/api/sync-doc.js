@@ -82,6 +82,8 @@ const istStamp = d => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata
 const prepOf = () => 'Pending';   // Prep always starts as Pending; the team updates it in the portal
 const IVR = /\b(?:i?nterv[a-z]*|intrview\w*|intervew\w*)\b/i;
 const TR = /(\d{1,2})(?:\s*[:.]\s*(\d{2}))?\s*([ap])\.?m\b/i, MO = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' '), CT = /^\(?(uk|ireland|us|usa|canada|australia|uae|india)\)?$/i;
+// a 1st round counts only when its line says it is technical (technical / coding / system design ...)
+const TECHW = /\btechnical\b|\btech\s*(?:round|call|interview|screen)|coding|\bcode\b|system\s*design|programming|hacker\s*rank|codility|leet\s*code/i;
 const bpNorm = l => l.replace(/\)\s*-(?=[^\s-])/g, ') - ').replace(/([A-Za-z])-(?=\s*\d{1,2}(?::\d{2}|\s*[ap]\.?m\b))/gi, '$1 - ').replace(/([^\s-])-[ \t]+(?=\S)/g, '$1 - ').replace(/(\s)-(?=[^\s-])/g, ' - ').replace(/[ \t]{2,}/g, ' ');
 function parseDoc(text, team, clientNames, today) {
   const pfind = n => team.find(t => nm(t.name) == nm(n) || nm(t.name.split(' ')[0]) == nm(n));
@@ -113,15 +115,17 @@ function parseDoc(text, team, clientNames, today) {
     let time = ''; if (tt) { let h = +tt[1]; const p = tt[3].toLowerCase(); if (p == 'p' && h < 12) h += 12; if (p == 'a' && h == 12) h = 0; time = pad(h) + ':' + (tt[2] || '00') }
     const r = {
       cand: tcase(s0.replace(/\(.*$/, '').replace(/[\s-]*(?:phn\s*|phone\s*)?i?nterv\w*\s*$/i, '').replace(/[\s\-–—]+$/, '')), role: par.find(x => !CT.test(x) && !IVR.test(x)) || role2 || '', loc: par.find(x => CT.test(x)) || '',
-      client, date, time, dur: mins || 60, round: rd, type, t1: /\btechnical\b/i.test(rest), poc: tdm ? (pfind(tdm[1]) || { name: tcase(tdm[1]) }).name : '', prep: prepOf(rest),
+      client, date, time, dur: mins || 60, round: rd, type, mins, t1: TECHW.test(role2 ? rest.split(role2).join(' ') : rest), poc: tdm ? (pfind(tdm[1]) || { name: tcase(tdm[1]) }).name : '', prep: prepOf(rest),
       notes: [notes, isCall ? 'Phone call' : '', ...ex_].filter(Boolean).join(' · ')
     };
     const key = nm(r.cand) + '|' + nm(r.client) + '|' + date + '|' + time, o = rmap.get(key);
-    if (o) { if (!o.poc) o.poc = r.poc; if (r.prep == 'Done') o.prep = 'Done'; if (!o.notes) o.notes = r.notes; if (!o.round) o.round = r.round; if (r.t1) o.t1 = true }
+    if (o) { if (!o.mins) o.mins = r.mins; if (!o.poc) o.poc = r.poc; if (r.prep == 'Done') o.prep = 'Done'; if (!o.notes) o.notes = r.notes; if (!o.round) o.round = r.round; if (r.t1) o.t1 = true }
     else { rows.push(r); rmap.set(key, r); if (!clx.includes(r.client)) clx.push(r.client) }
   });
-  // a 1st round is a technical call only when its Doc line says "technical"
-  rows.forEach(r => { if (!r.round) r.round = 'Round 1'; r.tech = r.round == 'Round 1' && !!r.t1; delete r.t1 });
+  // a 1st round is a technical call only when its Doc line says "technical" (or coding, system design ...).
+  // Only Round 2 and above, and 1st rounds that are technical AND 60 minutes or longer (as written in
+  // the line), are imported: r.keep. Every other 1st round stays out of the portal.
+  rows.forEach(r => { if (!r.round) r.round = 'Round 1'; r.tech = r.round == 'Round 1' && !!r.t1; r.keep = r.round != 'Round 1' || (r.tech && r.mins >= 60); delete r.t1; delete r.mins });
   return rows;
 }
 
@@ -168,7 +172,7 @@ async function runSync(dry) {
   const seen = new Set(seenRows.map(x => x.key)), rows = parseDoc(text, team, CL.map(c => c.name), today);
   const roleList = [...new Set(I.map(x => String(x.role || '').trim()).filter(Boolean))];
   const pfind = n => n && team.find(t => nm(t.name) == nm(n) || nm(t.name.split(' ')[0]) == nm(n));
-  let fake = -1; const S = { lines: rows.length, added: 0, updated: 0, rescheduled: 0, already: 0, newCands: 0, newClients: 0, pending: 0, review: 0, held: 0, old: 0, failed: 0, errors: [] };
+  let fake = -1; const S = { lines: rows.length, added: 0, updated: 0, rescheduled: 0, already: 0, newCands: 0, newClients: 0, pending: 0, review: 0, held: 0, old: 0, r1: 0, failed: 0, errors: [] };
   // No Import Review (2026-11-26): every line is added directly. Something worth a look (new
   // candidate, new client, new role, same round already there) is stored on the interview
   // itself (interviews.import_check) and shown on its card in TTOP.
@@ -177,6 +181,9 @@ async function runSync(dry) {
   for (const row of rows) {
     // only interviews from today onwards: older lines in the doc are never imported or sent to review
     if (row.date && row.date < today) { S.old++; continue }
+    // 1st rounds that are not technical, or shorter than 60 minutes, are not imported (not marked as
+    // seen either, so the line is imported once the doc says "technical" and 60 min)
+    if (!row.keep) { S.r1++; continue }
     const key = [nk(row.cand), ckey(row.client), row.round, row.date, row.time].join('|');
     if (seen.has(key)) { S.already++; continue }
     if (!row.cand || !row.client || !row.date) { S.skipped = (S.skipped || 0) + 1; skippedLines.push((row.cand || '?') + ' · ' + (row.client || '?') + ': ' + (!row.client ? 'client' : !row.cand ? 'candidate' : 'date') + ' is missing in the doc line'); seen.add(key); seenAdd.push({ key, action: 'skipped' }); continue }
@@ -290,7 +297,7 @@ async function repairSync() {
 const summary = (S, when) => [
   `Sheet updated at ${when}`,
   `New interviews: ${S.added}${S.rescheduled ? ` (${S.rescheduled} rescheduled)` : ''} · Times filled: ${S.updated} · Already in portal: ${S.already}`,
-  `New candidates: ${S.newCands} · Date pending: ${S.pending} · To check on the card: ${S.review}${S.skipped ? ` · Not imported: ${S.skipped}` : ''}${S.failed ? ` · Failed: ${S.failed}` : ''}`
+  `New candidates: ${S.newCands} · Date pending: ${S.pending} · To check on the card: ${S.review}${S.r1 ? ` · 1st rounds left out (not technical / under 60 min): ${S.r1}` : ''}${S.skipped ? ` · Not imported: ${S.skipped}` : ''}${S.failed ? ` · Failed: ${S.failed}` : ''}`
 ].join('\n');
 
 module.exports = async (req, res) => {

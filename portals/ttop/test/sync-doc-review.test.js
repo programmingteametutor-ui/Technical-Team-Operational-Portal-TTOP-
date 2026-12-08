@@ -12,12 +12,13 @@ const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year:
 const [y, m, d] = today.split('-').map(Number);
 const head = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' }) + ' (' + new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' }) + ')';
 const doc = [head,
-  'Ravi Kumar (UK)(Java Developer) – Interview – Initrode – 4:00 PM IST – Duration: 60 Mins (1st Round)-gopi',      // all known -> added, nothing to check
-  'Ravi Kumar (UK)(Java Developer) – Interview – Newco Labs – 5:00 PM IST – Duration: 60 Mins (1st Round)-gopi',   // new client -> created, flagged
+  'Ravi Kumar (UK)(Java Developer) – Interview – Initrode – 4:00 PM IST – Duration: 60 Mins (1st Round) technical-gopi',      // all known -> added, nothing to check
+  'Ravi Kumar (UK)(Java Developer) – Interview – Newco Labs – 5:00 PM IST – Duration: 60 Mins (1st Round) technical-gopi',   // new client -> created, flagged
   'Ravi Kumar (UK)(Rust Wizard) – Interview – Initrode – 6:00 PM IST – Duration: 60 Mins (2nd Round)-gopi',        // new role -> flagged
-  'Unknown Person (UK)(Java Developer) – Interview – Initrode – 7:00 PM IST – Duration: 60 Mins (1st Round)-gopi', // new candidate -> created, flagged
+  'Unknown Person (UK)(Java Developer) – Interview – Initrode – 7:00 PM IST – Duration: 60 Mins (1st Round) technical-gopi', // new candidate -> created, flagged
   'Ravi Kumar (UK)(Java Develper) – Interview – Initrode – 8:00 PM IST – Duration: 60 Mins (Final Round)-gopi',    // misspelt role -> flagged with the existing role
-  'Ravi Kumar (UK)(Java Developer) – Interview – Initrode – 9:00 PM IST – Duration: 60 Mins (3rd Round)-gopi'      // same round exists -> added, flagged dupe
+  'Ravi Kumar (UK)(Java Developer) – Interview – Initrode – 9:00 PM IST – Duration: 60 Mins (3rd Round)-gopi',     // same round exists -> added, flagged dupe
+  'Ravi Kumar (UK)(Java Developer) – Interview – Initrode – 10:00 PM IST – Duration: 60 Mins (1st Round)-gopi',     // 1st round, not technical -> left out
 ].join('\n');
 
 const db = {
@@ -44,6 +45,7 @@ test('every line is added directly; new candidate, client and same round are fla
   const { S } = await runSync(false);
   assert.equal(posts.import_review, undefined);                                   // nothing goes to Import Review
   assert.equal(S.added, 6);
+  assert.equal(S.r1, 1);                                                          // the plain 1st round is not imported
   assert.equal(S.newCands, 1);
   assert.deepEqual((posts.candidates || []).map(c => [c.name, c.technical_poc_id]), [['Unknown Person', 1]]);
   assert.deepEqual((posts.clients || []).map(c => c.name), ['Newco Labs']);
