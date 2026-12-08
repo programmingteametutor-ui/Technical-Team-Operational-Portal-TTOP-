@@ -26,6 +26,12 @@ test('a pasted name against the candidates: exact, probable or new', () => {
   assert.deepEqual(CORE.findCandidate('Somebody New', 'UK', list), { exact: null, probable: [] });
 });
 test('countries', () => {
+  assert.deepEqual(CORE.countryOf('LOS ANGELES, CALIF'), { k: 'us', label: 'United States' });
+  assert.deepEqual(CORE.countryOf('Tampa, Florida'), { k: 'us', label: 'United States' });
+  assert.deepEqual(CORE.countryOf('UNITED KINGDOM'), { k: 'uk', label: 'United Kingdom' });
+  assert.deepEqual(CORE.countryOf('GERMANY'), { k: 'germany', label: 'Germany' });
+  assert.deepEqual(CORE.countryOf('NOT ADDED'), { k: '', label: '' });
+  assert.deepEqual(CORE.countryOf(''), { k: '', label: '' });
   assert.equal(CORE.countryKey('United Kingdom'), 'uk');
   assert.equal(CORE.countryKey('London, UK'), 'uk');
   assert.equal(CORE.countryKey('USA'), 'us');

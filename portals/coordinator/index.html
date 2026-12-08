@@ -146,6 +146,16 @@ var CORE = (function () {
     if (/\b(india|in)\b/.test(l)) return "in";
     return l.replace(/[^a-z]/g, "");
   }
+  /* the country for the Country filter: a city or US state goes under its country; "not added", "n/a"... = not set ("") */
+  var US_PLACES = /\b(alabama|alaska|arizona|arkansas|california|calif|colorado|connecticut|delaware|florida|fla|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|mass|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|ny|nyc|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|los angeles|san francisco|san jose|san diego|seattle|chicago|boston|dallas|houston|austin|atlanta|tampa|miami|orlando|denver|phoenix|charlotte|raleigh|nashville|detroit|philadelphia|pittsburgh|columbus|minneapolis|jersey city|silicon valley|bay area)\b/;
+  var COUNTRY_NAMES = { uk: "United Kingdom", us: "United States", ie: "Ireland", ca: "Canada", au: "Australia", ae: "UAE", in: "India" };
+  function countryOf(t) {
+    var l = nm(t);
+    if (!l || /^(not added|not set|not given|na|n a|none|nil|unknown|tbd|tba|no|other|others)$/.test(l) || !/[a-z]/.test(l)) return { k: "", label: "" };
+    var k = countryKey(t);
+    if (!COUNTRY_NAMES[k] && US_PLACES.test(l)) k = "us";
+    return { k: k, label: COUNTRY_NAMES[k] || String(t).trim().replace(/\s+/g, " ").toLowerCase().replace(/(^|[\s-])\S/g, function (x) { return x.toUpperCase(); }) };
+  }
   /* "2:30 PM" -> 14:30; with no AM/PM (an evening list): 6-11 -> PM, 12 and 1-5 -> after midnight */
   var TIME = /(\d{1,2})(?:\s*[:.]\s*(\d{2}))?\s*([ap])\.?\s*m\b\.?|(\d{1,2})\s*[:.]\s*(\d{2})(?!\s*\d)/i;
   function parseTime(s) {
@@ -388,7 +398,7 @@ var CORE = (function () {
 
   return { MONTHS: MONTHS, pad: pad, nm: nm, sq: sq, nameKey: nameKey, tcase: tcase, cleanName: cleanName, inr: inr, addDays: addDays, monthEnd: monthEnd,
     monthLong: monthLong, monthShort: monthShort, listToday: listToday, time12: time12, fmtDate: fmtDate, afterMidnight: afterMidnight, roundOf: roundOf,
-    countryKey: countryKey, parseTime: parseTime, durationOf: durationOf, headingDate: headingDate, monthHeading: monthHeading,
+    countryKey: countryKey, countryOf: countryOf, parseTime: parseTime, durationOf: durationOf, headingDate: headingDate, monthHeading: monthHeading,
     parseDetails: parseDetails, parseToolDrive: parseToolDrive, mergeLists: mergeLists, parseSalary: parseSalary, splitClient: splitClient,
     parseClosers: parseClosers, lev: lev, findCandidate: findCandidate, matchMember: matchMember, csv: csv, rankOf: rankOf };
 })();
@@ -555,7 +565,7 @@ var CORE = (function () {
       if (ST.cpoc && String(c.poc || "") !== ST.cpoc) return false;
       if (ST.cteam && (ST.cteam === "__none" ? !!c.recPoc : ST.cteam === "__HYD" || ST.cteam === "__Pradeep Anna" ? (memberById(c.recPoc) || {}).team !== ST.cteam.slice(2) : String(c.recPoc || "") !== ST.cteam)) return false;
       if (ST.crec && C.nm(c.rec) !== C.nm(ST.crec)) return false;
-      if (ST.cloc && C.countryKey(c.loc) !== ST.cloc) return false;
+      if (ST.cloc && C.countryOf(c.loc).k !== (ST.cloc === "__none" ? "" : ST.cloc)) return false;
       if (ST.ccl && (c.clients || []).indexOf(+ST.ccl) < 0) return false;
       if (ST.cdup && !c.dup) return false;
       if (q && C.sq(c.name).indexOf(q) < 0 && C.nm(c.email).indexOf(qn) < 0 && String(c.phone || "").replace(/\D/g, "").indexOf(qn.replace(/\D/g, "") || "x") < 0) return false;
@@ -566,7 +576,7 @@ var CORE = (function () {
     var m = main(), L = candFiltered(), per = 50, pages = Math.max(1, Math.ceil(L.length / per));
     if (ST.cpage >= pages) ST.cpage = 0;
     var rows = L.slice(ST.cpage * per, ST.cpage * per + per), selN = Object.keys(ST.sel).length;
-    var locs = {}; CANDS.forEach(function (c) { var k = C.countryKey(c.loc); if (k) locs[k] = locs[k] || (c.loc || k).toUpperCase().slice(0, 18); });
+    var locs = {}, noLoc = false; CANDS.forEach(function (c) { if (c.merged || !c.active) return; var o = C.countryOf(c.loc); if (o.k) locs[o.k] = locs[o.k] || o.label; else noLoc = true; });
     var dupN = ALERTS ? ALERTS.duplicates : CANDS.filter(function (c) { return c.dup && !c.merged; }).length;     // pairs
     m.innerHTML = '<div class="head"><div><h1>Candidates</h1><p>' + nf(L.length) + ' shown · ' + nf(CANDS.filter(function (c) { return !c.merged; }).length) + ' in total</p></div>' +
       '<div class="ctl"><button id="c_dups">Duplicates' + (dupN ? ' <span class="pill bad">' + dupN + '</span>' : '') + '</button><button id="c_merges">Recent merges</button><button class="p" id="c_add">+ Add candidate</button></div></div>' +
@@ -576,7 +586,7 @@ var CORE = (function () {
       '<select id="c_poc">' + opts(LK.members.filter(function (x) { return x.poc; }).map(function (x) { return [x.id, x.name]; }), ST.cpoc, "Technical POC: all") + '</select>' +
       '<select id="c_team">' + recOpts(ST.cteam, "Recruiter POC: all", '<option value="__HYD"' + (ST.cteam === "__HYD" ? " selected" : "") + '>Whole HYD Team</option><option value="__Pradeep Anna"' + (ST.cteam === "__Pradeep Anna" ? " selected" : "") + '>Whole Pradeep Anna Team</option><option value="__none"' + (ST.cteam === "__none" ? " selected" : "") + '>No Recruiter POC</option>') + '</select>' +
       '<select id="c_rec">' + opts(LK.recruiters, ST.crec, "Marketing POC: all") + '</select>' +
-      '<select id="c_loc">' + opts(Object.keys(locs).sort().map(function (k) { return [k, locs[k]]; }), ST.cloc, "Country: all") + '</select>' +
+      '<select id="c_loc">' + opts(Object.keys(locs).map(function (k) { return [k, locs[k]]; }).sort(function (a, b) { return a[1].localeCompare(b[1]); }).concat(noLoc ? [["__none", "Country not set"]] : []), ST.cloc, "Country: all") + '</select>' +
       '<select id="c_cl">' + opts(LK.clients.map(function (x) { return [x.id, x.name]; }), ST.ccl, "Client: all") + '</select>' +
       '<label class="ck"><input type="checkbox" id="c_dup"' + (ST.cdup ? " checked" : "") + '> Has a duplicate</label></div></div>' +
       (selN ? '<div class="bulk"><b>' + selN + ' selected</b><span class="grow"></span>' +
