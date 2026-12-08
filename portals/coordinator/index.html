@@ -1300,7 +1300,21 @@ var CORE = (function () {
     };
     var V = ST.iview, body;
     if (V === "person") body = tbl(["Person", "Lines", "Total", "Paid"], group(function (y) { return y.who || "Unassigned"; }));
-    else if (V === "team") body = tbl(["Team", "Lines", "Total", "Paid"], group(function (y) { var m = memberById(y.whoId); return !y.who ? "Unassigned" : m && m.team ? m.team + " Team" : "No team"; }));
+    else if (V === "team") {
+      var tg = {}, add = function (o, y) { o.n++; o.t += +y.amount; if (y.status === "Paid") o.paid += +y.amount; };
+      L.forEach(function (y) {
+        var m = memberById(y.whoId), k = !y.who ? "Unassigned" : m && m.team ? m.team + " Team" : "No team", w = y.who || "Unassigned";
+        tg[k] = tg[k] || { n: 0, t: 0, paid: 0, m: {} }; add(tg[k], y);
+        tg[k].m[w] = tg[k].m[w] || { n: 0, t: 0, paid: 0 }; add(tg[k].m[w], y);
+      });
+      var tk = Object.keys(tg).sort(function (x, z) { return (x === "Unassigned" || x === "No team") - (z === "Unassigned" || z === "No team") || x.localeCompare(z); }), rows = [];
+      tk.forEach(function (k) {
+        var g = tg[k];
+        rows.push(['<b>' + esc(k) + '</b> <span class="muted">· ' + Object.keys(g.m).length + ' ' + (Object.keys(g.m).length === 1 ? "person" : "people") + '</span>', '<b>' + g.n + '</b>', '<b>' + C.inr(g.t) + '</b>', '<b>' + C.inr(g.paid) + '</b>']);
+        if (k !== "Unassigned") Object.keys(g.m).sort().forEach(function (w) { var x = g.m[w]; rows.push(['<span style="padding-left:22px">' + esc(w) + '</span>', x.n, C.inr(x.t), C.inr(x.paid)]); });
+      });
+      body = tbl(["Team / member", "Lines", "Total", "Paid"], rows);
+    }
     else if (V === "candidate") body = tbl(["Candidate", "Lines", "Total", "Paid"], group(function (y) { return y.candName; }));
     else if (V === "client") body = tbl(["Client", "Lines", "Total", "Paid"], group(function (y) { return y.clientName; }));
     else body = L.length ? '<div class="scroll"><table class="resp"><thead><tr><th>Person</th><th class="num">Amount</th><th>Reason</th><th>Candidate</th><th>Client</th><th>Round</th><th>Trigger date</th><th>Status</th></tr></thead><tbody>' + L.map(function (y) {
