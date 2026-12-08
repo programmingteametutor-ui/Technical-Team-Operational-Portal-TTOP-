@@ -6,14 +6,15 @@
  * - The home page sends the Supabase access token once to /app/api/login; the
  *   server checks it with Supabase and sets a signed, HttpOnly session cookie.
  * - app_users (Supabase) says who may open which portal:
- *     super_admin -> both portals;  admin -> their portal(s);  user -> their portal(s)
+ *     super_admin -> every portal;  admin -> their portal(s);  user -> their portal(s)
+ *   Portals: ttop, callpilots (per team), coordinator (Coordinator Portal)
  */
 const crypto = require("crypto");
 
 const COOKIE = "iop_session";
 const SESSION_HOURS = Number(process.env.APP_SESSION_HOURS || 12);
 const ROLES = ["super_admin", "admin", "user"];
-const PORTALS = ["ttop", "callpilots"];
+const PORTALS = ["ttop", "callpilots", "coordinator"];
 const TEAMS = ["Pradeep Anna", "HYD"];   // Call Pilots teams (People page, app_users.cp_teams)
 
 function createAuth({ supabaseUrl, serviceKey, anonKey, secret, rest, log }) {
@@ -87,14 +88,15 @@ function createAuth({ supabaseUrl, serviceKey, anonKey, secret, rest, log }) {
   }
 
   /* ---------------- user management rules ---------------- */
-  // Access = what a person may open:  "ttop", "cp:Pradeep Anna", "cp:HYD"
-  //   stored as portals (ttop / callpilots) + cp_teams. Super admins have everything.
+  // Access = what a person may open:  "ttop", "coord", "cp:Pradeep Anna", "cp:HYD"
+  //   stored as portals (ttop / coordinator / callpilots) + cp_teams. Super admins have everything.
   // super_admin: manages anyone, any role, any access.
   // admin: manages only users (role 'user') whose access is all within the admin's own access.
   const access = (u) => {
     if (!u) return [];
-    if (u.role === "super_admin") return ["ttop"].concat(TEAMS.map(t => "cp:" + t));
-    return ((u.portals || []).includes("ttop") ? ["ttop"] : []).concat((u.cp_teams || []).map(t => "cp:" + t));
+    if (u.role === "super_admin") return ["ttop", "coord"].concat(TEAMS.map(t => "cp:" + t));
+    return ((u.portals || []).includes("ttop") ? ["ttop"] : []).concat((u.portals || []).includes("coordinator") ? ["coord"] : [])
+      .concat((u.cp_teams || []).map(t => "cp:" + t));
   };
   function mayManage(actor, target, next) {
     if (!actor) return false;
@@ -112,8 +114,8 @@ function createAuth({ supabaseUrl, serviceKey, anonKey, secret, rest, log }) {
     const keys = Array.isArray(input.access) ? input.access
       : (Array.isArray(input.portals) ? input.portals : []).map(p => (p === "callpilots" ? null : p)).filter(Boolean);
     const cp_teams = TEAMS.filter(t => keys.includes("cp:" + t));
-    const portals = (keys.includes("ttop") ? ["ttop"] : []).concat(cp_teams.length ? ["callpilots"] : []);
-    if (role !== "super_admin" && !portals.length && input.active !== false) throw httpError(400, "Choose TTOP or a Call Pilots team");
+    const portals = (keys.includes("ttop") ? ["ttop"] : []).concat(cp_teams.length ? ["callpilots"] : []).concat(keys.includes("coord") ? ["coordinator"] : []);
+    if (role !== "super_admin" && !portals.length && input.active !== false) throw httpError(400, "Choose TTOP, Coordinator or a Call Pilots team");
     const all = await loadUsers(true);
     const existing = all.get(email) || null;
     const next = { email, role, portals, cp_teams, active: input.active !== false };

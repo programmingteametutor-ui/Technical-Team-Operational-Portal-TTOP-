@@ -1,0 +1,165 @@
+// Unit tests for the pure helpers of the Coordinator Portal (portals/coordinator/index.html, between
+// /* core:start */ and /* core:end */), plus static checks of the page and its SQL. Run: npm test
+// Names below are made up.
+'use strict';
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const CORE = new Function(html.slice(html.indexOf('/* core:start */'), html.indexOf('/* core:end */')) + '\nreturn CORE;')();
+const SQL = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20261209000001_coordinator.sql'), 'utf8');
+
+/* ---------- names ---------- */
+test('names match whatever the case, spacing and punctuation', () => {
+  assert.equal(CORE.sq('Nagoor basha Shaik'), CORE.sq('Nagoor Basha  Shaik'));
+  assert.equal(CORE.sq('Ravi Kumar'), CORE.sq('Ravikumar'));
+  assert.equal(CORE.sq('ravi kumar.'), 'ravikumar');
+  assert.equal(CORE.nameKey('Shah Kiran'), CORE.nameKey('kiran  SHAH'));
+  assert.equal(CORE.cleanName('JOHN DOE'), 'John Doe');
+});
+test('a pasted name against the candidates: exact, probable or new', () => {
+  const list = [{ id: 1, name: 'Ravi Kumar', loc: 'UK' }, { id: 2, name: 'Asha Menon', loc: 'Ireland' }, { id: 3, name: 'Old Record', loc: 'UK', merged: 9 }];
+  assert.equal(CORE.findCandidate('Ravikumar', 'UK', list).exact.id, 1);
+  assert.equal(CORE.findCandidate('Kumar Ravi', '', list).exact.id, 1);            // same words, any order
+  const other = CORE.findCandidate('Ravikumar', 'USA', list);
+  assert.equal(other.exact, null); assert.equal(other.probable[0].id, 1);         // other country: only probable
+  assert.equal(CORE.findCandidate('Asha Menonn', 'Ireland', list).probable[0].id, 2);   // one letter off
+  assert.equal(CORE.findCandidate('Old Record', 'UK', list).exact, null);          // merged records are not offered
+  assert.deepEqual(CORE.findCandidate('Somebody New', 'UK', list), { exact: null, probable: [] });
+});
+test('countries', () => {
+  assert.equal(CORE.countryKey('United Kingdom'), 'uk');
+  assert.equal(CORE.countryKey('London, UK'), 'uk');
+  assert.equal(CORE.countryKey('USA'), 'us');
+  assert.equal(CORE.countryKey('Ireland'), 'ie');
+});
+test('Tool Drive person: full name, alias, or a first name only one person has', () => {
+  const m = [{ id: 1, name: 'Avinash Rao' }, { id: 2, name: 'Kiran Das' }, { id: 3, name: 'Kiran Pal' }, { id: 4, name: 'Venkatesh M', alias: 'Venky' }];
+  assert.equal(CORE.matchMember('avinash', m).id, 1);
+  assert.equal(CORE.matchMember('Kiran', m), null);          // two people are called Kiran
+  assert.equal(CORE.matchMember('Kiran Pal', m).id, 3);
+  assert.equal(CORE.matchMember('venky', m).id, 4);
+});
+
+/* ---------- times ---------- */
+test('times: AM/PM, and an evening list without AM/PM', () => {
+  assert.deepEqual([CORE.parseTime('2:30 PM IST').time, CORE.parseTime('2:30 PM IST').nextDay], ['14:30', false]);
+  assert.equal(CORE.parseTime('12:15 AM').time, '00:15');
+  assert.equal(CORE.parseTime('12:15 AM').nextDay, true);
+  assert.equal(CORE.parseTime('7:45').time, '19:45');                 // evening
+  assert.equal(CORE.parseTime('11:00').time, '23:00');
+  const late = CORE.parseTime('12:30');
+  assert.deepEqual([late.time, late.nextDay], ['00:30', true]);       // after midnight: next calendar date, same list
+  assert.deepEqual([CORE.parseTime('3:30').time, CORE.parseTime('3:30').nextDay], ['03:30', true]);
+  assert.equal(CORE.parseTime('no time here'), null);
+  assert.equal(CORE.durationOf('Duration: 30 Mins'), 30);
+  assert.equal(CORE.durationOf('1 hr 30 min'), 90);
+});
+test('date headings', () => {
+  assert.equal(CORE.headingDate("Call's for tomorrow (8th Dec)", '2026-12-07'), '2026-12-08');
+  assert.equal(CORE.headingDate('January 3', '2026-12-30'), '2027-01-03');
+  assert.equal(CORE.monthHeading('Nov 2026'), '2026-11');
+  assert.equal(CORE.monthHeading('Closers - November 2026'), '2026-11');
+});
+
+/* ---------- pasted lists ---------- */
+const DETAILS = [
+  "Call's for tomorrow (8th Dec)",
+  'Tara Singh (Ireland) – Interview – Auralia - (Salesforce Marketing Analyst) – 2:30 PM IST – Duration: 30 Mins (1st Round)',
+  'Omar Khan (UK) – Phone Interview – Globex Ltd – Data Engineer – 9:00 PM IST – Duration: 60 Mins (2nd Round) (Candidate 1st Interview)',
+  'Omar Khan (UK) – Interview – Initech – (QA Lead) – 11:30 PM IST – Duration: 45 Mins (Final Round)',
+  'Lena Ortiz (USA) – Interview – Umbrella – (SRE) – 12:30 AM IST – Duration: 1 hr (3rd Round)'
+].join('\n');
+const TOOLDRIVE = [
+  'HYD Team',
+  '1. Tara Singh (Ireland) - 2:30 (Avinash)',
+  '2. *Omar Khan (UK) - 9:00 (*Candidate 1st Interview*) (Kiran Pal)*',
+  'Pradeep Anna Team',
+  'Omar Khan (UK) - 11:30',
+  'Lena Ortiz (USA) - 12:30 (Venky)',
+  'Nobody Listed (UK) - 7:45'
+].join('\n');
+test('interview details: candidate, country, type, client, role, time, duration, round, flags', () => {
+  const p = CORE.parseDetails(DETAILS, { today: '2026-12-07' });
+  assert.equal(p.rows.length, 4);
+  const [a, b, c, d] = p.rows;
+  assert.deepEqual([a.name, a.country, a.callType, a.client, a.role, a.time, a.dur, a.round, a.date],
+    ['Tara Singh', 'Ireland', 'Interview', 'Auralia', 'Salesforce Marketing Analyst', '14:30', 30, 'Round 1', '2026-12-08']);
+  assert.deepEqual([b.callType, b.client, b.role, b.round, b.flags], ['Phone Interview', 'Globex Ltd', 'Data Engineer', 'Round 2', ['first_interview']]);
+  assert.deepEqual([c.client, c.role, c.round, c.time], ['Initech', 'QA Lead', 'Final', '23:30']);
+  assert.deepEqual([d.time, d.nextDay, d.dur, d.round], ['00:30', true, 60, 'Round 3']);
+});
+test('Tool Drive list: team headings, (Name) is the person, (*Candidate 1st Interview*) is a flag', () => {
+  const p = CORE.parseToolDrive(TOOLDRIVE, { today: '2026-12-07', date: '2026-12-08' });
+  assert.deepEqual(p.teams, ['HYD', 'Pradeep Anna']);
+  assert.equal(p.rows.length, 5);
+  assert.deepEqual([p.rows[0].team, p.rows[0].name, p.rows[0].time, p.rows[0].guessed, p.rows[0].tdName], ['HYD', 'Tara Singh', '02:30', true, 'Avinash']);   // no AM/PM: read as after midnight, matched to 2:30 PM below
+  assert.deepEqual([p.rows[1].name, p.rows[1].flags, p.rows[1].tdName], ['Omar Khan', ['first_interview'], 'Kiran Pal']);
+  assert.deepEqual([p.rows[3].team, p.rows[3].time, p.rows[3].nextDay], ['Pradeep Anna', '00:30', true]);
+  assert.equal(p.rows[4].tdName, '');                          // no tag: unassigned
+});
+test('both lists together: one row per call; missing details, two teams and unlisted calls are flagged', () => {
+  const D = CORE.parseDetails(DETAILS, { today: '2026-12-07' }).rows, T = CORE.parseToolDrive(TOOLDRIVE, { today: '2026-12-07', date: '2026-12-08' }).rows;
+  const R = CORE.mergeLists(D, T);
+  assert.equal(R.length, 5);
+  const tara = R.find(r => r.name === 'Tara Singh');
+  assert.deepEqual([tara.client, tara.round, tara.team, tara.tdName, tara.issues], ['Auralia', 'Round 1', 'HYD', 'Avinash', []]);
+  const omar = R.filter(r => r.name === 'Omar Khan');
+  assert.equal(omar.length, 2);                                 // two calls on one day: two rows, not a duplicate
+  assert.deepEqual(omar.map(r => r.client).sort(), ['Globex Ltd', 'Initech']);
+  assert.ok(omar.every(r => r.issues.includes('listed under two teams')));
+  assert.deepEqual(R.find(r => r.name === 'Nobody Listed').issues, ['details missing']);
+});
+test('closers: month heading, tab or spaced columns, client (parent company), salary parsed or flagged', () => {
+  const p = CORE.parseClosers([
+    'Nov 2026',
+    'Candidate\tRole\tClient\tSalary',
+    'Jane Roe\tData Analyst\thealthspan (Orkla ASA)\t£51,680 per year',
+    'Max Poe    Java Developer    Initech    $32.18 /Hr',
+    'Ann Lee\tSRE\tUmbrella\tUmbrella Corp'
+  ].join('\n'));
+  assert.equal(p.month, '2026-11');
+  assert.equal(p.rows.length, 3);
+  assert.deepEqual([p.rows[0].name, p.rows[0].client, p.rows[0].parent, p.rows[0].salary.amount, p.rows[0].salary.currency, p.rows[0].salary.unit],
+    ['Jane Roe', 'healthspan', 'Orkla ASA', 51680, 'GBP', 'year']);
+  assert.deepEqual([p.rows[1].role, p.rows[1].client, p.rows[1].salary.amount, p.rows[1].salary.unit], ['Java Developer', 'Initech', 32.18, 'hour']);
+  assert.equal(p.rows[2].salary.ok, false);                     // a company name in the salary column: flagged, not rejected
+});
+test('salaries', () => {
+  const s = CORE.parseSalary;
+  assert.deepEqual([s('$86,299.20/annually.').amount, s('$86,299.20/annually.').unit, s('$86,299.20/annually.').currency], [86299.2, 'year', 'USD']);
+  assert.deepEqual([s('£32,000 per annum').amount, s('£32,000 per annum').ok], [32000, true]);
+  assert.equal(s('45k GBP p.a.').amount, 45000);
+  assert.equal(s('£40,000').problem, 'per year or per hour?');
+  assert.equal(s('').ok, false);
+});
+test('money, months and CSV', () => {
+  assert.equal(CORE.inr(123456), '₹1,23,456');
+  assert.equal(CORE.monthEnd('2026-02'), '2026-02-28');
+  assert.equal(CORE.monthEnd('2026-12-01'), '2026-12-31');
+  assert.equal(CORE.csv([['a', 'b,c'], ['x"y', 1]]), 'a,"b,c"\r\n"x""y",1');
+  assert.equal(CORE.rankOf('Final'), 99);
+  assert.equal(CORE.roundOf('Duration: 30 Mins (2nd Round)'), 'Round 2');
+});
+
+/* ---------- page and SQL ---------- */
+test('the page reads and writes only through the co_* functions', () => {
+  const calls = [...html.matchAll(/rpc\("([a-z_]+)"/g)].map(m => m[1]);
+  assert.ok(calls.length > 10);
+  calls.forEach(f => { assert.match(f, /^co_/); assert.match(SQL, new RegExp('function public\\.' + f + '\\(')); });
+  assert.doesNotMatch(html, /\.from\(["']/);                   // no direct table access
+});
+test('every co_* function checks Coordinator access and is not open to anon', () => {
+  const fns = [...SQL.matchAll(/create or replace function public\.(co_[a-z_]+)\(/g)].map(m => m[1]);
+  const open = ['co_role', 'co_require', 'co_today', 'co_actor', 'co_sq', 'co_loc', 'co_month_locked', 'co_client_id', 'co_audit_row', 'co_missing_rounds'];
+  fns.filter(f => !open.includes(f)).forEach(f => {
+    const body = SQL.slice(SQL.indexOf('function public.' + f + '('), SQL.indexOf('$$;', SQL.indexOf('function public.' + f + '(')));
+    assert.match(body, /co_require\(\)/, f + ' must call co_require()');
+  });
+  assert.match(SQL, /revoke all on function public\.%s from public, anon/);
+});
+test('incentive rules: Backfilled earns nothing, no 500 from the placing round, POC once, closed months locked', () => {
+  assert.match(SQL, /not coalesce\(i\.backfilled, false\) and not coalesce\(p\.backfilled, false\)/);
+  assert.match(SQL, /k\.round_placed = p\.round/);
+  assert.match(SQL, /order by z\.pick desc, z\.d asc nulls last/);
+  assert.match(SQL, /create trigger t_inc_zlock before insert or update or delete on public\.incentives/);
+  assert.match(SQL, /apply_changes constant boolean := false/);              // existing data: preview first
+});

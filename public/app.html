@@ -109,13 +109,14 @@
   function guard(fn) { var g = GEN; return function (x) { if (g === GEN) return fn(x); }; }
   var PORTALS = {
     ttop: { name: "TTOP Portal", desc: "Technical Team Operational Portal: candidates, interviews, assessments, closers and incentives.", url: "/ttop/" },
-    callpilots: { name: "Call Pilots Operations Portal", desc: "Interview calls for the Pradeep Anna Team and the Hyderabad team: my calls, incentives, adding and assigning interviews.", url: "/callpilots/" }
+    callpilots: { name: "Call Pilots Operations Portal", desc: "Interview calls for the Pradeep Anna Team and the Hyderabad team: my calls, incentives, adding and assigning interviews.", url: "/callpilots/" },
+    coordinator: { name: "Coordinator Portal", desc: "Candidates, interviews, closures and incentives in one place: duplicates and merges, Date Pending, paste & import, month close and payroll export.", url: "/coordinator/" }
   };
   var ROLE_LABEL = { super_admin: "Super admin", admin: "Admin", user: "User" };
   // what a person may open: TTOP, and Call Pilots per team (stored as portals + cp_teams)
-  var ACCESS = [["ttop", "TTOP"], ["cp:Pradeep Anna", "Call Pilots · Pradeep Anna Team"], ["cp:HYD", "Call Pilots · HYD Team"]];
+  var ACCESS = [["ttop", "TTOP"], ["coord", "Coordinator"], ["cp:Pradeep Anna", "Call Pilots · Pradeep Anna Team"], ["cp:HYD", "Call Pilots · HYD Team"]];
   var accessLabel = function (k) { var a = ACCESS.filter(function (x) { return x[0] === k; })[0]; return a ? a[1] : k; };
-  var accessOf = function (u) { return u.access || (u.portals || []).filter(function (p) { return p === "ttop"; }); };
+  var accessOf = function (u) { return u.access || (u.portals || []).filter(function (p) { return p === "ttop" || p === "coordinator"; }).map(function (p) { return p === "coordinator" ? "coord" : p; }); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
 
   function api(path, body, method) {
@@ -124,7 +125,7 @@
   }
 
   function showLogin(msg) {
-    $root.innerHTML = '<div class="center"><div class="login"><h1>Interview Operations Portal</h1><p>TTOP and Call Pilots portals in one place.</p>' +
+    $root.innerHTML = '<div class="center"><div class="login"><h1>Interview Operations Portal</h1><p>TTOP, Call Pilots and Coordinator portals in one place.</p>' +
       (msg ? '<p class="err">' + esc(msg) + '</p>' : '') +
       '<button class="primary gbtn" id="g">Sign in with Google</button></div></div>';
     document.getElementById("g").onclick = function () {
@@ -142,7 +143,7 @@
   function nextTarget() {
     var q = new URLSearchParams(location.search).get("next");
     if (q && /^\/(dhruva|call-pilots)\//.test(q)) q = "/callpilots/" + q.replace(/^\/(dhruva|call-pilots)\//, "");
-    if (q && /^\/(ttop|callpilots)\//.test(q)) return q;
+    if (q && /^\/(ttop|callpilots|coordinator)\//.test(q)) return q;
     var h = location.hash;
     if (h && h.length > 1 && !/access_token|error=/.test(h)) return "/ttop/" + h;
     return "";
@@ -222,7 +223,7 @@
       t += '<div class="tile' + (ok ? "" : " off") + '"><h2>' + P.name + '</h2><p>' + P.desc + '</p>' +
         (ok ? '<span class="role">You: ' + ROLE_LABEL[ME.role] + '</span><button class="primary" data-p="' + k + '">Open ' + P.name + '</button>' : '<span class="role">No access</span>') + '</div>';
     });
-    t += '</div><p class="muted">Both portals use the same candidates, clients, interviews and incentives.</p>';
+    t += '</div><p class="muted">All portals use the same candidates, clients, interviews and incentives.</p>';
     tabEl().innerHTML = t;
     bindOpen();
   }
@@ -268,7 +269,7 @@
       if (P.unmatchedToolDrive) alerts.push(P.unmatchedToolDrive + ' Tool Drive name' + (P.unmatchedToolDrive === 1 ? "" : "s") + ' in the last 60 days could not be matched to one person (two people share a first name, or the name is unknown).');
       if (T.last_sync && !T.last_sync.ok) alerts.push('Last TTOP doc sync failed ' + when(T.last_sync.ran_at) + ': ' + esc(T.last_sync.error || T.last_sync.message || "") + '.');
 
-      var h = '<div class="quick"><button class="primary" data-p="ttop">Open TTOP</button><button class="primary" data-p="callpilots">Open Call Pilots</button>' +
+      var h = '<div class="quick"><button class="primary" data-p="ttop">Open TTOP</button><button class="primary" data-p="callpilots">Open Call Pilots</button><button class="primary" data-p="coordinator">Open Coordinator</button>' +
         '<span class="sp"></span><span class="muted">' + esc(new Date(j.generatedAt).toLocaleString(undefined, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })) + '</span><button id="refresh">Refresh</button></div>';
       if (alerts.length) h += '<div class="alerts">' + alerts.map(function (a) { return '<div>' + a + '</div>'; }).join("") + '</div>';
 

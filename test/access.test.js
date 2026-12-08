@@ -25,9 +25,9 @@ const people = [
 ];
 const get = (s, e) => s.db.get(e);
 
-test('access choices: TTOP and one entry per Call Pilots team; super admin has all', () => {
+test('access choices: TTOP, Coordinator and one entry per Call Pilots team; super admin has all', () => {
   const s = setup(people);
-  assert.deepEqual(s.auth.access(get(s, 'super@x.com')), ['ttop', 'cp:Pradeep Anna', 'cp:HYD']);
+  assert.deepEqual(s.auth.access(get(s, 'super@x.com')), ['ttop', 'coord', 'cp:Pradeep Anna', 'cp:HYD']);
   assert.deepEqual(s.auth.access(get(s, 'hyduser@x.com')), ['cp:HYD']);
   assert.deepEqual(s.auth.access(get(s, 'ttopuser@x.com')), ['ttop']);
 });
@@ -54,8 +54,14 @@ test('saving from People stores portals + teams', async () => {
   await s.auth.saveUser(get(s, 'hydadmin@x.com'), { email: 'helper@x.com', name: 'Helper', role: 'user', access: ['cp:HYD'] });
   assert.deepEqual([get(s, 'helper@x.com').portals, get(s, 'helper@x.com').cp_teams], [['callpilots'], ['HYD']]);
   await assert.rejects(s.auth.saveUser(get(s, 'hydadmin@x.com'), { email: 'x2@x.com', role: 'user', access: ['cp:Pradeep Anna'] }), /own portal and team/);
-  await assert.rejects(s.auth.saveUser(get(s, 'super@x.com'), { email: 'x3@x.com', role: 'user', access: [] }), /Choose TTOP or a Call Pilots team/);
-  await assert.rejects(s.auth.saveUser(get(s, 'super@x.com'), { email: 'x4@x.com', role: 'user', access: ['cp:Nowhere'] }), /Choose TTOP or a Call Pilots team/);
+  await assert.rejects(s.auth.saveUser(get(s, 'super@x.com'), { email: 'x3@x.com', role: 'user', access: [] }), /Choose TTOP, Coordinator or a Call Pilots team/);
+  await assert.rejects(s.auth.saveUser(get(s, 'super@x.com'), { email: 'x4@x.com', role: 'user', access: ['cp:Nowhere'] }), /Choose TTOP, Coordinator or a Call Pilots team/);
+  // the Coordinator portal
+  await s.auth.saveUser(get(s, 'super@x.com'), { email: 'coord@x.com', name: 'Coord', role: 'user', access: ['coord'] });
+  assert.deepEqual(get(s, 'coord@x.com').portals, ['coordinator']);
+  assert.deepEqual(s.auth.access(get(s, 'coord@x.com')), ['coord']);
+  assert.equal(s.auth.canOpen(get(s, 'coord@x.com'), 'coordinator'), true);
+  assert.equal(s.auth.canOpen(get(s, 'coord@x.com'), 'ttop'), false);
 });
 
 test('team migration: admins are limited to their teams in every Call Pilots function', () => {

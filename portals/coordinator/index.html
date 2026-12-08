@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1f4d">
+<title>Coordinator Portal</title>
+<link rel="icon" href="/icons/icon-192.png">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#0f172a;--mute:#64748b;--line:#e6eaf2;--pri:#4f46e5;--pri2:#eef0ff;--nav:#0b1f4d;--nav2:#132a63;
+--ok:#15803d;--okb:#e8f7ee;--warn:#b45309;--warnb:#fff4e0;--bad:#b91c1c;--badb:#fdecec;--r:18px;--sh:0 2px 14px rgba(15,23,42,.06)}
+*{box-sizing:border-box}html,body{margin:0}
+body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:12px;padding:9px 14px;font-weight:600}
+button.p{background:var(--pri);border-color:var(--pri);color:#fff}button.d{color:var(--bad)}button:disabled{opacity:.5;cursor:default}
+button.sm{padding:5px 10px;font-size:12px;border-radius:10px}button.link{border:0;background:none;padding:0;color:var(--pri);font-weight:600}
+input,select,textarea{border:1px solid var(--line);border-radius:12px;padding:8px 11px;background:#fff;min-width:0}
+textarea{width:100%;resize:vertical;font:12px/1.5 ui-monospace,Consolas,monospace}
+td input,td select{padding:5px 8px;border-radius:9px;font-size:13px;width:100%;min-width:90px}
+a{color:var(--pri)}
+.app{display:flex;min-height:100vh}
+nav.side{width:230px;flex:none;background:linear-gradient(180deg,var(--nav),var(--nav2));color:#fff;padding:18px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
+.brand{display:flex;gap:10px;align-items:center;margin:4px 6px 22px}.brand i{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#0ea5e9,#6366f1);display:grid;place-items:center;font-style:normal;font-size:18px}
+.brand b{display:block;font-size:14px;line-height:1.2}.brand small{opacity:.75;font-size:11px}
+nav.side a{display:flex;gap:10px;align-items:center;color:#dbe4ff;text-decoration:none;padding:11px 12px;border-radius:12px;margin:2px 0;font-weight:500}
+nav.side a.on{background:var(--pri);color:#fff}nav.side a:hover{background:rgba(255,255,255,.08)}
+nav.side a .bdg{margin-left:auto;background:#f59e0b;color:#111;border-radius:999px;font-size:11px;font-weight:800;padding:0 7px}
+nav.side .foot{margin-top:auto;font-size:12px;opacity:.85;padding:10px 6px}nav.side .foot a{display:inline;padding:0;color:#c7d2fe}
+.col{flex:1;min-width:0}main{min-width:0;padding:8px 26px 90px}
+.topbar{display:flex;align-items:center;gap:10px;padding:14px 26px 0}.topbar .grow{flex:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.seg a,.seg button{padding:8px 14px;text-decoration:none;color:var(--ink);font-weight:600;border:0;border-radius:0;background:#fff}
+.seg a.on,.seg button[aria-pressed=true]{background:var(--pri);color:#fff}
+.head{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;margin-bottom:14px}
+.head h1{margin:0;font-size:25px;letter-spacing:-.02em}.head p{margin:4px 0 0;color:var(--mute)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);margin-bottom:16px}
+.card>.ch{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:14px 18px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.card>.ch b{font-size:15px}.card>.ch small{display:block;color:var(--mute);font-size:12px}
+.card>.cb{padding:14px 18px}
+.muted{color:var(--mute)}.empty{color:var(--mute);text-align:center;padding:26px 10px}.err{color:var(--bad)}.ok{color:var(--ok)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:600;white-space:nowrap}td.num,th.num{text-align:right;white-space:nowrap}
+tr.sel td{background:#f5f6ff}tr.click{cursor:pointer}tr.click:hover td{background:#fafbff}tr.off td{opacity:.55}
+.scroll{overflow:auto}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;background:var(--pri2);color:var(--pri);white-space:nowrap;margin:1px 2px 1px 0}
+.pill.ok{background:var(--okb);color:var(--ok)}.pill.w{background:var(--warnb);color:var(--warn)}.pill.bad{background:var(--badb);color:var(--bad)}.pill.mute{background:#f1f5f9;color:var(--mute)}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.tabs button[aria-pressed=true]{background:var(--pri);border-color:var(--pri);color:#fff}
+.tabs .n{display:inline-block;margin-left:6px;background:#f59e0b;color:#111;border-radius:999px;font-size:11px;padding:0 7px}
+.note{background:var(--pri2);color:#3730a3;border-radius:12px;padding:10px 12px;font-size:13px;margin:10px 0}
+.warnbox{background:var(--warnb);border:1px solid #f3d39b;color:#7c2d12;border-radius:12px;padding:10px 12px;font-size:13px;margin:10px 0}
+.badbox{background:var(--badb);border:1px solid #f5c2c2;color:var(--bad);border-radius:12px;padding:10px 12px;font-size:13px;margin:10px 0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:var(--sh)}.kpi span{font-size:12px;color:var(--mute);font-weight:600}.kpi b{display:block;font-size:24px}
+.bulk{position:sticky;top:0;z-index:5;background:#111827;color:#fff;border-radius:14px;padding:10px 12px;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bulk select{color:#111}.bulk button{padding:6px 12px}
+.tl{list-style:none;margin:0;padding:0}.tl li{border-left:2px solid var(--line);padding:2px 0 10px 14px;position:relative}
+.tl li::before{content:"";position:absolute;left:-6px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--pri)}
+.tl li.merge::before{background:#f59e0b}.tl small{color:var(--mute)}.tl code{font-size:12px;background:#f1f5f9;border-radius:6px;padding:0 4px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cmp .card{margin:0}.cmp label{display:flex;gap:8px;align-items:center;margin:6px 0;font-weight:400}
+.alerts a{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:14px;margin:8px 0;text-decoration:none;color:var(--ink)}
+.alerts a b{font-size:20px}.alerts a.z{opacity:.55}
+dialog{border:0;border-radius:18px;padding:20px;max-width:min(560px,94vw);width:100%;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(15,23,42,.45)}dialog h3{margin:0 0 10px}dialog label{display:block;font-weight:600;font-size:12px;margin:10px 0 4px}
+dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+dialog .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}dialog .g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 12px}
+dialog input:not([type=checkbox]):not([type=radio]),dialog select,dialog textarea{width:100%}
+dialog.wide{max-width:min(980px,97vw);max-height:94vh;overflow:auto}dialog.mid{max-width:min(760px,96vw);max-height:94vh;overflow:auto}
+label.ck{display:flex;gap:8px;align-items:center;font-weight:400;font-size:13px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:12px;z-index:60;max-width:92vw;box-shadow:var(--sh)}
+.center{min-height:100vh;display:grid;place-items:center;padding:20px}.center .card{max-width:460px;padding:24px}
+.grow{flex:1}.pager{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 14px}
+@media (max-width:1100px){.kpis{grid-template-columns:repeat(2,1fr)}.cmp{grid-template-columns:1fr}}
+@media (max-width:760px){
+ .app{display:block}main{padding:8px 16px 96px}.topbar{padding:10px 16px 0}
+ nav.side{position:fixed;bottom:0;top:auto;left:0;right:0;width:auto;height:auto;flex-direction:row;padding:6px;z-index:20;overflow-x:auto;border-radius:16px 16px 0 0}
+ nav.side .brand,nav.side .foot{display:none}nav.side a{flex:1 0 auto;flex-direction:column;gap:2px;font-size:11px;padding:8px 10px;text-align:center}
+ nav.side a .bdg{margin:0}
+ .head h1{font-size:21px}dialog .g2,dialog .g3{grid-template-columns:1fr}
+ table.resp thead{display:none}table.resp tr{display:block;border-bottom:1px solid var(--line);padding:8px 0}table.resp td{display:flex;justify-content:space-between;gap:10px;border:0;padding:3px 4px}
+ table.resp td::before{content:attr(data-l);color:var(--mute);font-size:12px;font-weight:600}
+ .ctl{width:100%}.ctl>*{flex:1 1 140px}
+}
+</style>
+<script src="/api/config"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+/* core:start */
+/* Pure helpers (no page state): the pasted interview details, Tool Drive list and closers list,
+   salaries, names and times. Tested in portals/coordinator/test. */
+var CORE = (function () {
+  "use strict";
+  var MO = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
+  var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  var pad = function (n) { return String(n).padStart(2, "0"); };
+  var nm = function (s) { return String(s || "").toLowerCase().replace(/\s+/g, " ").trim(); };
+  var deacc = function (s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, ""); };
+  /* "Ravi Kumar" = "Ravikumar" = "ravi  kumar." */
+  var sq = function (s) { return deacc(s).toLowerCase().replace(/\b(mr|mrs|ms|dr)\b\.?/g, "").replace(/[^a-z0-9]/g, ""); };
+  /* same words in any order (the database keeps one candidate per key) */
+  var nameKey = function (s) { return deacc(s).toLowerCase().replace(/\b(mr|mrs|ms|dr)\b\.?/g, " ").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).sort().join(" "); };
+  var tcase = function (s) { return String(s || "").replace(/\s+/g, " ").trim().replace(/(^|[\s(-])(\S)/g, function (a, b, c) { return b + c.toUpperCase(); }); };
+  var cleanName = function (s) { var t = String(s || "").replace(/\*/g, "").replace(/\s+/g, " ").trim(); return t === t.toLowerCase() || t === t.toUpperCase() ? tcase(t.toLowerCase()) : t; };
+
+  function inr(n) {
+    var v = Math.round(Number(n) || 0), neg = v < 0; v = Math.abs(v);
+    var s = String(v), last3 = s.slice(-3), rest = s.slice(0, -3);
+    if (rest) last3 = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + last3;
+    return (neg ? "-₹" : "₹") + last3;
+  }
+  function addDays(d, n) { var x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
+  function monthEnd(ym) { var p = String(ym).slice(0, 7).split("-"); var d = new Date(Date.UTC(+p[0], +p[1], 0)); return d.toISOString().slice(0, 10); }
+  function monthLong(ym) { var p = String(ym || "").split("-"); return p.length < 2 ? "" : MONTHS[+p[1] - 1] + " " + p[0]; }
+  function monthShort(ym) { var p = String(ym || "").split("-"); return p.length < 2 ? "" : MONTHS[+p[1] - 1].slice(0, 3) + " " + p[0]; }
+  /* the list day in India: until 06:00 IST it is still the previous day's list */
+  function listToday(now) { return new Date((now ? now.getTime() : Date.now()) + 5.5 * 3600e3 - 6 * 3600e3).toISOString().slice(0, 10); }
+  function time12(t) { if (!t) return "—"; var p = String(t).split(":"), h = +p[0]; return (h % 12 || 12) + ":" + (p[1] || "00") + " " + (h < 12 ? "AM" : "PM"); }
+  function fmtDate(d) {
+    if (!d) return "—";
+    var x = new Date(String(d).slice(0, 10) + "T00:00:00Z");
+    return x.toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
+  }
+  /* a call before 06:00 belongs to the evening list of the day before (it falls on the next calendar date) */
+  function afterMidnight(t) { return !!t && t < "06:00"; }
+  function roundOf(s) {
+    var t = String(s || "");
+    if (/\bfinal\b/i.test(t)) return "Final";
+    if (/\bloop\b/i.test(t)) return "Loop";
+    var m = /(\d{1,2})\s*(?:st|nd|rd|th)?\s*round/i.exec(t) || /round\s*(\d{1,2})/i.exec(t);
+    return m ? "Round " + (+m[1]) : "";
+  }
+  var COUNTRY = /^(uk|u\.k\.?|united kingdom|england|scotland|ireland|ir|irl|us|usa|u\.s\.a?\.?|united states|canada|australia|uae|india|germany|netherlands|singapore|new zealand|nz|france|dubai)$/i;
+  function countryKey(t) {
+    var l = nm(t);
+    if (!l) return "";
+    if (/\b(uk|u\.k\.?|united kingdom|england|scotland|wales|britain|gb|london)\b/.test(l)) return "uk";
+    if (/\b(usa|us|u\.s\.a?\.?|united states|america)\b/.test(l)) return "us";
+    if (/\b(ireland|irl|ir|ie|dublin)\b/.test(l)) return "ie";
+    if (/\b(canada|ca)\b/.test(l)) return "ca";
+    if (/\b(australia|aus|au)\b/.test(l)) return "au";
+    if (/\b(uae|united arab emirates|dubai)\b/.test(l)) return "ae";
+    if (/\b(india|in)\b/.test(l)) return "in";
+    return l.replace(/[^a-z]/g, "");
+  }
+  /* "2:30 PM" -> 14:30; with no AM/PM (an evening list): 6-11 -> PM, 12 and 1-5 -> after midnight */
+  var TIME = /(\d{1,2})(?:\s*[:.]\s*(\d{2}))?\s*([ap])\.?\s*m\b\.?|(\d{1,2})\s*[:.]\s*(\d{2})(?!\s*\d)/i;
+  function parseTime(s) {
+    var m = TIME.exec(String(s || ""));
+    if (!m) return null;
+    var h, mi, ap;
+    if (m[1] != null) { h = +m[1]; mi = m[2] || "00"; ap = m[3].toLowerCase(); }
+    else { h = +m[4]; mi = m[5]; ap = ""; }
+    if (h > 23 || +mi > 59) return null;
+    if (ap === "p" && h < 12) h += 12;
+    else if (ap === "a" && h === 12) h = 0;
+    else if (!ap && h <= 12) h = h === 12 ? 0 : h <= 5 ? h : h + 12;
+    var t = pad(h) + ":" + mi;
+    return { time: t, nextDay: afterMidnight(t), guessed: !ap && +m[4] <= 12, index: m.index, len: m[0].length };
+  }
+  function durationOf(s) {
+    var hr = /(\d+(?:\.\d+)?)\s*(?:hrs?|hours?)\b/i.exec(s), mn = /(\d+)\s*min/i.exec(s);
+    var v = (hr ? Math.round(hr[1] * 60) : 0) + (mn ? +mn[1] : 0);
+    return v || null;
+  }
+  /* "Call's for tomorrow (8th Dec)", "25 Nov 2026", "November 25" -> YYYY-MM-DD */
+  function headingDate(ln, today) {
+    var a = /(?:^|[\s(])(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3})[a-z]*\.?,?\s*(\d{4})?(?=[\s),.]|$)/i.exec(ln);
+    var b = /(?:^|[\s(])([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?(?=[\s),.]|$)/i.exec(ln);
+    var d, mo, y;
+    if (a && MO.indexOf(a[2].toLowerCase()) >= 0) { d = +a[1]; mo = MO.indexOf(a[2].toLowerCase()) + 1; y = a[3]; }
+    else if (b && MO.indexOf(b[1].toLowerCase()) >= 0) { d = +b[2]; mo = MO.indexOf(b[1].toLowerCase()) + 1; y = b[3]; }
+    else return "";
+    if (d < 1 || d > 31) return "";
+    if (!y) { y = +today.slice(0, 4); var tm = +today.slice(5, 7); if (tm === 12 && mo === 1) y++; else if (tm === 1 && mo === 12) y--; }
+    return y + "-" + pad(mo) + "-" + pad(d);
+  }
+  /* "Nov 2026", "November-2026", "Closers - Nov 2026" -> 2026-11 */
+  function monthHeading(ln) {
+    var m = /\b([a-z]{3})[a-z]*\.?\s*[-'’/ ]\s*(\d{4}|\d{2})\b/i.exec(ln);
+    if (!m || MO.indexOf(m[1].toLowerCase()) < 0) return "";
+    var y = m[2].length === 2 ? "20" + m[2] : m[2];
+    return y + "-" + pad(MO.indexOf(m[1].toLowerCase()) + 1);
+  }
+  var stripLead = function (ln) { return String(ln || "").replace(/^\s*(?:[*•●◦▪-]\s+|\d{1,3}\s*[.)]\s*|\d{1,3}\s+(?=[A-Za-z]))/, "").trim(); };
+  var parens = function (s) { var out = [], re = /\(([^()]*)\)/g, m; while ((m = re.exec(s))) out.push(m[1].replace(/\*/g, "").trim()); return out.filter(Boolean); };
+  var noParens = function (s) { return String(s || "").replace(/\([^()]*\)/g, " ").replace(/\*/g, "").replace(/\s+/g, " ").trim(); };
+  var isFirst = function (t) { return /\b(1st|first)\s+interview\b/i.test(t); };
+  function flagOf(t) {
+    if (isFirst(t)) return "first_interview";
+    if (/support\s*needed/i.test(t)) return "support_needed";
+    if (/^cancel+ed$/i.test(t)) return "cancelled";
+    if (/resched/i.test(t)) return "rescheduled";
+    return "";
+  }
+  var SEP = /\s+[–—-]{1,2}\s+|\s*[–—]\s*/;
+
+  /* Interview details:
+     Candidate (Country) – Type – Client - Role – Time IST – Duration (Round) (flag)
+     Yasaswi Inaganti (Ireland) – Interview – Auralia - (Salesforce Marketing Analyst) – 2:30 PM IST – Duration: 30 Mins (1st Round) */
+  function parseDetails(text, opt) {
+    opt = opt || {};
+    var today = opt.today || listToday(), date = opt.date || today, rows = [], skipped = [];
+    String(text || "").split(/\r?\n/).forEach(function (raw, ln) {
+      var line = stripLead(raw.replace(/ /g, " "));
+      if (!line) return;
+      var segs = line.split(SEP).map(function (x) { return x.trim(); }).filter(Boolean);
+      var tm = parseTime(line);
+      var typeIx = segs.findIndex(function (x, i) { return i > 0 && /^(phn|phone)?\s*(call|interview|intrview|interveiw)s?\b/i.test(noParens(x)); });
+      if (segs.length < 3 || (!tm && typeIx < 0)) {
+        var hd = line.length < 80 && segs.length < 3 ? headingDate(line, today) : "";
+        if (hd) date = hd; else if (/[a-z]/i.test(line) && segs.length >= 2) skipped.push(raw.trim());
+        return;
+      }
+      var p0 = parens(segs[0]), name = cleanName(noParens(segs[0]));
+      var all = parens(line), country = "", flags = [], extra = [];
+      p0.forEach(function (x) { if (COUNTRY.test(x)) country = country || x; });
+      all.forEach(function (x) {
+        var f = flagOf(x);
+        if (f) { if (flags.indexOf(f) < 0) flags.push(f); }
+        else if (!COUNTRY.test(x) && !roundOf(x) && !/^\d+\s*(min|hr)/i.test(x) && !/^duration/i.test(x) && p0.indexOf(x) < 0) extra.push(x);
+      });
+      var callType = typeIx > 0 && /^(phn|phone)/i.test(noParens(segs[typeIx])) ? "Phone Interview" : "Interview";
+      var isMeta = function (x) {
+        var t = noParens(x);
+        return !t || /^(phn|phone)?\s*(call|interview|intrview|interveiw)s?$/i.test(t) || COUNTRY.test(t) || parseTime(t) && t.replace(/\d|[:.]|\s|am|pm|ist|a\.m\.|p\.m\./gi, "") === "" ||
+          /^duration|^\d+\s*(mins?|hrs?)\b|^(\d{1,2}(st|nd|rd|th)?\s*round|final|loop)$/i.test(t);
+      };
+      var rest = segs.slice(1).filter(function (x, i) { return i + 1 !== typeIx; });
+      var client = "", role = "", ci = -1;
+      for (var i = 0; i < rest.length; i++) {
+        var s = rest[i];
+        if (/^\(.*\)$/.test(s.trim())) { var inner = parens(s)[0] || ""; if (!role && inner && !isMeta(inner) && !roundOf(inner) && !flagOf(inner)) role = inner; continue; }
+        if (isMeta(s) || parseTime(s) && /ist|[ap]\.?m/i.test(s)) continue;
+        if (!client) { client = noParens(s); ci = i; var rp = parens(s).filter(function (x) { return !COUNTRY.test(x) && !roundOf(x) && !flagOf(x); }); if (rp.length && !role) role = rp[0]; continue; }
+        if (!role && ci >= 0) { role = noParens(s); }
+      }
+      if (role && extra.indexOf(role) >= 0) extra.splice(extra.indexOf(role), 1);
+      rows.push({ ln: ln, raw: raw.trim(), date: date, name: name, country: country, callType: callType, client: client, role: role,
+        time: tm ? tm.time : "", nextDay: tm ? tm.nextDay : false, dur: durationOf(line), round: roundOf(line), flags: flags, notes: extra.join(" · ") });
+    });
+    return { rows: rows, skipped: skipped, date: date };
+  }
+
+  /* Tool Drive list:
+     HYD Team                                  <- team heading
+     Candidate (UK) - 7:45 (Avinash)           <- (Name) is the Tool Drive person
+     Candidate (UK) - 12:30 (*Candidate 1st Interview*)   <- a flag, not a person */
+  function parseToolDrive(text, opt) {
+    opt = opt || {};
+    var today = opt.today || listToday(), date = opt.date || today, team = "", rows = [], teams = [];
+    String(text || "").split(/\r?\n/).forEach(function (raw, ln) {
+      var line = stripLead(raw.replace(/ /g, " ").replace(/\*\*/g, "*"));
+      var plain = line.replace(/\*/g, "").trim();
+      if (!plain) return;
+      var th = /^(.{2,40}?)\s+team\s*:?\s*$/i.exec(plain) || /^team\s*[:-]\s*(.{2,40})$/i.exec(plain);
+      if (th && !parseTime(plain)) { team = tcase(th[1].trim()); if (teams.indexOf(team) < 0) teams.push(team); return; }
+      var tm = parseTime(plain);
+      if (!tm) { var hd = plain.length < 80 ? headingDate(plain, today) : ""; if (hd) date = hd; return; }
+      var before = plain.slice(0, tm.index).replace(/[\s\-–—:@,]+$/, ""), after = plain.slice(tm.index + tm.len);
+      var name = cleanName(noParens(before).replace(/\s+(ist|gmt|bst)$/i, ""));
+      if (!name || !/[a-z]/i.test(name)) return;
+      var country = "", flags = [], td = "", notes = [];
+      parens(plain).forEach(function (x) {
+        var f = flagOf(x);
+        if (COUNTRY.test(x)) country = country || x;
+        else if (f) { if (flags.indexOf(f) < 0) flags.push(f); }
+        else if (/^[a-z][a-z .'-]{1,40}$/i.test(x) && x.split(/\s+/).length <= 3 && !/\b(ist|team|round|call|interview|min|hr)\b/i.test(x)) td = td || x.trim();
+        else notes.push(x);
+      });
+      var tail = noParens(after).replace(/^[\s\-–—]+/, "").replace(/\b(ist|gmt)\b/ig, "").trim();
+      if (!td && tail && /^[a-z][a-z .'-]{1,40}$/i.test(tail) && tail.split(/\s+/).length <= 3) td = tail;
+      rows.push({ ln: ln, raw: raw.trim(), date: date, team: team, name: name, country: country, time: tm.time, nextDay: tm.nextDay,
+        guessed: tm.guessed, tdName: td ? tcase(td.toLowerCase()) : "", flags: flags, notes: notes.join(" · ") });
+    });
+    return { rows: rows, teams: teams, date: date };
+  }
+
+  /* one row per call: the details give client / role / round, the Tool Drive list gives team / person / flags */
+  /* "2:30" in the Tool Drive list (no AM/PM) is the same call as "2:30 PM" in the details */
+  function sameTime(d, t) {
+    if (!d || !t.time) return false;
+    if (d === t.time) return true;
+    return !!t.guessed && d.slice(3) === t.time.slice(3) && (+d.slice(0, 2)) % 12 === (+t.time.slice(0, 2)) % 12;
+  }
+  function mergeLists(details, tds) {
+    var used = {}, out = [];
+    var byName = {};
+    (details || []).forEach(function (d, i) { (byName[sq(d.name)] = byName[sq(d.name)] || []).push(i); });
+    var teamsOf = {};
+    (tds || []).forEach(function (t) { var k = sq(t.name); teamsOf[k] = teamsOf[k] || []; if (t.team && teamsOf[k].indexOf(t.team) < 0) teamsOf[k].push(t.team); });
+    (tds || []).forEach(function (t) {
+      var c = (byName[sq(t.name)] || []).filter(function (i) { return !used[i]; });
+      var pick = c.filter(function (i) { return sameTime(details[i].time, t); })[0];
+      if (pick == null && c.length) pick = c.filter(function (i) { return !details[i].time; })[0];
+      if (pick == null && c.length === 1 && (byName[sq(t.name)] || []).length === 1) pick = c[0];
+      var d = pick != null ? details[pick] : null;
+      if (pick != null) used[pick] = true;
+      var issues = [];
+      if (!d) issues.push("details missing");
+      if ((teamsOf[sq(t.name)] || []).length > 1) issues.push("listed under two teams");
+      if (d && d.time && t.time && !sameTime(d.time, t)) issues.push("time differs: details " + d.time + ", list " + t.time);
+      out.push({ name: d ? d.name : t.name, country: (d && d.country) || t.country, client: d ? d.client : "", role: d ? d.role : "",
+        callType: d ? d.callType : "Interview", date: (d && d.date) || t.date, time: (d && d.time) || t.time, nextDay: d && d.time ? d.nextDay : t.nextDay,
+        dur: d ? d.dur : null, round: d ? d.round : "", team: t.team, tdName: t.tdName, flags: union(t.flags, d ? d.flags : []),
+        notes: [d && d.notes, t.notes].filter(Boolean).join(" · "), issues: issues, raw: [t.raw, d && d.raw].filter(Boolean).join("\n"),
+        conflictTeams: (teamsOf[sq(t.name)] || []).length > 1 ? teamsOf[sq(t.name)] : null });
+    });
+    (details || []).forEach(function (d, i) {
+      if (used[i]) return;
+      out.push({ name: d.name, country: d.country, client: d.client, role: d.role, callType: d.callType, date: d.date, time: d.time, nextDay: d.nextDay,
+        dur: d.dur, round: d.round, team: "", tdName: "", flags: d.flags, notes: d.notes, issues: (tds || []).length ? ["not in the Tool Drive list"] : [], raw: d.raw, conflictTeams: null });
+    });
+    return out;
+  }
+  function union(a, b) { var o = (a || []).slice(); (b || []).forEach(function (x) { if (o.indexOf(x) < 0) o.push(x); }); return o; }
+
+  /* "£51,680 per year", "$32.18 /Hr", "$86,299.20/annually.", "£32,000 per annum" */
+  function parseSalary(raw) {
+    var s = String(raw || "").trim(), l = s.toLowerCase();
+    var cur = /£|\bgbp\b/.test(l) ? "GBP" : /€|\beur\b/.test(l) ? "EUR" : /₹|\binr\b|\brs\.?\s*\d/.test(l) ? "INR" : /\bcad\b|ca\$|c\$/.test(l) ? "CAD" : /\baud\b|a\$/.test(l) ? "AUD" : /\$|\busd\b/.test(l) ? "USD" : "";
+    var m = /(\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(k\b)?/i.exec(s);
+    var amount = m ? parseFloat(m[1].replace(/,/g, "")) * (m[2] ? 1000 : 1) : null;
+    var unit = /\/\s*h(ou)?r|per\s*h(ou)?r|hourly|\bph\b|p\/h/.test(l) ? "hour" : /annum|annual|\byear|\/\s*yr|per\s*yr|\bp\.?\s?a\b|\bpa\b|yearly/.test(l) ? "year" :
+      /month|\bpm\b|\/\s*mo\b/.test(l) ? "month" : /\bday\b|daily|\/\s*d\b|per\s*day/.test(l) ? "day" : "";
+    var ok = !!(amount && cur && unit);
+    return { raw: s, amount: amount, currency: cur, unit: unit, ok: ok, problem: ok ? "" : !amount ? "no amount" : !cur ? "no currency" : "per year or per hour?" };
+  }
+  /* "healthspan (Orkla ASA)" -> client healthspan, parent Orkla ASA */
+  function splitClient(s) {
+    var m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(String(s || "").trim());
+    return m && m[1] ? { client: m[1].trim(), parent: m[2].trim() } : { client: String(s || "").trim(), parent: "" };
+  }
+  /* Closers: Candidate  Role  Client  Salary   under a month heading (Nov 2026) */
+  function parseClosers(text, opt) {
+    opt = opt || {};
+    var month = opt.month || "", rows = [], skipped = [];
+    String(text || "").split(/\r?\n/).forEach(function (raw, ln) {
+      var line = raw.replace(/ /g, " ").replace(/\s+$/, "");
+      if (!line.trim()) return;
+      var cells = line.indexOf("\t") >= 0 ? line.split("\t") : line.split(/\s{2,}|\s+\|\s+|\s+[–—]\s+/);
+      cells = cells.map(function (x) { return x.trim(); }).filter(function (x, i, a) { return x || i < a.length - 1; });
+      while (cells.length && !cells[cells.length - 1]) cells.pop();
+      if (cells.length <= 2) { var mh = monthHeading(line); if (mh) month = mh; else if (line.trim()) skipped.push(raw.trim()); return; }
+      if (/^(candidate|name)$/i.test(cells[0]) && /role|client/i.test(cells.join(" "))) return;      // header row
+      cells[0] = stripLead(cells[0]);
+      var name, role, cl, sal;
+      if (cells.length >= 4) { name = cells[0]; role = cells[1]; cl = cells[2]; sal = cells.slice(3).join(" "); }
+      else { name = cells[0]; role = ""; cl = cells[1]; sal = cells[2]; if (!/\d/.test(sal)) { role = cells[1]; cl = cells[2]; sal = ""; } }
+      var c = splitClient(cl), s = parseSalary(sal);
+      rows.push({ ln: ln, raw: raw.trim(), month: month, name: cleanName(name), role: role, client: c.client, parent: c.parent, salary: s });
+    });
+    return { rows: rows, month: month, skipped: skipped };
+  }
+
+  function lev(a, b) {
+    if (a === b) return 0; if (!a.length) return b.length; if (!b.length) return a.length;
+    var prev = [], cur, i, j; for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) { cur = [i]; for (j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+    return prev[b.length];
+  }
+  /* a pasted name against the candidates: exact (same name, or same written-together name and country) or probable */
+  function findCandidate(name, country, list) {
+    var k = sq(name), nk = nameKey(name), ck = countryKey(country), exact = null, probable = [];
+    (list || []).forEach(function (c) {
+      if (c.merged) return;
+      var ks = sq(c.name);
+      if (nameKey(c.name) === nk || (ks === k && (!ck || !countryKey(c.loc) || countryKey(c.loc) === ck))) { if (!exact) exact = c; else probable.push(c); }
+      else if (ks === k || (k.length >= 6 && Math.abs(ks.length - k.length) <= 2 && lev(ks, k) <= (k.length >= 10 ? 2 : 1))) probable.push(c);
+    });
+    return { exact: exact, probable: probable.slice(0, 5) };
+  }
+  /* Tool Drive text -> member: exact name, alias, else a first name only one person has (same rule as the database) */
+  function matchMember(name, members) {
+    var v = nm(name); if (!v) return null;
+    var f = (members || []).filter(function (m) { return nm(m.name) === v; }); if (f.length === 1) return f[0];
+    f = (members || []).filter(function (m) { return m.alias && nm(m.alias) === v; }); if (f.length === 1) return f[0];
+    if (v.indexOf(" ") < 0) { f = (members || []).filter(function (m) { return nm(m.name).split(" ")[0] === v; }); if (f.length === 1) return f[0]; }
+    return null;
+  }
+  function csv(rows) {
+    return rows.map(function (r) { return r.map(function (v) { var s = v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(","); }).join("\r\n");
+  }
+  function rankOf(r) { return r === "Final" ? 99 : r === "Loop" ? 0 : +(String(r || "").replace(/\D/g, "") || 0); }
+
+  return { MONTHS: MONTHS, pad: pad, nm: nm, sq: sq, nameKey: nameKey, tcase: tcase, cleanName: cleanName, inr: inr, addDays: addDays, monthEnd: monthEnd,
+    monthLong: monthLong, monthShort: monthShort, listToday: listToday, time12: time12, fmtDate: fmtDate, afterMidnight: afterMidnight, roundOf: roundOf,
+    countryKey: countryKey, parseTime: parseTime, durationOf: durationOf, headingDate: headingDate, monthHeading: monthHeading,
+    parseDetails: parseDetails, parseToolDrive: parseToolDrive, mergeLists: mergeLists, parseSalary: parseSalary, splitClient: splitClient,
+    parseClosers: parseClosers, lev: lev, findCandidate: findCandidate, matchMember: matchMember, csv: csv, rankOf: rankOf };
+})();
+/* core:end */
+</script>
+<script>
+(function () {
+  "use strict";
+  var C = CORE, $root = document.getElementById("root");
+  var SB, ME = null, APP = null, LK = { members: [], clients: [], recruiters: [], locked: [] }, CANDS = null, CANDS_P = null, ALERTS = null, GEN = 0;
+  var ST = { kinc: false, cq: "", cst: "active", cpoc: "", crec: "", cloc: "", ccl: "", cdup: false, cpage: 0, sel: {},
+             itab: "day", idate: "", ito: "", ist: "", iq: "", month: "", ifrom: "", ito2: "", iview: "lines", iperson: "", iclient: "", iqc: "" };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var nf = function (n) { return Number(n || 0).toLocaleString("en-IN"); };
+  var guard = function (fn) { var g = GEN; return function (x) { if (g === GEN) return fn(x); }; };
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  function toast(msg) { var t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 4000); }
+  function rpc(fn, args) { return SB.rpc(fn, args || {}).then(function (r) { if (r.error) throw new Error(r.error.message); return r.data; }); }
+  var memberById = function (id) { return LK.members.find(function (m) { return m.id == id; }); };
+  var memberName = function (id) { var m = memberById(id); return m ? m.name : ""; };
+  var clientName = function (id) { var c = LK.clients.find(function (x) { return x.id == id; }); return c ? c.name : ""; };
+  var candById = function (id) { return (CANDS || []).find(function (c) { return c.id == id; }); };
+  var ROUNDS = ["Round 1", "Round 2", "Round 3", "Round 4", "Round 5", "Round 6", "Final", "Loop"];
+  var TEAMS = function () { var t = {}; LK.members.forEach(function (m) { if (m.team) t[m.team] = 1; }); ["HYD", "Pradeep Anna", "Development"].forEach(function (x) { t[x] = 1; }); return Object.keys(t).sort(); };
+  var FLAG_LABEL = { first_interview: "Candidate's 1st interview", record_not_listed: "Record not listed", support_needed: "Support needed", cancelled: "Cancelled", rescheduled: "Rescheduled" };
+  var flagPills = function (f) { return (f || []).map(function (x) { return '<span class="pill ' + (x === "record_not_listed" || x === "support_needed" ? "w" : "mute") + '">' + esc(FLAG_LABEL[x] || x) + '</span>'; }).join(""); };
+  function opts(list, cur, blank) {
+    return (blank != null ? '<option value="">' + esc(blank) + '</option>' : '') + list.map(function (o) {
+      var v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : o;
+      return '<option value="' + esc(v) + '"' + (String(v) === String(cur == null ? "" : cur) ? " selected" : "") + '>' + esc(l) + '</option>';
+    }).join("");
+  }
+  var memberOpts = function (cur, blank, team) {
+    var l = LK.members.filter(function (m) { return !team || m.team === team || m.id == cur; });
+    if (team && !l.length) l = LK.members;
+    return opts(l.map(function (m) { return [m.id, m.name + (m.team ? " · " + m.team : "")]; }), cur, blank == null ? "— Unassigned —" : blank);
+  };
+  var pocOpts = function (cur, blank) { return opts(LK.members.filter(function (m) { return m.poc || m.id == cur; }).map(function (m) { return [m.id, m.name]; }), cur, blank == null ? "— none —" : blank); };
+  function download(name, text) {
+    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" })); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  /* ---------------- dialogs ---------------- */
+  function modal(html, cls) {
+    var d = document.createElement("dialog"); if (cls) d.className = cls; d.innerHTML = html; document.body.appendChild(d);
+    d.addEventListener("close", function () { d.remove(); });
+    d.addEventListener("click", function (e) { if (e.target === d) d.close(); });
+    $$("[data-close]", d).forEach(function (b) { b.onclick = function () { d.close(); }; });
+    d.showModal(); return d;
+  }
+  function busy(btn, p) {
+    var t = btn.textContent; btn.disabled = true; btn.textContent = "Working…";
+    return p.then(function (x) { btn.disabled = false; btn.textContent = t; return x; }, function (e) { btn.disabled = false; btn.textContent = t; throw e; });
+  }
+
+  /* ---------------- start ---------------- */
+  function boot() {
+    var c = window.TTOP_CONFIG || {};
+    if (!c.url || !c.anon) return message("Not configured", "The server has no Supabase settings.");
+    SB = supabase.createClient(c.url, c.anon);
+    SB.auth.getSession().then(function (r) {
+      if (!r.data || !r.data.session) { location.href = "/?next=" + encodeURIComponent("/coordinator/" + location.hash); return; }
+      fetch("/app/api/me", { credentials: "same-origin" }).then(function (x) { return x.ok ? x.json() : null; })
+        .then(function (j) { if (j && j.user) { APP = j.user; if (ME) topbar(); } }).catch(function () {});
+      return Promise.all([rpc("co_me"), rpc("co_lookups")]).then(function (a) {
+        ME = a[0]; LK = a[1];
+        ST.idate = ME.today; ST.month = ME.today.slice(0, 7); ST.ifrom = ME.today.slice(0, 7); ST.ito2 = ME.today.slice(0, 7);
+        window.addEventListener("hashchange", route);
+        route();
+        loadAlerts(true);
+      }).catch(function (e) {
+        message("No access to the Coordinator Portal", /no Coordinator access/i.test(e.message)
+          ? "You are signed in, but Coordinator is not ticked for you. Ask a super admin to give you access on the People page."
+          : /co_me|function .* does not exist/i.test(e.message) ? "The database is not set up yet: run supabase/migrations/20261209000001_coordinator.sql in the Supabase SQL Editor." : e.message);
+      });
+    });
+  }
+  function message(title, text) {
+    $root.innerHTML = '<div class="center"><div class="card"><h2 style="margin-top:0">' + esc(title) + '</h2><p class="muted">' + esc(text) + '</p><p><a href="/">Back to the home page</a></p></div></div>';
+  }
+  var PAGES = [["candidates", "👤", "Candidates"], ["interviews", "☎", "Interviews"], ["closures", "🏁", "Closures"], ["incentives", "₹", "Incentives"]];
+  function page() { var h = location.hash.replace("#", "").split("/")[0]; return PAGES.some(function (p) { return p[0] === h; }) ? h : "candidates"; }
+  function route() {
+    GEN++;
+    var cur = page();
+    var nav = '<nav class="side"><div class="brand"><i>🧭</i><div><b>Coordinator Portal</b><small>' + esc(ME.isSuper ? "Super admin" : "Coordinator") + '</small></div></div>' +
+      PAGES.map(function (p) {
+        return '<a href="#' + p[0] + '" class="' + (p[0] === cur ? "on" : "") + '"><span>' + p[1] + '</span>' + p[2] + '<span class="bdg" id="bd_' + p[0] + '" hidden></span></a>';
+      }).join("") +
+      '<a href="#" id="nav_alerts"><span>🔔</span>Alerts</a>' +
+      '<div class="foot">' + esc(ME.name) + '<br><a href="/">Home</a> · <a href="/?signout=1">Sign out</a></div></nav>';
+    $root.innerHTML = '<div class="app">' + nav + '<div class="col"><div id="topbar"></div><main id="main"></main></div></div>';
+    topbar(); badges();
+    $("#nav_alerts").onclick = function (e) { e.preventDefault(); loadAlerts(true, true); };
+    ({ candidates: pgCandidates, interviews: pgInterviews, closures: pgClosures, incentives: pgIncentives })[cur]();
+  }
+  function main() { return $("#main"); }
+  function topbar() {
+    var t = $("#topbar"); if (!t) return;
+    t.innerHTML = APP && (APP.portals || []).length > 1 ? '<div class="topbar"><div class="seg" role="group" aria-label="Portal"><a href="/">Home</a>' +
+      ((APP.portals || []).indexOf("ttop") >= 0 ? '<a href="/ttop/">TTOP</a>' : '') + ((APP.portals || []).indexOf("callpilots") >= 0 ? '<a href="/callpilots/">Call Pilots</a>' : '') +
+      '<a class="on" aria-current="page">Coordinator</a></div><span class="grow"></span></div>' : '';
+  }
+  function badges() {
+    var set = function (id, n, title) { var b = $("#bd_" + id); if (!b) return; b.hidden = !n; b.textContent = n || ""; b.title = title; };
+    set("candidates", ALERTS && ALERTS.duplicates, "Probable duplicates");
+    set("interviews", ALERTS && ALERTS.pendingOld + ALERTS.pendingToday, "Date Pending");
+    set("closures", ALERTS && ALERTS.closuresIncomplete, "Missing Tool Drive or round");
+  }
+
+  /* ---------------- login alerts ---------------- */
+  function loadAlerts(show, force) {
+    return rpc("co_alerts").then(function (a) {
+      ALERTS = a; badges();
+      var key = "co_alerts_seen_" + ME.today, seen = false;
+      try { seen = sessionStorage.getItem(key) === "1"; sessionStorage.setItem(key, "1"); } catch (e) {}
+      var any = a.duplicates || a.pendingOld || a.missingRounds || a.closuresIncomplete;
+      if (show && (force || (!seen && any))) showAlerts(a);
+    }).catch(function (e) { if (force) toast(e.message); });
+  }
+  function showAlerts(a) {
+    var it = function (n, title, sub, href) { return '<a href="' + href + '" class="' + (n ? "" : "z") + '" data-close><div><b class="' + (n ? "err" : "ok") + '">' + nf(n) + '</b> ' + esc(title) + '<div class="muted" style="font-size:12px">' + esc(sub) + '</div></div><span>›</span></a>'; };
+    modal('<h3>Waiting for you</h3><div class="alerts">' +
+      it(a.duplicates, "Duplicate candidates", "Same name and country (written differently) or a very similar name", "#candidates/dups") +
+      it(a.pendingOld, "Date Pending from earlier dates", "Calls not saved, or incomplete, from before today", "#interviews/pending") +
+      it(a.missingRounds, "Interviews with missing earlier rounds", "Last 30 days and upcoming: Round 2 with no Round 1 on record, …", "#interviews/missing") +
+      it(a.closuresIncomplete, "Closures missing a Tool Drive person or round", "Fill them in on Closures", "#closures/incomplete") +
+      '</div><div class="row"><button class="p" data-close>OK</button></div>');
+  }
+
+  /* =============================== CANDIDATES =============================== */
+  function loadCands(force) {
+    if (CANDS && !force) return Promise.resolve(CANDS);
+    if (CANDS_P && !force) return CANDS_P;
+    CANDS_P = rpc("co_candidates").then(function (l) { CANDS = l; CANDS_P = null; return l; }, function (e) { CANDS_P = null; throw e; });
+    return CANDS_P;
+  }
+  function pgCandidates() {
+    var m = main(); m.innerHTML = '<div class="empty">Loading candidates…</div>';
+    loadCands().then(guard(function () {
+      drawCandidates();
+      var sub = location.hash.split("/")[1];
+      if (sub === "dups") { history.replaceState(null, "", "#candidates"); showDuplicates(); }
+    })).catch(guard(function (e) { m.innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; }));
+  }
+  function candFiltered() {
+    var q = C.sq(ST.cq), qn = C.nm(ST.cq);
+    return CANDS.filter(function (c) {
+      if (ST.cst === "active" && (!c.active || c.merged)) return false;
+      if (ST.cst === "inactive" && (c.active || c.merged)) return false;
+      if (ST.cst === "archived" && !c.merged) return false;
+      if (ST.cst === "all" && c.merged) return false;
+      if (ST.cpoc && String(c.poc || "") !== ST.cpoc) return false;
+      if (ST.crec && C.nm(c.rec) !== C.nm(ST.crec)) return false;
+      if (ST.cloc && C.countryKey(c.loc) !== ST.cloc) return false;
+      if (ST.ccl && (c.clients || []).indexOf(+ST.ccl) < 0) return false;
+      if (ST.cdup && !c.dup) return false;
+      if (q && C.sq(c.name).indexOf(q) < 0 && C.nm(c.email).indexOf(qn) < 0 && String(c.phone || "").replace(/\D/g, "").indexOf(qn.replace(/\D/g, "") || "x") < 0) return false;
+      return true;
+    });
+  }
+  function drawCandidates() {
+    var m = main(), L = candFiltered(), per = 50, pages = Math.max(1, Math.ceil(L.length / per));
+    if (ST.cpage >= pages) ST.cpage = 0;
+    var rows = L.slice(ST.cpage * per, ST.cpage * per + per), selN = Object.keys(ST.sel).length;
+    var locs = {}; CANDS.forEach(function (c) { var k = C.countryKey(c.loc); if (k) locs[k] = locs[k] || (c.loc || k).toUpperCase().slice(0, 18); });
+    var dupN = ALERTS ? ALERTS.duplicates : CANDS.filter(function (c) { return c.dup && !c.merged; }).length;     // pairs
+    m.innerHTML = '<div class="head"><div><h1>Candidates</h1><p>' + nf(L.length) + ' shown · ' + nf(CANDS.filter(function (c) { return !c.merged; }).length) + ' in total</p></div>' +
+      '<div class="ctl"><button id="c_dups">Duplicates' + (dupN ? ' <span class="pill bad">' + dupN + '</span>' : '') + '</button><button id="c_merges">Recent merges</button><button class="p" id="c_add">+ Add candidate</button></div></div>' +
+      '<div class="card"><div class="cb ctl">' +
+      '<input id="c_q" type="search" placeholder="Search name, email or phone" value="' + esc(ST.cq) + '" style="flex:2 1 220px">' +
+      '<select id="c_st">' + opts([["active", "Active"], ["inactive", "Inactive"], ["all", "Active + inactive"], ["archived", "Archived (merged)"]], ST.cst) + '</select>' +
+      '<select id="c_poc">' + opts(LK.members.filter(function (x) { return x.poc; }).map(function (x) { return [x.id, x.name]; }), ST.cpoc, "Technical POC: all") + '</select>' +
+      '<select id="c_rec">' + opts(LK.recruiters, ST.crec, "Recruiter POC: all") + '</select>' +
+      '<select id="c_loc">' + opts(Object.keys(locs).sort().map(function (k) { return [k, locs[k]]; }), ST.cloc, "Country: all") + '</select>' +
+      '<select id="c_cl">' + opts(LK.clients.map(function (x) { return [x.id, x.name]; }), ST.ccl, "Client: all") + '</select>' +
+      '<label class="ck"><input type="checkbox" id="c_dup"' + (ST.cdup ? " checked" : "") + '> Has a duplicate</label></div></div>' +
+      (selN ? '<div class="bulk"><b>' + selN + ' selected</b><span class="grow"></span>' +
+        '<select id="b_poc">' + pocOpts("", "Technical POC: keep") + '<option value="__none">— remove Technical POC —</option></select>' +
+        '<select id="b_rec"><option value="">Recruiter POC: keep</option>' + LK.recruiters.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join("") + '<option value="__new">Other…</option><option value="__none">— remove Recruiter POC —</option></select>' +
+        '<select id="b_st"><option value="">Status: keep</option><option value="true">Active</option><option value="false">Inactive</option></select>' +
+        '<button class="p" id="b_go">Review change</button><button id="b_clear">Clear selection</button></div>' : '') +
+      '<div class="card"><div class="scroll"><table class="resp"><thead><tr><th><input type="checkbox" id="c_all" title="Select all shown"></th><th>Name</th><th>Country</th><th>Technical POC</th><th>Recruiter POC</th><th>Status</th><th class="num">Calls</th><th>Last call</th><th>Clients</th></tr></thead><tbody>' +
+      (rows.length ? rows.map(function (c) {
+        var cls = (c.clients || []).map(clientName).filter(Boolean);
+        return '<tr class="click' + (ST.sel[c.id] ? " sel" : "") + '" data-id="' + c.id + '"><td data-l="Select"><input type="checkbox" class="c_ck" data-id="' + c.id + '"' + (ST.sel[c.id] ? " checked" : "") + (c.merged ? " disabled" : "") + '></td>' +
+          '<td data-l="Name"><b>' + esc(c.name) + '</b>' + (c.dup ? ' <span class="pill bad">duplicate?</span>' : '') + (c.merged ? ' <span class="pill mute">merged into #' + c.merged + '</span>' : '') + '<div class="muted" style="font-size:12px">#' + c.id + (c.email ? " · " + esc(c.email) : "") + '</div></td>' +
+          '<td data-l="Country">' + esc(c.loc || "—") + '</td><td data-l="Technical POC">' + esc(memberName(c.poc) || "—") + '</td><td data-l="Recruiter POC">' + esc(c.rec || "—") + '</td>' +
+          '<td data-l="Status">' + (c.merged ? '<span class="pill mute">Archived</span>' : c.active ? '<span class="pill ok">Active</span>' : '<span class="pill mute">Inactive</span>') + '</td>' +
+          '<td data-l="Calls" class="num">' + c.n + '</td><td data-l="Last call">' + (c.last ? C.fmtDate(c.last) : "—") + '</td>' +
+          '<td data-l="Clients">' + esc(cls.slice(0, 2).join(", ")) + (cls.length > 2 ? ' <span class="muted">+' + (cls.length - 2) + '</span>' : '') + '</td></tr>';
+      }).join("") : '<tr><td colspan="9" class="empty">No candidates match.</td></tr>') +
+      '</tbody></table></div>' + (pages > 1 ? '<div class="pager"><button class="sm" id="pg_p"' + (ST.cpage ? "" : " disabled") + '>‹ Previous</button><span class="muted">Page ' + (ST.cpage + 1) + ' of ' + pages + '</span><button class="sm" id="pg_n"' + (ST.cpage < pages - 1 ? "" : " disabled") + '>Next ›</button></div>' : '') + '</div>';
+    var redraw = function () { drawCandidates(); };
+    $("#c_q").oninput = function () { ST.cq = this.value; ST.cpage = 0; var p = this.selectionStart; redraw(); var q = $("#c_q"); q.focus(); try { q.setSelectionRange(p, p); } catch (e) {} };
+    [["c_st", "cst"], ["c_poc", "cpoc"], ["c_rec", "crec"], ["c_loc", "cloc"], ["c_cl", "ccl"]].forEach(function (x) { $("#" + x[0]).onchange = function () { ST[x[1]] = this.value; ST.cpage = 0; redraw(); }; });
+    $("#c_dup").onchange = function () { ST.cdup = this.checked; ST.cpage = 0; redraw(); };
+    if ($("#pg_p")) { $("#pg_p").onclick = function () { ST.cpage--; redraw(); }; $("#pg_n").onclick = function () { ST.cpage++; redraw(); }; }
+    $("#c_all").onchange = function () { var on = this.checked; rows.forEach(function (c) { if (c.merged) return; if (on) ST.sel[c.id] = 1; else delete ST.sel[c.id]; }); redraw(); };
+    $$(".c_ck").forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); if (b.checked) ST.sel[b.dataset.id] = 1; else delete ST.sel[b.dataset.id]; redraw(); }; });
+    $$("tr.click").forEach(function (tr) { tr.onclick = function (e) { if (e.target.closest("input")) return; showCandidate(+tr.dataset.id); }; });
+    $("#c_add").onclick = function () { addCandidate(); };
+    $("#c_dups").onclick = showDuplicates;
+    $("#c_merges").onclick = showMerges;
+    if (selN) {
+      $("#b_clear").onclick = function () { ST.sel = {}; redraw(); };
+      $("#b_rec").onchange = function () { if (this.value === "__new") { var v = prompt("Recruiter POC name"); if (v) { var o = document.createElement("option"); o.value = o.textContent = v.trim(); this.insertBefore(o, this.firstChild.nextSibling); this.value = v.trim(); } else this.value = ""; } };
+      $("#b_go").onclick = function () { bulkReview(); };
+    }
+  }
+  function bulkReview() {
+    var p = {}, poc = $("#b_poc").value, rec = $("#b_rec").value, st = $("#b_st").value, ids = Object.keys(ST.sel).map(Number);
+    if (poc) p.technical_poc_id = poc === "__none" ? "" : poc;
+    if (rec) p.marketing_poc = rec === "__none" ? "" : rec;
+    if (st) p.active = st === "true";
+    if (!Object.keys(p).length) return toast("Choose what to change first");
+    rpc("co_bulk_candidates", { p_ids: ids, p: p, p_dry: true }).then(function (r) {
+      var what = [p.technical_poc_id != null ? "Technical POC → " + (memberName(p.technical_poc_id) || "none") : "", p.marketing_poc != null ? "Recruiter POC → " + (p.marketing_poc || "none") : "", p.active != null ? "Status → " + (p.active ? "Active" : "Inactive") : ""].filter(Boolean);
+      var d = modal('<h3>Bulk edit</h3><p><b>' + r.count + '</b> of ' + ids.length + ' selected candidate' + (ids.length === 1 ? "" : "s") + ' will change' + (r.count < ids.length ? ' (the others already have these values)' : '') + ':</p><ul>' +
+        what.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul>' + (p.technical_poc_id != null ? '<div class="note">Unpaid Technical POC incentives of these candidates move to the new POC, as in TTOP.</div>' : '') +
+        '<p class="muted">Each change is written to the candidate\'s history.</p><div class="row"><button data-close>Cancel</button><button class="p" id="bk_ok"' + (r.count ? "" : " disabled") + '>Change ' + r.count + '</button></div>');
+      $("#bk_ok", d).onclick = function () {
+        busy(this, rpc("co_bulk_candidates", { p_ids: ids, p: p, p_dry: false })).then(function (x) { d.close(); ST.sel = {}; toast(x.count + " candidate(s) changed"); return loadCands(true); }).then(drawCandidates).catch(function (e) { toast(e.message); });
+      };
+    }).catch(function (e) { toast(e.message); });
+  }
+  function candForm(c) {
+    c = c || {};
+    return '<div class="g2"><div><label>Name</label><input id="f_name" value="' + esc(c.name) + '"></div><div><label>Country / location</label><input id="f_loc" value="' + esc(c.location || c.loc || "") + '" list="dl_loc"></div>' +
+      '<div><label>Phone</label><input id="f_phone" value="' + esc(c.phone) + '"></div><div><label>Email</label><input id="f_email" value="' + esc(c.email) + '"></div>' +
+      '<div><label>Technical POC</label><select id="f_poc">' + pocOpts(c.technical_poc_id || c.poc || "") + '</select></div>' +
+      '<div><label>Recruiter POC</label><input id="f_rec" list="dl_rec" value="' + esc(c.marketing_poc || c.rec || "") + '"></div></div>' +
+      '<datalist id="dl_loc"><option>UK</option><option>Ireland</option><option>USA</option><option>Canada</option><option>Australia</option><option>UAE</option></datalist>' +
+      '<datalist id="dl_rec">' + LK.recruiters.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join("") + '</datalist>';
+  }
+  var readCand = function (d) { return { name: $("#f_name", d).value.trim(), location: $("#f_loc", d).value.trim(), phone: $("#f_phone", d).value.trim(), email: $("#f_email", d).value.trim(), technical_poc_id: $("#f_poc", d).value, marketing_poc: $("#f_rec", d).value.trim() }; };
+  function dupCheckBox(d, then) {
+    var box = $("#f_chk", d), v = readCand(d);
+    if (!v.name) { box.innerHTML = ""; return Promise.resolve(null); }
+    return rpc("co_check_candidate", { p_name: v.name, p_location: v.location || null, p_phone: v.phone || null, p_email: v.email || null }).then(function (r) {
+      box.innerHTML = (r.exact.length ? '<div class="badbox"><b>Already in the portal:</b> ' + r.exact.map(function (x) { return '<button class="link" data-open="' + x.id + '">' + esc(x.name) + ' (' + esc(x.loc || "no country") + ') #' + x.id + '</button>'; }).join(", ") + '. Use that record instead.</div>' : '') +
+        (r.probable.length ? '<div class="warnbox"><b>Probably the same person:</b><br>' + r.probable.map(function (x) { return '<button class="link" data-open="' + x.id + '">' + esc(x.name) + ' (' + esc(x.loc || "no country") + ') #' + x.id + '</button> <span class="muted">' + esc(x.why) + '</span>'; }).join("<br>") + '</div>' : '');
+      $$("[data-open]", box).forEach(function (b) { b.onclick = function () { d.close(); showCandidate(+b.dataset.open); }; });
+      if (then) then(r);
+      return r;
+    });
+  }
+  function addCandidate(prefill, done) {
+    var d = modal('<h3>Add candidate</h3>' + candForm(prefill) + '<div id="f_chk"></div><div class="row"><button data-close>Cancel</button><button class="p" id="f_save">Add candidate</button></div>', "mid");
+    ["#f_name", "#f_loc", "#f_phone", "#f_email"].forEach(function (s) { $(s, d).addEventListener("change", function () { dupCheckBox(d); }); });
+    if (prefill && prefill.name) dupCheckBox(d);
+    $("#f_save", d).onclick = function () {
+      var b = this, v = readCand(d);
+      if (!v.name) return toast("Enter the name");
+      busy(b, dupCheckBox(d).then(function (r) {
+        if (r && r.exact.length) throw new Error("Already in the portal: " + r.exact[0].name + " (#" + r.exact[0].id + ")");
+        if (r && r.probable.length && !confirm("This may be the same person as " + r.probable.map(function (x) { return x.name + " #" + x.id; }).join(", ") + ". Add a new record anyway?")) throw new Error("");
+        return rpc("co_add_candidate", { p: v });
+      })).then(function (x) { d.close(); toast("Added " + x.name); return loadCands(true).then(function () { if (done) done(x); else drawCandidates(); }); })
+        .catch(function (e) { if (e.message) toast(e.message); });
+    };
+  }
+
+  var ENT = { candidates: "Candidate", interviews: "Interview", closers: "Closure", incentives: "Incentive" };
+  var FIELD = { name: "name", location: "country", phone: "phone", email: "email", technical_poc_id: "Technical POC", marketing_poc: "Recruiter POC", active: "active",
+    tool_drive: "Tool Drive", tool_drive_member_id: "Tool Drive person", interview_status: "status", interview_date: "date", interview_time: "time", round: "round", client_id: "client",
+    recipient_name: "person", amount: "amount", event_date: "date", status: "status", candidate_id: "candidate", placement_status: "placement", backfilled: "backfilled", merged_into: "merged into" };
+  function fmtVal(k, v) {
+    if (v == null || v === "") return "—";
+    if (k === "technical_poc_id" || k === "tool_drive_member_id" || k === "recipient_member_id") return memberName(v) || "#" + v;
+    if (k === "client_id") return clientName(v) || "#" + v;
+    if (Array.isArray(v)) return v.join(", ");
+    return String(v);
+  }
+  function logLine(a) {
+    var ch = a.changes || {}, what;
+    if (a.action === "merge") what = ch.merged ? "Merged <b>" + esc(ch.merged[1]) + "</b> (#" + ch.merged[0] + ") into this record" : "Merged into <b>" + esc(ch.merged_into[1]) + "</b> (#" + ch.merged_into[0] + ")";
+    else if (a.action === "unmerge") what = "Merge undone";
+    else if (a.action === "insert") what = (ENT[a.entity] || a.entity) + " added" + (a.entity === "interviews" ? ": " + esc(ch.round || "") + " · " + esc(clientName(ch.client_id)) + " · " + esc(ch.interview_date || "Date Pending") + (ch.backfilled ? " (Backfilled)" : "") :
+      a.entity === "incentives" ? ": " + esc(ch.round_label) + " · " + esc(ch.recipient_name || "Unassigned") + " " + C.inr(ch.amount) : a.entity === "closers" ? ": " + esc(clientName(ch.client_id)) : "");
+    else if (a.action === "delete") what = (ENT[a.entity] || a.entity) + " removed" + (a.entity === "incentives" ? ": " + esc(ch.round_label) + " · " + esc(ch.recipient_name) + " " + C.inr(ch.amount) : "");
+    else what = (ENT[a.entity] || a.entity) + (a.entity !== "candidates" ? " #" + a.id : "") + ": " + Object.keys(ch).filter(function (k) { return k !== "recipient_member_id" && k !== "import_check"; }).map(function (k) {
+      return esc(FIELD[k] || k) + " <code>" + esc(fmtVal(k, ch[k][0])) + "</code> → <code>" + esc(fmtVal(k, ch[k][1])) + "</code>";
+    }).join(", ");
+    return '<li class="' + (a.action === "merge" || a.action === "unmerge" ? "merge" : "") + '">' + what + (a.note ? ' <span class="pill mute">' + esc(a.note) + '</span>' : '') +
+      '<br><small>' + new Date(a.at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) + ' · ' + esc(a.actor || "system") + '</small></li>';
+  }
+  function showCandidate(id) {
+    var d = modal('<div class="empty">Loading…</div>', "wide");
+    rpc("co_candidate_history", { p_id: id }).then(function (h) {
+      var c = h.candidate, merged = !!c.merged_into;
+      d.innerHTML = '<h3>' + esc(c.name) + ' <span class="muted" style="font-weight:400">#' + c.id + '</span> ' + (merged ? '<span class="pill mute">Archived · merged into #' + c.merged_into + '</span>' : c.active ? '<span class="pill ok">Active</span>' : '<span class="pill mute">Inactive</span>') + '</h3>' +
+        (merged ? '<p class="muted">This record was merged. Its interviews, closures and history are on <button class="link" id="h_into">#' + c.merged_into + '</button>.</p>' :
+          candForm(c) + '<label class="ck" style="margin-top:10px"><input type="checkbox" id="f_act"' + (c.active ? " checked" : "") + '> Active</label><div id="f_chk"></div><div class="row"><button class="p" id="f_save">Save changes</button></div>') +
+        '<div class="tabs" style="margin-top:12px"><button data-t="tl" aria-pressed="true">History (' + h.log.length + ')</button><button data-t="iv">Interviews (' + h.interviews.length + ')</button><button data-t="cl">Closures (' + h.closures.length + ')</button><button data-t="in">Incentives (' + h.incentives.length + ')</button>' +
+        (h.merges.length ? '<button data-t="mg">Merges (' + h.merges.length + ')</button>' : '') + '</div><div id="h_body"></div><div class="row"><button data-close>Close</button></div>';
+      var tabs = {
+        tl: function () { return h.log.length ? '<ul class="tl">' + h.log.map(logLine).join("") + '</ul>' : '<div class="empty">Nothing recorded yet (history starts with the Coordinator Portal).</div>'; },
+        iv: function () { return tbl(["Date", "Time", "Client", "Round", "Tool Drive", "Status"], h.interviews.map(function (x) { return [C.fmtDate(x.date), x.time ? C.time12(x.time) : "—", esc(x.client), esc(x.round) + (x.backfilled ? ' <span class="pill w">Backfilled</span>' : '') + flagPills(x.flags), esc(x.td || "—"), esc(x.status) + (x.placement ? ' <span class="pill ok">' + esc(x.placement) + '</span>' : '')]; })); },
+        cl: function () { return tbl(["Month", "Client", "Round placed", "Tool Drive", "Closure date", "Salary"], h.closures.map(function (x) { return [C.monthShort(String(x.month).slice(0, 7)), esc(x.client), esc(x.round || "—"), esc(x.td || "—"), C.fmtDate(x.date), esc(x.salary || "—")]; })); },
+        in: function () { return tbl(["Date", "Client", "Incentive", "Person", "Amount", "Status"], h.incentives.map(function (x) { return [C.fmtDate(x.date), esc(x.client), esc(x.label) + '<div class="muted" style="font-size:12px">' + esc(x.type) + '</div>', esc(x.who || "Unassigned"), C.inr(x.amount), esc(x.status)]; })); },
+        mg: function () { return tbl(["When", "Merged", "Into", "By", ""], h.merges.map(function (x) { return [new Date(x.at).toLocaleString("en-GB"), esc(x.fromName || "#" + x.from) + " #" + x.from, "#" + x.into, esc(x.by), x.undone ? '<span class="pill mute">undone</span>' : '']; })); }
+      };
+      var show = function (k) { $$("[data-t]", d).forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.t === k); }); $("#h_body", d).innerHTML = tabs[k](); };
+      $$("[data-t]", d).forEach(function (b) { b.onclick = function () { show(b.dataset.t); }; });
+      show("tl");
+      $$("[data-close]", d).forEach(function (b) { b.onclick = function () { d.close(); }; });
+      if (merged) { $("#h_into", d).onclick = function () { d.close(); showCandidate(c.merged_into); }; return; }
+      $("#f_save", d).onclick = function () {
+        var v = readCand(d); v.active = $("#f_act", d).checked;
+        busy(this, rpc("co_update_candidate", { p_id: id, p: v })).then(function () { d.close(); toast("Saved"); return loadCands(true); }).then(function () { if (page() === "candidates") drawCandidates(); }).catch(function (e) { toast(e.message); });
+      };
+    }).catch(function (e) { d.innerHTML = '<div class="badbox">' + esc(e.message) + '</div><div class="row"><button onclick="this.closest(\'dialog\').close()">Close</button></div>'; });
+  }
+  function tbl(head, rows) {
+    return rows.length ? '<div class="scroll"><table class="resp"><thead><tr>' + head.map(function (h) { return '<th>' + h + '</th>'; }).join("") + '</tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr>' + r.map(function (v, i) { return '<td data-l="' + esc(head[i]) + '">' + v + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table></div>' : '<div class="empty">Nothing yet.</div>';
+  }
+
+  /* ---------- duplicates and merge ---------- */
+  function showDuplicates() {
+    var d = modal('<h3>Probable duplicate candidates</h3><div id="dp" class="empty">Checking…</div><div class="row"><button data-close>Close</button></div>', "wide");
+    Promise.all([rpc("co_duplicates"), loadCands()]).then(function (a) {
+      var L = a[0];
+      var cd = function (id) { return candById(id) || { id: id, name: "#" + id }; };
+      $("#dp", d).className = "";
+      $("#dp", d).innerHTML = L.length ? '<p class="muted">Duplicates are about candidate records, not calls: one candidate with several calls on the same day is not a duplicate.</p>' + tbl(["Record A", "Record B", "Why", ""], L.map(function (p) {
+        var A = cd(p.a), B = cd(p.b);
+        var one = function (x) { return '<b>' + esc(x.name) + '</b> #' + x.id + '<div class="muted" style="font-size:12px">' + esc(x.loc || "no country") + ' · ' + (x.n || 0) + ' calls · POC ' + esc(memberName(x.poc) || "—") + '</div>'; };
+        return [one(A), one(B), p.reasons.map(function (r) { return '<span class="pill ' + (p.strong ? "bad" : "w") + '">' + esc(r) + '</span>'; }).join(""),
+          '<button class="sm p" data-m="' + p.a + ',' + p.b + '">Merge…</button> <button class="sm" data-n="' + p.a + ',' + p.b + '">Not the same</button>'];
+      })) : '<div class="empty">No probable duplicates. 🎉</div>';
+      $$("[data-m]", d).forEach(function (b) { b.onclick = function () { var x = b.dataset.m.split(","); d.close(); mergeScreen(+x[0], +x[1]); }; });
+      $$("[data-n]", d).forEach(function (b) { b.onclick = function () { var x = b.dataset.n.split(","); busy(b, rpc("co_not_duplicate", { p_a: +x[0], p_b: +x[1] })).then(function () { b.closest("tr").remove(); toast("Marked as two different people"); loadCands(true); loadAlerts(false); }).catch(function (e) { toast(e.message); }); }; });
+    }).catch(function (e) { $("#dp", d).innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
+  }
+  function mergeScreen(a, b) {
+    var A = candById(a), B = candById(b);
+    if (!A || !B) return toast("Candidate not found");
+    var S = {}, other = function (x) { return x.id === A.id ? B : A; };
+    var setPrim = function (id) { var P = id === A.id ? A : B, O = other(P); S.prim = P.id; S.poc = P.poc || !O.poc ? P.id : O.id; S.rec = P.rec || !O.rec ? P.id : O.id; };
+    setPrim((B.n || 0) > (A.n || 0) ? B.id : A.id);
+    var d = modal('<h3>Merge two candidate records</h3><p class="muted">Pick the record that stays (primary). Interviews, closures and history move to it; the other is archived, not deleted. Incentives already earned never change. You can unmerge within 7 days.</p><div class="cmp" id="mg_c"></div><div id="mg_prev"></div><div class="row"><button data-close>Cancel</button><button id="mg_check">Preview</button><button class="p" id="mg_go" disabled>Merge</button></div>', "wide");
+    var reset = function () { $("#mg_go", d).disabled = true; $("#mg_prev", d).innerHTML = ""; };
+    var draw = function () {
+      $("#mg_c", d).innerHTML = [A, B].map(function (x) {
+        return '<div class="card"><div class="cb"><label class="ck"><input type="radio" name="mg_p" value="' + x.id + '"' + (x.id === S.prim ? " checked" : "") + '> <b>Keep this record (primary)</b></label>' +
+          '<div style="font-size:18px;font-weight:800">' + esc(x.name) + ' <span class="muted" style="font-size:13px">#' + x.id + '</span></div>' +
+          '<div class="muted">' + esc(x.loc || "no country") + ' · ' + esc(x.email || "no email") + ' · ' + esc(x.phone || "no phone") + '</div><div class="muted">' + (x.n || 0) + ' calls · last ' + (x.last ? C.fmtDate(x.last) : "—") + '</div>' +
+          '<label class="ck"><input type="radio" name="mg_poc" value="' + x.id + '"' + (x.id === S.poc ? " checked" : "") + '> Technical POC: <b>' + esc(memberName(x.poc) || "none") + '</b></label>' +
+          '<label class="ck"><input type="radio" name="mg_rec" value="' + x.id + '"' + (x.id === S.rec ? " checked" : "") + '> Recruiter POC: <b>' + esc(x.rec || "none") + '</b></label></div></div>';
+      }).join("");
+      $$("[name=mg_p]", d).forEach(function (r) { r.onchange = function () { setPrim(+r.value); reset(); draw(); }; });
+      $$("[name=mg_poc]", d).forEach(function (r) { r.onchange = function () { S.poc = +r.value; reset(); }; });
+      $$("[name=mg_rec]", d).forEach(function (r) { r.onchange = function () { S.rec = +r.value; reset(); }; });
+    };
+    draw();
+    var args = function (dry) {
+      var into = S.prim, from = S.prim === A.id ? B.id : A.id;
+      return { p_from: from, p_into: into, p_keep: { technical_poc_id: S.poc === from ? "from" : "into", marketing_poc: S.rec === from ? "from" : "into" }, p_dry: dry };
+    };
+    $("#mg_check", d).onclick = function () {
+      busy(this, rpc("co_merge_candidates", args(true))).then(function (r) {
+        var mv = Object.keys(r.moved || {}).map(function (k) { return r.moved[k] + " " + k.replace(/^public\./, "").replace(/_/g, " "); });
+        $("#mg_prev", d).innerHTML = '<div class="note"><b>' + esc(r.from.name) + '</b> (#' + r.from.id + ') → <b>' + esc(r.into.name) + '</b> (#' + r.into.id + ')<br>Moves: ' + esc(mv.join(", ") || "nothing") +
+          (r.duplicates.length ? '<br>' + r.duplicates.length + ' call(s) recorded under both: one copy stays, the other is set to Cancelled (not deleted).' : '') +
+          (r.twice.length ? '<br>' + r.twice.length + ' incentive(s) recorded twice for the same person: kept once.' : '') + '</div>' +
+          (r.blocked.length ? '<div class="badbox"><b>Cannot merge yet:</b> ' + r.blocked.map(function (x) { return x.kind === "incentive" ? esc(x.label) + " is paid to different people (" + esc((x.who || []).join(" / ")) + ")" : "a " + x.kind + " exists under both records"; }).join("; ") + '. Fix it by hand first.</div>' : '');
+        $("#mg_go", d).disabled = r.blocked.length > 0;
+      }).catch(function (e) { toast(e.message); });
+    };
+    $("#mg_go", d).onclick = function () {
+      busy(this, rpc("co_merge_candidates", args(false))).then(function (r) {
+        if (r.dry) throw new Error("Not merged: " + (r.blocked.length ? "fix the blocked items first" : "try again"));
+        d.close(); toast("Merged into " + r.into.name + ". Unmerge is possible for 7 days (Recent merges)."); ST.sel = {};
+        return loadCands(true).then(function () { loadAlerts(false); if (page() === "candidates") drawCandidates(); });
+      }).catch(function (e) { toast(e.message); });
+    };
+  }
+  function showMerges() {
+    var d = modal('<h3>Recent merges</h3><div id="rm" class="empty">Loading…</div><div class="row"><button data-close>Close</button></div>', "mid");
+    rpc("co_recent_merges").then(function (L) {
+      $("#rm", d).className = "";
+      $("#rm", d).innerHTML = tbl(["When", "Merged", "Into", "By", ""], L.map(function (m) {
+        return [new Date(m.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), esc(m.fromName) + " #" + m.from, esc(m.intoName || "") + " #" + m.into, esc(m.by),
+          m.undone ? '<span class="pill mute">undone</span>' : m.canUndo ? '<button class="sm d" data-u="' + m.id + '">Unmerge</button>' : '<span class="muted">over 7 days</span>'];
+      }));
+      $$("[data-u]", d).forEach(function (b) { b.onclick = function () {
+        if (!confirm("Undo this merge? The archived record comes back with its interviews, closures and incentives.")) return;
+        busy(b, rpc("co_unmerge", { p_merge: +b.dataset.u })).then(function () { toast("Merge undone"); d.close(); return loadCands(true); }).then(function () { if (page() === "candidates") drawCandidates(); }).catch(function (e) { toast(e.message); });
+      }; });
+    }).catch(function (e) { $("#rm", d).innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
+  }
+
+  /* =============================== INTERVIEWS =============================== */
+  var PEND = null;
+  function pgInterviews() {
+    var sub = location.hash.split("/")[1];
+    if (sub) { ST.itab = { pending: "pending", missing: "missing", import: "import" }[sub] || "day"; history.replaceState(null, "", "#interviews"); }
+    var m = main(), pc = ALERTS ? ALERTS.pendingOld + ALERTS.pendingToday : 0;
+    m.innerHTML = '<div class="head"><div><h1>Interviews</h1><p>Added on the day, with the Tool Drive list. Times are IST; a call before 6:00 AM belongs to the evening list of the day before.</p></div><div class="ctl"><button class="p" id="i_add">+ Add interview</button></div></div>' +
+      '<div class="tabs">' + [["day", "Day list"], ["pending", "Date Pending"], ["missing", "Missing earlier rounds"], ["import", "Paste & Import"]].map(function (t) {
+        return '<button data-it="' + t[0] + '" aria-pressed="' + (ST.itab === t[0]) + '">' + t[1] + (t[0] === "pending" && pc ? '<span class="n">' + pc + '</span>' : t[0] === "missing" && ALERTS && ALERTS.missingRounds ? '<span class="n">' + ALERTS.missingRounds + '</span>' : '') + '</button>';
+      }).join("") + '</div><div id="i_body"></div>';
+    $$("[data-it]").forEach(function (b) { b.onclick = function () { ST.itab = b.dataset.it; pgInterviews(); }; });
+    $("#i_add").onclick = function () { addInterview({ date: ST.idate }); };
+    loadCands().then(guard(function () { ({ day: ivDay, pending: ivPending, missing: ivMissing, import: ivImport })[ST.itab](); }));
+  }
+  function ivRow(x, extra) {
+    var td = x.td ? esc(x.td) : '<span class="pill w">Unassigned</span>';
+    return '<tr class="click" data-iv="' + x.id + '"><td data-l="Time"><b>' + (x.time ? C.time12(x.time) : "—") + '</b>' + (x.date && C.afterMidnight(x.time) ? '<div class="muted" style="font-size:11px">' + C.fmtDate(C.addDays(x.date, 1)) + ' (after midnight)</div>' : '') + (extra && x.date ? '<div class="muted" style="font-size:11px">' + C.fmtDate(x.date) + '</div>' : '') + '</td>' +
+      '<td data-l="Candidate"><b>' + esc(x.candName) + '</b>' + (x.loc ? ' <span class="muted">(' + esc(x.loc) + ')</span>' : '') + '</td><td data-l="Client">' + esc(x.clientName) + (x.role ? '<div class="muted" style="font-size:12px">' + esc(x.role) + '</div>' : '') + '</td>' +
+      '<td data-l="Type">' + esc(x.callType || "Interview") + (x.dur ? '<div class="muted" style="font-size:12px">' + x.dur + ' min</div>' : '') + '</td>' +
+      '<td data-l="Round">' + esc(x.round) + (x.backfilled ? ' <span class="pill w">Backfilled</span>' : '') + (x.missing && x.missing.length ? '<div><span class="pill bad">missing ' + esc(x.missing.join(", ")) + '</span></div>' : '') + '</td>' +
+      '<td data-l="Team">' + esc(x.team || "—") + '</td><td data-l="Tool Drive">' + td + '</td><td data-l="Flags">' + flagPills(x.flags) + '</td>' +
+      '<td data-l="Status"><span class="pill ' + (x.status === "Completed" ? "ok" : x.status === "Cancelled" ? "bad" : x.status === "Date Pending" ? "w" : x.status === "Rescheduled" ? "mute" : "") + '">' + esc(x.status) + '</span>' + (x.placement ? ' <span class="pill ok">' + esc(x.placement) + '</span>' : '') + '</td></tr>';
+  }
+  var IVHEAD = '<thead><tr><th>Time (IST)</th><th>Candidate</th><th>Client / role</th><th>Type</th><th>Round</th><th>Team</th><th>Tool Drive</th><th>Flags</th><th>Status</th></tr></thead>';
+  function bindIvRows(list, reload) { $$("tr[data-iv]").forEach(function (tr) { tr.onclick = function () { editInterview(list.find(function (x) { return x.id == tr.dataset.iv; }), reload); }; }); }
+  function ivDay() {
+    var b = $("#i_body"), to = ST.ito || ST.idate;
+    b.innerHTML = '<div class="card"><div class="cb ctl"><label class="muted">From</label><input type="date" id="d_from" value="' + ST.idate + '"><label class="muted">to</label><input type="date" id="d_to" value="' + (ST.ito || "") + '" placeholder="same day">' +
+      '<button class="sm" id="d_prev">‹ Day</button><button class="sm" id="d_today">Today</button><button class="sm" id="d_next">Day ›</button>' +
+      '<select id="d_st">' + opts(["Scheduled", "Completed", "Date Pending", "Cancelled", "Rescheduled"], ST.ist, "Status: all") + '</select><input type="search" id="d_q" placeholder="Candidate, client, Tool Drive" value="' + esc(ST.iq) + '"></div></div><div class="card" id="d_list"><div class="empty">Loading…</div></div>';
+    var go = function () { ivDay(); };
+    $("#d_from").onchange = function () { ST.idate = this.value || ME.today; go(); };
+    $("#d_to").onchange = function () { ST.ito = this.value; go(); };
+    $("#d_prev").onclick = function () { ST.idate = C.addDays(ST.idate, -1); ST.ito = ""; go(); };
+    $("#d_next").onclick = function () { ST.idate = C.addDays(ST.idate, 1); ST.ito = ""; go(); };
+    $("#d_today").onclick = function () { ST.idate = ME.today; ST.ito = ""; go(); };
+    $("#d_st").onchange = function () { ST.ist = this.value; go(); };
+    rpc("co_interviews", { p_from: ST.idate, p_to: to < ST.idate ? ST.idate : to, p_status: ST.ist || null }).then(guard(function (L) {
+      var draw = function () {
+        var q = C.nm(ST.iq), R = L.filter(function (x) { return !q || C.nm([x.candName, x.clientName, x.td, x.role, x.team].join(" ")).indexOf(q) >= 0; });
+        var byTeam = {}; R.forEach(function (x) { var t = x.team || "No team"; byTeam[t] = (byTeam[t] || 0) + 1; });
+        $("#d_list").innerHTML = '<div class="ch"><div><b>' + (to > ST.idate ? C.fmtDate(ST.idate) + " – " + C.fmtDate(to) : C.fmtDate(ST.idate)) + '</b><small>' + R.length + ' call(s)' + (Object.keys(byTeam).length ? ' · ' + Object.keys(byTeam).map(function (t) { return esc(t) + " " + byTeam[t]; }).join(" · ") : '') + ' · unassigned ' + R.filter(function (x) { return !x.td; }).length + '</small></div></div>' +
+          (R.length ? '<div class="scroll"><table class="resp">' + IVHEAD + '<tbody>' + R.map(function (x) { return ivRow(x, to > ST.idate); }).join("") + '</tbody></table></div>' : '<div class="empty">No calls. Use “+ Add interview” or Paste & Import.</div>');
+        bindIvRows(R, ivDay);
+      };
+      $("#d_q").oninput = function () { ST.iq = this.value; draw(); };
+      draw();
+    })).catch(function (e) { $("#d_list").innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
+  }
+  function ivPending() {
+    var b = $("#i_body"); b.innerHTML = '<div class="empty">Loading…</div>';
+    Promise.all([rpc("co_pending_list"), rpc("co_interviews", { p_from: null, p_to: null, p_status: "Date Pending" })]).then(guard(function (a) {
+      var Q = a[0], I = a[1];
+      PEND = Q;
+      b.innerHTML = '<div class="kpis"><div class="kpi"><span>Date Pending lines</span><b class="' + (Q.length ? "err" : "ok") + '">' + Q.length + '</b></div><div class="kpi"><span>from earlier dates</span><b>' + Q.filter(function (q) { return q.date < ME.today; }).length + '</b></div><div class="kpi"><span>Interviews waiting for a date</span><b>' + I.length + '</b></div></div>' +
+        '<div class="card"><div class="ch"><div><b>Tool Drive list lines not saved</b><small>Details missing, record not listed, or not saved on the day. Complete each one, or dismiss it.</small></div></div>' +
+        (Q.length ? '<div class="scroll"><table class="resp"><thead><tr><th>List date</th><th>Time</th><th>Candidate</th><th>Team</th><th>Tool Drive</th><th>Why</th><th></th></tr></thead><tbody>' + Q.map(function (q) {
+          return '<tr><td data-l="List date">' + C.fmtDate(q.date) + (q.date < ME.today ? ' <span class="pill bad">earlier</span>' : '') + '</td><td data-l="Time">' + (q.time ? C.time12(q.time) : "—") + '</td><td data-l="Candidate"><b>' + esc(q.name) + '</b>' + (q.country ? ' (' + esc(q.country) + ')' : '') + flagPills(q.flags) + '</td>' +
+            '<td data-l="Team">' + esc(q.team || "—") + '</td><td data-l="Tool Drive">' + esc(q.td || "—") + '</td><td data-l="Why"><span class="pill w">' + esc(q.reason) + '</span></td>' +
+            '<td><button class="sm p" data-cp="' + q.id + '">Complete</button> <button class="sm" data-dm="' + q.id + '">Dismiss</button></td></tr>';
+        }).join("") + '</tbody></table></div>' : '<div class="empty">Nothing pending. 🎉</div>') + '</div>' +
+        '<div class="card"><div class="ch"><div><b>Interviews waiting for a date (Date Pending)</b><small>Open one to set the date and time.</small></div></div>' +
+        (I.length ? '<div class="scroll"><table class="resp">' + IVHEAD + '<tbody>' + I.map(function (x) { return ivRow(x, true); }).join("") + '</tbody></table></div>' : '<div class="empty">None.</div>') + '</div>';
+      $$("[data-cp]").forEach(function (x) { x.onclick = function () {
+        var q = Q.find(function (y) { return y.id == x.dataset.cp; }), f = C.findCandidate(q.name, q.country, CANDS);
+        addInterview({ pending: q, candidate: q.candidateId ? candById(q.candidateId) : f.exact, newName: q.name, country: q.country, date: q.date, time: q.time, team: q.team, td: q.tdId, flags: q.flags });
+      }; });
+      $$("[data-dm]").forEach(function (x) { x.onclick = function () { var n = prompt("Dismiss this line? Optional note:"); if (n === null) return; busy(x, rpc("co_pending_dismiss", { p_id: +x.dataset.dm, p_note: n })).then(function () { loadAlerts(false); ivPending(); }).catch(function (e) { toast(e.message); }); }; });
+      bindIvRows(I, ivPending);
+    })).catch(function (e) { b.innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
+  }
+  function ivMissing() {
+    var b = $("#i_body"); b.innerHTML = '<div class="empty">Loading…</div>';
+    rpc("co_interviews", { p_from: C.addDays(ME.today, -30), p_to: C.addDays(ME.today, 60), p_status: "Missing rounds" }).then(guard(function (L) {
+      b.innerHTML = '<div class="card"><div class="ch"><div><b>Calls whose earlier rounds are not on record</b><small>Last 30 days and upcoming. Add the missing rounds as Backfilled: history only, they earn no incentive.</small></div></div>' +
+        (L.length ? '<div class="scroll"><table class="resp">' + IVHEAD.replace("<th>Status</th>", "<th>Status</th><th></th>") + '<tbody>' + L.map(function (x) { return ivRow(x, true).replace(/<\/tr>$/, '<td><button class="sm p" data-bf="' + x.id + '">Add missing rounds</button></td></tr>'); }).join("") + '</tbody></table></div>' : '<div class="empty">Every call has its earlier rounds. 🎉</div>') + '</div>';
+      bindIvRows(L, ivMissing);
+      $$("[data-bf]").forEach(function (x) { x.onclick = function (e) { e.stopPropagation(); var iv = L.find(function (y) { return y.id == x.dataset.bf; }); backfillDialog(iv.cand, iv.clientName, iv.missing, function () { loadAlerts(false); ivMissing(); }); }; });
+    })).catch(function (e) { b.innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
+  }
+  /* earlier rounds that are not on record: date, time and Tool Drive person of each, saved as Backfilled */
+  function backfillRowsHtml(missing) {
+    return missing.map(function (r, i) {
+      return '<div class="card"><div class="cb"><b>' + esc(r) + '</b> <span class="pill w">Backfilled · no incentive</span><div class="g3"><div><label>Date (needed)</label><input type="date" data-bfd="' + i + '"></div><div><label>Time (IST)</label><input type="time" data-bft="' + i + '"></div>' +
+        '<div><label>Tool Drive person</label><select data-bfp="' + i + '">' + memberOpts("", "— not known —") + '</select></div></div></div></div>';
+    }).join("");
+  }
+  function readBackfill(d, missing, base) {
+    return missing.map(function (r, i) {
+      var t = $("[data-bft='" + i + "']", d).value;
+      return Object.assign({}, base, { key: "bf" + i, round: r, date: $("[data-bfd='" + i + "']", d).value || null, time: t || "12:00", notes: t ? "" : "Time not known",
+        td_member_id: $("[data-bfp='" + i + "']", d).value || null, backfilled: true, flags: [], pending_id: null, call_type: "Interview" });
+    });
+  }
+  function backfillDialog(candId, client, missing, done) {
+    var c = candById(candId) || { name: "#" + candId };
+    var d = modal('<h3>Earlier rounds for ' + esc(c.name) + ' · ' + esc(client) + '</h3><p class="muted">These rounds are not on record. Enter what you know; they are saved as Backfilled (history only, no incentive).</p>' + backfillRowsHtml(missing) +
+      '<div class="row"><button data-close>Cancel</button><button class="p" id="bf_ok">Save ' + missing.length + ' round(s)</button></div>', "mid");
+    $("#bf_ok", d).onclick = function () {
+      var rows = readBackfill(d, missing, { candidate_id: candId, client: client }).filter(function (x) { return x.date; });
+      if (!rows.length) return toast("Enter the date of at least one round");
+      busy(this, rpc("co_save_interviews", { p_rows: rows })).then(function (r) {
+        var bad = r.filter(function (x) { return !x.ok; });
+        if (bad.length) return toast(bad.map(function (x) { return x.error; }).join("; "));
+        d.close(); toast("Saved " + r.length + " Backfilled round(s)"); if (done) done();
+      }).catch(function (e) { toast(e.message); });
+    };
+  }
+
+  /* ---------- add one interview (also: Complete from Date Pending) ---------- */
+  function addInterview(o) {
+    o = o || {};
+    var cand = o.candidate || null;
+    var d = modal('<h3>' + (o.pending ? "Complete Date Pending line" : "Add interview") + '</h3>' +
+      (o.pending ? '<div class="note">' + esc(o.pending.raw || o.pending.name) + '</div>' : '') +
+      '<div class="g3"><div style="grid-column:span 2"><label>1. Candidate</label><input id="a_cand" list="dl_cand" placeholder="Type a name" value="' + esc(cand ? cand.name : o.newName || "") + '" autocomplete="off"><div id="a_cinfo" class="muted" style="font-size:12px;margin-top:4px"></div></div>' +
+      '<div><label>Country</label><input id="a_loc" value="' + esc(cand ? cand.loc || "" : o.country || "") + '"></div>' +
+      '<div style="grid-column:span 2"><label>Client</label><input id="a_client" list="dl_cl" value="' + esc(o.client || "") + '" autocomplete="off"></div>' +
+      '<div><label>Round</label><select id="a_round">' + opts(ROUNDS, o.round || "Round 1") + '</select></div></div>' +
+      '<div class="row" style="justify-content:flex-start"><button id="a_check">2. Check</button><span id="a_vres" class="muted"></span></div><div id="a_seq"></div>' +
+      '<div class="g3"><div><label>Role</label><input id="a_role" value="' + esc(o.role || "") + '"></div><div><label>Interview type</label><select id="a_type">' + opts(["Interview", "Phone Interview"], o.callType || "Interview") + '</select></div>' +
+      '<div><label>Duration (min)</label><input id="a_dur" type="number" min="5" step="5" value="' + (o.dur || 60) + '"></div>' +
+      '<div><label>Date (list day)</label><input id="a_date" type="date" value="' + esc(o.date || ME.today) + '"></div><div><label>Time (IST)</label><input id="a_time" type="time" value="' + esc(o.time || "") + '"><div id="a_tnote" class="muted" style="font-size:11px"></div></div>' +
+      '<div><label>Team</label><select id="a_team">' + opts(TEAMS(), o.team || "", "—") + '</select></div>' +
+      '<div style="grid-column:span 2"><label>3. Tool Drive person</label><select id="a_td">' + memberOpts(o.td || "", null, o.team) + '</select></div>' +
+      '<div><label>Flags</label><label class="ck"><input type="checkbox" id="a_first"' + ((o.flags || []).indexOf("first_interview") >= 0 ? " checked" : "") + '> Candidate\'s 1st interview</label></div></div>' +
+      '<label>Notes</label><input id="a_notes" value="' + esc(o.notes || "") + '">' +
+      '<datalist id="dl_cand">' + (CANDS || []).filter(function (c) { return !c.merged; }).slice(0, 3000).map(function (c) { return '<option value="' + esc(c.name) + '">' + esc(c.loc || "") + '</option>'; }).join("") + '</datalist>' +
+      '<datalist id="dl_cl">' + LK.clients.map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join("") + '</datalist>' +
+      '<div class="row"><button data-close>Cancel</button><button class="p" id="a_save">Save interview</button></div>', "mid");
+    var missing = [], checked = false, newRec = false;
+    var resolve = function () {
+      var v = $("#a_cand", d).value.trim(), f = C.findCandidate(v, $("#a_loc", d).value, CANDS);
+      cand = f.exact; newRec = !cand && !!v;
+      $("#a_cinfo", d).innerHTML = !v ? "" : cand ? '✓ #' + cand.id + ' · ' + esc(cand.loc || "no country") + ' · POC ' + esc(memberName(cand.poc) || "—") + ' · ' + (cand.n || 0) + ' calls' :
+        '<span class="err">Not in the portal.</span> Saving creates the candidate: <b>Record not listed</b>.' + (f.probable.length ? ' <span class="err">Probably: ' + f.probable.map(function (x) { return '<button class="link" data-pick="' + x.id + '">' + esc(x.name) + ' (' + esc(x.loc || "—") + ')</button>'; }).join(", ") + '</span>' : '');
+      $$("[data-pick]", d).forEach(function (b) { b.onclick = function () { var c = candById(+b.dataset.pick); $("#a_cand", d).value = c.name; $("#a_loc", d).value = c.loc || ""; resolve(); }; });
+      if (cand && !$("#a_loc", d).value) $("#a_loc", d).value = cand.loc || "";
+      checked = false; $("#a_seq", d).innerHTML = ""; $("#a_vres", d).textContent = "";
+    };
+    var tnote = function () { var t = $("#a_time", d).value, dt = $("#a_date", d).value; $("#a_tnote", d).textContent = t && C.afterMidnight(t) && dt ? "After midnight: " + C.fmtDate(C.addDays(dt, 1)) + " (on the " + C.fmtDate(dt) + " list)" : ""; };
+    $("#a_cand", d).addEventListener("change", resolve); $("#a_loc", d).addEventListener("change", resolve);
+    $("#a_client", d).addEventListener("change", function () { checked = false; $("#a_seq", d).innerHTML = ""; });
+    $("#a_round", d).addEventListener("change", function () { checked = false; $("#a_seq", d).innerHTML = ""; });
+    $("#a_time", d).addEventListener("change", tnote); $("#a_date", d).addEventListener("change", tnote);
+    $("#a_team", d).onchange = function () { var cur = $("#a_td", d).value; $("#a_td", d).innerHTML = memberOpts(cur, null, this.value); };
+    resolve(); tnote();
+    var check = function () {
+      var client = $("#a_client", d).value.trim(), round = $("#a_round", d).value;
+      if (!$("#a_cand", d).value.trim() || !client) { toast("Choose the candidate and the client"); return Promise.reject(new Error("")); }
+      if (!cand) { missing = round === "Final" ? ["Round 1"] : Array.from({ length: Math.max(0, C.rankOf(round) - 1) }, function (_, i) { return "Round " + (i + 1); }); return Promise.resolve(showSeq([], client, round)); }
+      return rpc("co_candidate_rounds", { p_cand: cand.id, p_client_name: client, p_round: round }).then(function (r) { missing = r.missing || []; return showSeq(r.calls, client, round); });
+    };
+    var showSeq = function (calls, client, round) {
+      checked = true;
+      var same = calls.filter(function (x) { return x.round === round && ["Cancelled", "Rescheduled"].indexOf(x.status) < 0; });
+      $("#a_vres", d).innerHTML = newRec ? "New candidate: Record not listed." : calls.length ? calls.length + " call(s) with " + esc(client) + " on record." : "First call with " + esc(client) + ".";
+      $("#a_seq", d).innerHTML = (same.length ? '<div class="warnbox"><b>' + esc(round) + ' is already recorded</b> with ' + esc(client) + ': ' + same.map(function (x) { return (x.date ? C.fmtDate(x.date) + " " + C.time12(x.time) : "Date Pending") + " · " + esc(x.status); }).join("; ") + '. Saving adds another ' + esc(round) + ' call (or completes the Date Pending one).</div>' : '') +
+        (calls.length ? '<div class="muted" style="font-size:12px">On record: ' + calls.map(function (x) { return esc(x.round) + (x.backfilled ? " (Backfilled)" : "") + " " + (x.date ? C.fmtDate(x.date) : "Date Pending"); }).join(" · ") + '</div>' : '') +
+        (missing.length ? '<div class="warnbox"><b>' + esc(missing.join(", ")) + ' not on record.</b> Enter the details of each earlier round (saved as Backfilled, no incentive), or leave them empty to add them later.</div>' + backfillRowsHtml(missing) : '');
+      return true;
+    };
+    $("#a_check", d).onclick = function () { busy(this, check()).catch(function (e) { if (e.message) toast(e.message); }); };
+    $("#a_save", d).onclick = function () {
+      var btn = this;
+      var go = function () {
+        var client = $("#a_client", d).value.trim(), round = $("#a_round", d).value;
+        var base = cand ? { candidate_id: cand.id } : { new_candidate: { name: C.cleanName($("#a_cand", d).value), location: $("#a_loc", d).value.trim() } };
+        var main1 = Object.assign({ key: "main", client: client, round: round, role: $("#a_role", d).value.trim(), call_type: $("#a_type", d).value, duration: $("#a_dur", d).value,
+          date: $("#a_date", d).value || null, time: $("#a_time", d).value || null, team: $("#a_team", d).value, td_member_id: $("#a_td", d).value || null,
+          flags: $("#a_first", d).checked ? ["first_interview"] : [], notes: $("#a_notes", d).value.trim(), pending_id: o.pending ? o.pending.id : null }, base);
+        var bf = missing.length ? readBackfill(d, missing, Object.assign({ client: client }, base)).filter(function (x) { return x.date; }) : [];
+        if (missing.length && bf.length < missing.length && !confirm((missing.length - bf.length) + " earlier round(s) stay missing (listed under “Missing earlier rounds”). Save anyway?")) return Promise.resolve(null);
+        var rows = bf.concat([main1]);
+        if (!cand && bf.length) {     // a new candidate: create it first so the Backfilled rounds and the call share it
+          return rpc("co_add_candidate", { p: { name: base.new_candidate.name, location: base.new_candidate.location } }).then(function (x) {
+            rows.forEach(function (r) { delete r.new_candidate; r.candidate_id = x.id; });
+            main1.flags = main1.flags.concat(["record_not_listed"]);
+            return rpc("co_save_interviews", { p_rows: rows });
+          });
+        }
+        return rpc("co_save_interviews", { p_rows: rows });
+      };
+      var wasChecked = checked;
+      busy(btn, (checked ? Promise.resolve() : check()).then(function () {
+        if (!wasChecked && missing.length) { toast(missing.join(", ") + " not on record: enter the earlier rounds below, then Save again"); return null; }
+        return go();
+      })).then(function (r) {
+        if (!r) return;
+        var bad = r.filter(function (x) { return !x.ok; }), m1 = r.find(function (x) { return x.key === "main"; });
+        if (bad.length) return toast(bad.map(function (x) { return x.error; }).join("; "));
+        d.close();
+        toast(m1.action === "exists" ? "This call is already recorded" : m1.action === "updated" ? "Date Pending call completed" : "Interview saved" + (r.length > 1 ? " with " + (r.length - 1) + " Backfilled round(s)" : ""));
+        if (!cand) loadCands(true);
+        loadAlerts(false);
+        if (page() === "interviews") pgInterviews();
+      }).catch(function (e) { if (e.message) toast(e.message); });
+    };
+  }
+
+  function editInterview(x, reload) {
+    if (!x) return;
+    var d = modal('<h3>' + esc(x.candName) + ' · ' + esc(x.clientName) + ' <span class="muted" style="font-weight:400">#' + x.id + '</span></h3>' +
+      '<div class="g3"><div style="grid-column:span 2"><label>Client</label><input id="e_client" list="dl_cl2" value="' + esc(x.clientName) + '"></div><div><label>Round</label><select id="e_round">' + opts(ROUNDS, x.round) + '</select></div>' +
+      '<div><label>Role</label><input id="e_role" value="' + esc(x.role || "") + '"></div><div><label>Interview type</label><select id="e_type">' + opts(["Interview", "Phone Interview"], x.callType || "Interview") + '</select></div><div><label>Duration (min)</label><input id="e_dur" type="number" value="' + (x.dur || 60) + '"></div>' +
+      '<div><label>Date (list day)</label><input id="e_date" type="date" value="' + esc(x.date || "") + '"></div><div><label>Time (IST)</label><input id="e_time" type="time" value="' + esc(x.time || "") + '"></div><div><label>Team</label><select id="e_team">' + opts(TEAMS(), x.team || "", "—") + '</select></div>' +
+      '<div style="grid-column:span 2"><label>Tool Drive person</label><select id="e_td">' + memberOpts(x.tdId || "", null) + '</select>' + (x.td && !x.tdId ? '<div class="muted" style="font-size:12px">Now: ' + esc(x.td) + ' (not linked to a person)</div>' : '') + '</div>' +
+      '<div><label>Status</label><select id="e_st">' + opts(["Scheduled", "Completed", "Date Pending", "Cancelled", "Rescheduled"], x.status) + '</select></div>' +
+      '<div><label>Placement</label><select id="e_pl">' + opts(["Placed", "Rejected", "On Hold"], x.placement || "", "—") + '</select></div>' +
+      '<div><label class="ck" style="margin-top:28px"><input type="checkbox" id="e_bf"' + (x.backfilled ? " checked" : "") + '> Backfilled (no incentive)</label></div>' +
+      '<div><label class="ck" style="margin-top:28px"><input type="checkbox" id="e_first"' + ((x.flags || []).indexOf("first_interview") >= 0 ? " checked" : "") + '> Candidate\'s 1st interview</label></div></div>' +
+      '<label>Notes</label><input id="e_notes" value="' + esc(x.notes || "") + '">' +
+      '<div class="note">Changing the Tool Drive person moves the incentive to the new person; the change is logged (old person, new person, who, when). In a closed month this is blocked until the month is reopened.</div>' +
+      '<datalist id="dl_cl2">' + LK.clients.map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join("") + '</datalist>' +
+      '<div class="row"><button id="e_hist">History</button><span style="flex:1"></span><button data-close>Cancel</button><button class="p" id="e_save">Save</button></div>', "mid");
+    $("#e_hist", d).onclick = function () { d.close(); showCandidate(x.cand); };
+    $("#e_save", d).onclick = function () {
+      var flags = (x.flags || []).filter(function (f) { return f !== "first_interview"; }).concat($("#e_first", d).checked ? ["first_interview"] : []);
+      var p = { client: $("#e_client", d).value.trim(), round: $("#e_round", d).value, role: $("#e_role", d).value.trim(), call_type: $("#e_type", d).value, duration: $("#e_dur", d).value,
+        date: $("#e_date", d).value, time: $("#e_time", d).value, team: $("#e_team", d).value, td_member_id: $("#e_td", d).value, status: $("#e_st", d).value,
+        placement: $("#e_pl", d).value, backfilled: $("#e_bf", d).checked, flags: flags, notes: $("#e_notes", d).value };
+      if (!$("#e_td", d).value && x.td && !x.tdId) { delete p.td_member_id; }
+      if ((!p.date || !p.time) && ["Cancelled", "Rescheduled"].indexOf(p.status) < 0) p.status = "Date Pending";
+      else if (p.status === "Date Pending" && p.date && p.time) delete p.status;      // the date is in: Scheduled or Completed
+      busy(this, rpc("co_update_interview", { p_id: x.id, p: p })).then(function () { d.close(); toast("Saved"); loadAlerts(false); if (reload) reload(); }).catch(function (e) { toast(e.message); });
+    };
+  }
+
+  /* ---------- Paste & Import ---------- */
+  var IMP = null;
+  function ivImport() {
+    var b = $("#i_body");
+    var saved = {}; try { saved = JSON.parse(localStorage.getItem("co_import_draft") || "{}"); } catch (e) {}
+    b.innerHTML = '<div class="card"><div class="cb"><div class="ctl" style="margin-bottom:10px"><label class="muted">List date</label><input type="date" id="p_date" value="' + esc(saved.date || ME.today) + '"><span class="muted" style="font-size:12px">A date heading in the text (for example “tomorrow (8th Dec)”) wins; check it in the preview.</span></div>' +
+      '<div class="cmp"><div><label><b>Interview details</b></label><textarea id="p_det" rows="10" placeholder="Yasaswi Inaganti (Ireland) – Interview – Auralia - (Salesforce Marketing Analyst) – 2:30 PM IST – Duration: 30 Mins (1st Round)">' + esc(saved.det || "") + '</textarea></div>' +
+      '<div><label><b>Tool Drive list</b></label><textarea id="p_td" rows="10" placeholder="HYD Team&#10;Candidate (UK) - 7:45 (Avinash)&#10;Candidate (UK) - 12:30 (*Candidate 1st Interview*)">' + esc(saved.td || "") + '</textarea></div></div>' +
+      '<div class="row" style="justify-content:flex-start;margin-top:10px"><button class="p" id="p_parse">Preview</button><button id="p_clear">Clear</button><span class="muted" style="font-size:12px">Nothing is saved until you confirm.</span></div></div></div><div id="p_prev"></div>';
+    var keep = function () { try { localStorage.setItem("co_import_draft", JSON.stringify({ date: $("#p_date").value, det: $("#p_det").value, td: $("#p_td").value })); } catch (e) {} };
+    $("#p_det").oninput = keep; $("#p_td").oninput = keep; $("#p_date").onchange = keep;
+    $("#p_clear").onclick = function () { try { localStorage.removeItem("co_import_draft"); } catch (e) {} IMP = null; ivImport(); };
+    $("#p_parse").onclick = function () { parseImport(); };
+    if (IMP) drawImport();
+  }
+  function parseImport() {
+    var date = $("#p_date").value || ME.today;
+    var D = C.parseDetails($("#p_det").value, { today: ME.today, date: date }), T = C.parseToolDrive($("#p_td").value, { today: ME.today, date: date });
+    var rows = C.mergeLists(D.rows, T.rows);
+    IMP = { skipped: D.skipped, rows: rows.map(function (r, i) {
+      var f = C.findCandidate(r.name, r.country, CANDS), m = r.tdName ? C.matchMember(r.tdName, LK.members) : null;
+      var x = Object.assign({}, r, { k: i, cand: f.exact ? f.exact.id : "", probable: f.probable, tdId: m ? m.id : "", sel: true });
+      if (r.tdName && !m) x.issues = x.issues.concat(["Tool Drive “" + r.tdName + "” not found"]);
+      if (!r.tdName && r.flags.indexOf("support_needed") < 0) x.issues = x.issues.concat(["no Tool Drive person"]);
+      if (!f.exact) x.issues = x.issues.concat([f.probable.length ? "probably " + f.probable.map(function (p) { return p.name; }).join(" / ") : "record not listed"]);
+      if (!r.round && r.client) x.round = "Round 1";
+      x.sel = !!(r.client && r.time && !r.conflictTeams);
+      return x;
+    }) };
+    drawImport();
+  }
+  function drawImport() {
+    var P = $("#p_prev"), R = IMP.rows;
+    var complete = function (r) { return r.client && r.round && r.time && r.date && !r.conflictTeams; };
+    var nSel = R.filter(function (r) { return r.sel && complete(r); }).length, nPend = R.filter(function (r) { return !(r.sel && complete(r)); }).length;
+    P.innerHTML = '<div class="card"><div class="ch"><div><b>Preview · ' + R.length + ' call(s)</b><small>' + R.filter(function (r) { return r.issues.length; }).length + ' with something to check. Edit the cells; untick a row to send it to Date Pending.</small></div>' +
+      '<div class="ctl"><button class="p" id="p_save">Save ' + nSel + ' · send ' + nPend + ' to Date Pending</button></div></div>' +
+      (IMP.skipped.length ? '<div class="cb warnbox">Lines not understood (not imported): ' + IMP.skipped.map(esc).join(" · ") + '</div>' : '') +
+      '<div class="scroll"><table><thead><tr><th>✓</th><th>Date / time</th><th>Candidate</th><th>Client</th><th>Role</th><th>Round</th><th>Type · min</th><th>Team</th><th>Tool Drive</th><th>Check</th></tr></thead><tbody>' +
+      R.map(function (r) {
+        var cs = (r.probable || []).map(function (p) { return [p.id, p.name + " (" + (p.loc || "—") + ") #" + p.id]; });
+        var cur = r.cand ? candById(r.cand) : null;
+        if (cur && !cs.some(function (x) { return x[0] == cur.id; })) cs.unshift([cur.id, cur.name + " (" + (cur.loc || "—") + ") #" + cur.id]);
+        return '<tr class="' + (r.sel && complete(r) ? "" : "off") + '" data-k="' + r.k + '"><td><input type="checkbox" data-f="sel"' + (r.sel ? " checked" : "") + '></td>' +
+          '<td style="min-width:150px"><input type="date" data-f="date" value="' + esc(r.date) + '"><input type="time" data-f="time" value="' + esc(r.time) + '" style="margin-top:4px">' + (r.time && C.afterMidnight(r.time) ? '<div class="muted" style="font-size:11px">' + C.fmtDate(C.addDays(r.date, 1)) + ', after midnight</div>' : '') + '</td>' +
+          '<td style="min-width:170px"><b>' + esc(r.name) + '</b>' + (r.country ? ' (' + esc(r.country) + ')' : '') + '<select data-f="cand">' + opts(cs, r.cand, "➕ New: Record not listed") + '</select>' + flagPills(r.flags) + '</td>' +
+          '<td><input data-f="client" list="dl_cl3" value="' + esc(r.client) + '"></td><td><input data-f="role" value="' + esc(r.role) + '"></td>' +
+          '<td><select data-f="round">' + opts(ROUNDS, r.round, "—") + '</select></td>' +
+          '<td style="min-width:120px"><select data-f="callType">' + opts(["Interview", "Phone Interview"], r.callType) + '</select><input data-f="dur" type="number" value="' + (r.dur || 60) + '" style="margin-top:4px"></td>' +
+          '<td><select data-f="team">' + opts(TEAMS().concat(r.team && TEAMS().indexOf(r.team) < 0 ? [r.team] : []), r.team, "—") + '</select>' + (r.conflictTeams ? '<label class="ck"><input type="checkbox" data-f="resolved"> resolved</label>' : '') + '</td>' +
+          '<td style="min-width:150px"><select data-f="tdId">' + memberOpts(r.tdId, null, r.team) + '</select>' + (r.tdName && !r.tdId ? '<div class="err" style="font-size:11px">“' + esc(r.tdName) + '”</div>' : '') + '</td>' +
+          '<td style="min-width:150px">' + (r.issues.length ? r.issues.map(function (s) { return '<span class="pill ' + (/missing|two teams|not found|differs/.test(s) ? "bad" : "w") + '">' + esc(s) + '</span>'; }).join("") : '<span class="pill ok">ok</span>') + '</td></tr>';
+      }).join("") + '</tbody></table></div><datalist id="dl_cl3">' + LK.clients.map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join("") + '</datalist></div>';
+    $$("#p_prev tr[data-k]").forEach(function (tr) {
+      var r = R[+tr.dataset.k];
+      $$("[data-f]", tr).forEach(function (el) {
+        el.onchange = function () {
+          var f = el.dataset.f, v = el.type === "checkbox" ? el.checked : el.value;
+          if (f === "resolved") { if (v) r.conflictTeams = null; }
+          else r[f] = f === "cand" || f === "tdId" ? (v ? +v : "") : v;
+          if (f === "team") r.tdId = r.tdId || "";
+          if (f === "client" || f === "time" || f === "round") r.sel = r.sel || !!(r.client && r.time && r.round);
+          drawImport();
+        };
+      });
+    });
+    $("#p_save").onclick = function () { saveImport(this); };
+  }
+  function saveImport(btn) {
+    var R = IMP.rows, complete = function (r) { return r.client && r.round && r.time && r.date && !r.conflictTeams; };
+    var go = R.filter(function (r) { return r.sel && complete(r); }), rest = R.filter(function (r) { return !(r.sel && complete(r)); });
+    if (!go.length && !rest.length) return;
+    if (!confirm("Save " + go.length + " call(s)" + (rest.length ? " and send " + rest.length + " line(s) to Date Pending" : "") + "?")) return;
+    var rows = go.map(function (r) {
+      return Object.assign({ key: r.k, client: r.client, role: r.role, round: r.round, call_type: r.callType, duration: r.dur || 60, date: r.date, time: r.time, team: r.team,
+        td_member_id: r.tdId || null, td_name: r.tdId ? null : r.tdName || null, flags: r.flags, notes: r.notes },
+        r.cand ? { candidate_id: r.cand } : { new_candidate: { name: r.name, location: r.country } });
+    });
+    var pend = rest.map(function (r) {
+      return { date: r.date, name: r.name, country: r.country, time: r.time || null, team: r.team, td_name: r.tdId ? memberName(r.tdId) : r.tdName, td_member_id: r.tdId || null,
+        flags: r.flags, raw: r.raw, candidate_id: r.cand || null, reason: !r.client ? (r.cand ? "Details missing" : "Record not listed") : r.conflictTeams ? "Listed under two teams" : !r.time ? "Time missing" : "Not saved on the day" };
+    });
+    busy(btn, (rows.length ? rpc("co_save_interviews", { p_rows: rows }) : Promise.resolve([])).then(function (res) {
+      return (pend.length ? rpc("co_pending_add", { p_rows: pend }) : Promise.resolve(0)).then(function (n) { return [res, n]; });
+    })).then(function (a) {
+      var res = a[0], bad = res.filter(function (x) { return !x.ok; }), gaps = res.filter(function (x) { return x.ok && x.missing && x.missing.length; });
+      var added = res.filter(function (x) { return x.ok && x.action !== "exists"; }).length, ex = res.filter(function (x) { return x.action === "exists"; }).length;
+      var d = modal('<h3>Import done</h3><p>' + added + ' call(s) saved' + (ex ? ', ' + ex + ' already recorded' : '') + (a[1] ? ', ' + a[1] + ' line(s) sent to Date Pending' : '') + '.</p>' +
+        (bad.length ? '<div class="badbox">' + bad.map(function (x) { var r = R[x.key]; return esc(r ? r.name : "") + ': ' + esc(x.error); }).join("<br>") + '</div>' : '') +
+        (gaps.length ? '<div class="warnbox">' + gaps.length + ' call(s) have earlier rounds not on record. Add them under “Missing earlier rounds” (Backfilled, no incentive).</div>' : '') +
+        '<div class="row"><button class="p" data-close>OK</button></div>');
+      void d;
+      if (!bad.length) { IMP = null; try { localStorage.removeItem("co_import_draft"); } catch (e) {} }
+      loadCands(true); loadAlerts(false); pgInterviews();
+    }).catch(function (e) { toast(e.message); });
+  }
+
+  /* =============================== CLOSURES =============================== */
+  var CIMP = null;
+  function pgClosures() {
+    var sub = location.hash.split("/")[1];
+    if (sub) { ST.kinc = sub === "incomplete"; history.replaceState(null, "", "#closures"); }
+    var incomplete = ST.kinc;
+    var m = main();
+    m.innerHTML = '<div class="head"><div><h1>Closures</h1><p>Confirmed placements, added at month-end. Each closure gives ₹2,000 to the placing round\'s Tool Drive person, and ₹2,000 to the Technical POC once per candidate.</p></div>' +
+      '<div class="ctl"><button id="k_prev">‹</button><input type="month" id="k_month" value="' + ST.month + '"><button id="k_next">›</button><label class="ck"><input type="checkbox" id="k_inc"' + (incomplete ? " checked" : "") + '> Missing Tool Drive or round (all months)</label><button id="k_paste">Paste & Import</button><button class="p" id="k_add">+ Add closure</button></div></div><div id="k_body"><div class="empty">Loading…</div></div>';
+    var mv = function (n) { var p = ST.month.split("-"), x = new Date(Date.UTC(+p[0], +p[1] - 1 + n, 1)); ST.month = x.toISOString().slice(0, 7); pgClosures(); };
+    $("#k_prev").onclick = function () { mv(-1); }; $("#k_next").onclick = function () { mv(1); };
+    $("#k_month").onchange = function () { if (this.value) { ST.month = this.value; pgClosures(); } };
+    $("#k_inc").onchange = function () { ST.kinc = this.checked; pgClosures(); };
+    $("#k_add").onclick = function () { closureDialog(null); };
+    $("#k_paste").onclick = function () { closurePaste(); };
+    Promise.all([loadCands(), rpc("co_closures", { p_month: incomplete ? null : ST.month + "-01" })]).then(guard(function (a) {
+      var L = a[1];
+      if (incomplete) L = L.filter(function (k) { return !k.round || (!k.td && !k.tdId); });
+      var byP = {}, byC = {}, tot = 0;
+      L.forEach(function (k) {
+        byC[k.clientName] = (byC[k.clientName] || 0) + 1;
+        k.incentives.forEach(function (y) { var w = y.who || "Unassigned"; byP[w] = (byP[w] || 0) + +y.amount; tot += +y.amount; });
+      });
+      $("#k_body").innerHTML = (incomplete ? '<div class="note">Closures in any month that miss the Tool Drive person or the round placed.</div>' : '') +
+        '<div class="kpis"><div class="kpi"><span>Closures</span><b>' + L.length + '</b></div><div class="kpi"><span>Placement incentives</span><b>' + C.inr(tot) + '</b></div><div class="kpi"><span>Missing Tool Drive / round</span><b class="' + (L.filter(function (k) { return !k.round || !k.td; }).length ? "err" : "ok") + '">' + L.filter(function (k) { return !k.round || !k.td; }).length + '</b></div><div class="kpi"><span>Salary to correct</span><b>' + L.filter(function (k) { return k.salary && k.salaryOk === false; }).length + '</b></div></div>' +
+        '<div class="card"><div class="scroll"><table class="resp"><thead><tr><th>Candidate</th><th>Client</th><th>Role</th><th>Salary</th><th>Round placed</th><th>Tool Drive</th><th>Closure date</th><th>Incentives</th><th></th></tr></thead><tbody>' +
+        (L.length ? L.map(function (k) {
+          return '<tr><td data-l="Candidate"><b>' + esc(k.candName) + '</b></td><td data-l="Client">' + esc(k.clientName) + (k.parent ? '<div class="muted" style="font-size:12px">' + esc(k.parent) + '</div>' : '') + '</td><td data-l="Role">' + esc(k.role || "—") + '</td>' +
+            '<td data-l="Salary">' + esc(k.salary || "—") + (k.amount ? '<div class="muted" style="font-size:12px">' + esc(k.currency || "") + ' ' + Number(k.amount).toLocaleString("en-GB") + ' / ' + esc(k.unit || "?") + '</div>' : '') + (k.salary && k.salaryOk === false ? ' <span class="pill w">check</span>' : '') + '</td>' +
+            '<td data-l="Round placed">' + (k.round ? esc(k.round) : '<span class="pill bad">missing</span>') + '</td><td data-l="Tool Drive">' + (k.td ? esc(k.td) : '<span class="pill bad">missing</span>') + '</td>' +
+            '<td data-l="Closure date">' + C.fmtDate(k.date) + (incomplete ? '<div class="muted" style="font-size:12px">' + C.monthShort(String(k.month).slice(0, 7)) + '</div>' : '') + '</td>' +
+            '<td data-l="Incentives">' + (k.incentives.length ? k.incentives.map(function (y) { return '<div style="font-size:12px">' + esc(y.who || "Unassigned") + ' ' + C.inr(y.amount) + ' <span class="muted">' + esc(y.type.replace("Final + Placed ", "")) + '</span></div>'; }).join("") : '<span class="muted">—</span>') +
+            (k.pocHere ? '<span class="pill">POC paid here (chosen)</span>' : '') + '</td>' +
+            '<td><button class="sm" data-ke="' + k.id + '">Edit</button></td></tr>';
+        }).join("") : '<tr><td colspan="9" class="empty">No closures ' + (incomplete ? "to complete" : "in " + C.monthLong(ST.month)) + '.</td></tr>') + '</tbody></table></div></div>' +
+        (L.length ? '<div class="cmp"><div class="card"><div class="ch"><b>By person</b></div><div class="cb">' + tbl(["Person", "Amount"], Object.keys(byP).sort().map(function (p) { return [esc(p), C.inr(byP[p])]; })) + '</div></div>' +
+          '<div class="card"><div class="ch"><b>By client</b></div><div class="cb">' + tbl(["Client", "Closures"], Object.keys(byC).sort().map(function (c) { return [esc(c), byC[c]]; })) + '</div></div></div>' : '');
+      $$("[data-ke]").forEach(function (b) { b.onclick = function () { closureDialog(L.find(function (k) { return k.id == b.dataset.ke; })); }; });
+    })).catch(function (e) { $("#k_body").innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
+  }
+  function closureDialog(k) {
+    var isNew = !k; k = k || { month: ST.month + "-01", date: C.monthEnd(ST.month) };
+    var d = modal('<h3>' + (isNew ? "Add closure" : "Edit closure · " + esc(k.candName)) + '</h3>' +
+      '<div class="g2"><div><label>Candidate</label><input id="k_cand" list="dl_kc" value="' + esc(k.candName || "") + '"' + (isNew ? "" : " disabled") + '></div>' +
+      '<div><label>Client</label><input id="k_cl" list="dl_kcl" value="' + esc(k.clientName || "") + '"' + (isNew ? "" : " disabled") + '></div>' +
+      '<div><label>Parent company</label><input id="k_par" value="' + esc(k.parent || "") + '"></div><div><label>Role</label><input id="k_role" value="' + esc(k.role || "") + '"></div>' +
+      '<div><label>Salary (as written)</label><input id="k_sal" value="' + esc(k.salary || "") + '"><div id="k_sp" class="muted" style="font-size:12px"></div></div>' +
+      '<div><label>Closure date</label><input id="k_date" type="date" value="' + esc(k.date || C.monthEnd(ST.month)) + '"></div>' +
+      '<div><label>Round placed</label><select id="k_round">' + opts(ROUNDS, k.round || "", "—") + '</select></div>' +
+      '<div><label>Tool Drive person</label><select id="k_td">' + memberOpts(k.tdId || "", "— choose —") + '</select></div></div>' +
+      '<label class="ck" style="margin-top:10px"><input type="checkbox" id="k_poc"' + (k.pocHere ? " checked" : "") + '> Pay the Technical POC ₹2,000 for this closure (default: the earliest closure of the candidate)</label>' +
+      '<div id="k_pre" class="muted" style="font-size:12px"></div>' +
+      '<datalist id="dl_kc">' + (CANDS || []).filter(function (c) { return !c.merged; }).slice(0, 3000).map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join("") + '</datalist>' +
+      '<datalist id="dl_kcl">' + LK.clients.map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join("") + '</datalist>' +
+      '<div class="row">' + (isNew ? "" : '<button class="d" id="k_del">Delete</button><span style="flex:1"></span>') + '<button data-close>Cancel</button><button class="p" id="k_save">Save</button></div>', "mid");
+    var sp = function () { var s = C.parseSalary($("#k_sal", d).value); $("#k_sp", d).innerHTML = !s.raw ? "" : s.ok ? "✓ " + esc(s.currency) + " " + Number(s.amount).toLocaleString("en-GB") + " per " + esc(s.unit) : '<span class="err">' + esc(s.problem) + '</span> (saved as written, flagged)'; };
+    $("#k_sal", d).oninput = sp; sp();
+    var candOf = function () { return C.findCandidate($("#k_cand", d).value, "", CANDS).exact || (isNew ? null : candById(k.cand)); };
+    var prefill = function () {
+      var c = candOf(), cl = $("#k_cl", d).value.trim();
+      if (!c || !cl) { $("#k_pre", d).textContent = c ? "" : $("#k_cand", d).value ? "Candidate not found in the portal: add the candidate first." : ""; return; }
+      var s = C.splitClient(cl); if (s.parent) { $("#k_cl", d).value = s.client; $("#k_par", d).value = $("#k_par", d).value || s.parent; }
+      rpc("co_closure_prefill", { p_rows: [{ key: 1, candidate_id: c.id, client: $("#k_cl", d).value.trim() }] }).then(function (r) {
+        var x = r[0];
+        if (!x || !x.round) { $("#k_pre", d).innerHTML = '<span class="err">Record not listed:</span> no live interview with this client. Choose the round and the Tool Drive person.'; return; }
+        if (!$("#k_round", d).value) $("#k_round", d).value = x.round;
+        if (!$("#k_td", d).value && x.tdId) $("#k_td", d).value = x.tdId;
+        $("#k_pre", d).textContent = "From the last live round: " + x.round + " on " + C.fmtDate(x.date) + " · Tool Drive " + (x.td || "—") + (x.existing && isNew ? " · a closure with this client already exists (it will be updated)" : "");
+      }).catch(function () {});
+    };
+    if (isNew) { $("#k_cand", d).onchange = prefill; $("#k_cl", d).onchange = prefill; }
+    $("#k_save", d).onclick = function () {
+      var c = candOf(), s = C.parseSalary($("#k_sal", d).value);
+      if (!c) return toast("Candidate not found: add the candidate first (Candidates > Add candidate)");
+      if (!$("#k_cl", d).value.trim()) return toast("Enter the client");
+      var date = $("#k_date", d).value || C.monthEnd(ST.month), month = date.slice(0, 7) + "-01";
+      var row = { key: 1, candidate_id: c.id, client: $("#k_cl", d).value.trim(), parent_company: $("#k_par", d).value.trim(), role: $("#k_role", d).value.trim(),
+        salary: s.raw, salary_amount: s.amount, salary_currency: s.currency, salary_unit: s.unit, salary_ok: s.raw ? s.ok : null,
+        round_placed: $("#k_round", d).value, td_member_id: $("#k_td", d).value || null, closure_date: date, poc_here: $("#k_poc", d).checked };
+      if (!isNew) { row.client_id = k.client; delete row.client; }
+      busy(this, rpc("co_save_closures", { p_month: month, p_rows: [row] })).then(function (r) {
+        if (!r[0].ok) return toast(r[0].error);
+        d.close(); toast("Closure saved"); loadAlerts(false); pgClosures();
+      }).catch(function (e) { toast(e.message); });
+    };
+    if (!isNew) $("#k_del", d).onclick = function () {
+      if (!confirm("Delete this closure? Its unpaid placement incentives are removed.")) return;
+      busy(this, rpc("co_delete_closure", { p_id: k.id })).then(function () { d.close(); toast("Closure deleted"); pgClosures(); }).catch(function (e) { toast(e.message); });
+    };
+  }
+  function closurePaste() {
+    var d = modal('<h3>Paste & Import closures</h3><p class="muted">Candidate · Role · Client · Salary (tab or 2+ spaces between columns), under a month heading such as “Nov 2026”.</p>' +
+      '<div class="ctl"><label class="muted">Month</label><input type="month" id="kp_m" value="' + ST.month + '"></div><textarea id="kp_t" rows="8" style="margin-top:8px" placeholder="Nov 2026&#10;Jane Doe	Data Analyst	healthspan (Orkla ASA)	£51,680 per year"></textarea>' +
+      '<div class="row" style="justify-content:flex-start"><button class="p" id="kp_go">Preview</button><span class="muted" style="font-size:12px">Nothing is saved until you confirm.</span></div><div id="kp_prev"></div>' +
+      '<div class="row"><button data-close>Close</button><button class="p" id="kp_save" disabled>Save</button></div>', "wide");
+    var draw = function () {
+      var R = CIMP.rows;
+      $("#kp_prev", d).innerHTML = '<div class="scroll"><table><thead><tr><th>✓</th><th>Candidate</th><th>Client</th><th>Role</th><th>Salary</th><th>Round placed</th><th>Tool Drive</th><th>Closure date</th><th>Check</th></tr></thead><tbody>' +
+        R.map(function (r, i) {
+          return '<tr data-i="' + i + '" class="' + (r.sel ? "" : "off") + '"><td><input type="checkbox" data-f="sel"' + (r.sel ? " checked" : "") + '></td>' +
+            '<td><b>' + esc(r.name) + '</b>' + (r.cand ? ' <span class="muted">#' + r.cand.id + '</span>' : '<div><span class="pill w">not in the portal: will be added</span></div>') + '</td>' +
+            '<td><input data-f="client" value="' + esc(r.client) + '">' + (r.parent ? '<div class="muted" style="font-size:11px">parent: ' + esc(r.parent) + '</div>' : '') + '</td><td><input data-f="role" value="' + esc(r.role) + '"></td>' +
+            '<td><input data-f="salRaw" value="' + esc(r.salary.raw) + '">' + (r.salary.ok ? '<div class="muted" style="font-size:11px">' + esc(r.salary.currency) + ' ' + Number(r.salary.amount).toLocaleString("en-GB") + ' / ' + esc(r.salary.unit) + '</div>' : '<div class="err" style="font-size:11px">' + esc(r.salary.problem) + '</div>') + '</td>' +
+            '<td><select data-f="round">' + opts(ROUNDS, r.round, "—") + '</select></td><td><select data-f="tdId">' + memberOpts(r.tdId, "— choose —") + '</select></td>' +
+            '<td><input type="date" data-f="date" value="' + esc(r.date) + '"></td><td>' + (r.notes.length ? r.notes.map(function (n) { return '<span class="pill w">' + esc(n) + '</span>'; }).join("") : '<span class="pill ok">ok</span>') + '</td></tr>';
+        }).join("") + '</tbody></table></div>';
+      $$("tr[data-i]", d).forEach(function (tr) {
+        var r = R[+tr.dataset.i];
+        $$("[data-f]", tr).forEach(function (el) { el.onchange = function () {
+          var f = el.dataset.f;
+          if (f === "sel") r.sel = el.checked; else if (f === "salRaw") r.salary = C.parseSalary(el.value); else if (f === "tdId") r.tdId = el.value ? +el.value : ""; else r[f] = el.value;
+          draw();
+        }; });
+      });
+      $("#kp_save", d).disabled = !R.some(function (r) { return r.sel; });
+      $("#kp_save", d).textContent = "Save " + R.filter(function (r) { return r.sel; }).length + " closure(s)";
+    };
+    $("#kp_go", d).onclick = function () {
+      var P = C.parseClosers($("#kp_t", d).value, { month: $("#kp_m", d).value });
+      if (P.month) $("#kp_m", d).value = P.month;
+      var month = $("#kp_m", d).value;
+      if (!P.rows.length) { $("#kp_prev", d).innerHTML = '<div class="warnbox">No closure lines found.' + (P.skipped.length ? " Not understood: " + P.skipped.map(esc).join(" · ") : "") + '</div>'; return; }
+      CIMP = { month: month, rows: P.rows.map(function (r) {
+        var f = C.findCandidate(r.name, "", CANDS);
+        return Object.assign({}, r, { cand: f.exact, probable: f.probable, round: "", tdId: "", date: C.monthEnd(month), sel: true, notes: [] });
+      }) };
+      var ask = CIMP.rows.map(function (r, i) { return r.cand ? { key: i, candidate_id: r.cand.id, client: r.client } : null; }).filter(Boolean);
+      busy(this, ask.length ? rpc("co_closure_prefill", { p_rows: ask }) : Promise.resolve([])).then(function (pre) {
+        CIMP.rows.forEach(function (r, i) {
+          var x = pre.find(function (p) { return p.key == i; });
+          if (x && x.round) { r.round = x.round; r.tdId = x.tdId || ""; if (!x.tdId) r.notes.push("Tool Drive “" + (x.td || "") + "” not linked: choose"); }
+          else r.notes.push(r.cand ? "Record not listed: no interview with this client, choose round and Tool Drive" : "Record not listed: candidate will be added, choose round and Tool Drive");
+          if (!r.cand && r.probable.length) r.notes.push("probably " + r.probable.map(function (p) { return p.name; }).join(" / "));
+          if (!r.salary.ok) r.notes.push("salary: " + r.salary.problem);
+          if (x && x.existing) r.notes.push("already a closure with this client: it will be updated");
+        });
+        draw();
+      }).catch(function (e) { toast(e.message); });
+    };
+    $("#kp_save", d).onclick = function () {
+      var R = CIMP.rows.filter(function (r) { return r.sel; }), month = ($("#kp_m", d).value || ST.month) + "-01";
+      if (R.some(function (r) { return !r.tdId; }) && !confirm("Some closures have no Tool Drive person: their ₹2,000 stays Unassigned until you fill it in. Save anyway?")) return;
+      var btn = this;
+      var addNew = R.filter(function (r) { return !r.cand; }).reduce(function (p, r) {
+        return p.then(function () { return rpc("co_add_candidate", { p: { name: r.name } }).then(function (x) { r.cand = { id: x.id, name: x.name }; }); });
+      }, Promise.resolve());
+      busy(btn, addNew.then(function () {
+        return rpc("co_save_closures", { p_month: month, p_rows: R.map(function (r, i) {
+          return { key: i, candidate_id: r.cand.id, client: r.client, parent_company: r.parent, role: r.role, salary: r.salary.raw, salary_amount: r.salary.amount,
+            salary_currency: r.salary.currency, salary_unit: r.salary.unit, salary_ok: r.salary.raw ? r.salary.ok : null, round_placed: r.round, td_member_id: r.tdId || null, closure_date: r.date };
+        }) });
+      })).then(function (res) {
+        var bad = res.filter(function (x) { return !x.ok; });
+        if (bad.length) toast(bad.length + " not saved: " + bad.map(function (x) { return x.error; }).join("; ")); else toast(res.length + " closure(s) saved");
+        d.close(); ST.month = month.slice(0, 7); CIMP = null; loadCands(true); loadAlerts(false); pgClosures();
+      }).catch(function (e) { toast(e.message); });
+    };
+  }
+
+  /* =============================== INCENTIVES =============================== */
+  var INC = null;
+  var reasonOf = function (y) {
+    if (/Round progression/.test(y.type)) return "Round progression " + y.label.replace("→", "→");
+    if (/Tool Drive & Candidate POC/.test(y.type)) return "Placed: Tool Drive + Technical POC (same person)";
+    if (/Candidate POC/.test(y.type)) return "Placed: Technical POC";
+    if (/Placed \(Tool Drive\)/.test(y.type)) return "Placed: Tool Drive";
+    return y.type + " · " + y.label;
+  };
+  var roundOfInc = function (y) { return /→/.test(y.label) ? y.label.split("→")[0].trim() : y.label; };
+  var statusOf = function (y) { return y.status === "Paid" ? "paid" : y.locked ? "locked" : y.approval === "Pending Approval" ? "pending approval" : y.reassigned ? "reassigned" : "earned"; };
+  function pgIncentives() {
+    var m = main();
+    m.innerHTML = '<div class="head"><div><h1>Incentives</h1><p>Calculated from saved interviews and closures. Round 1 → 2: ₹100 · later steps: ₹500 · placed: ₹2,000 to the placing round\'s Tool Drive · ₹2,000 to the Technical POC once per candidate.</p></div>' +
+      '<div class="ctl"><label class="muted">From</label><input type="month" id="n_from" value="' + ST.ifrom + '"><label class="muted">to</label><input type="month" id="n_to" value="' + ST.ito2 + '"><button id="n_months">Close / reopen months</button></div></div><div id="n_body"><div class="empty">Loading…</div></div>';
+    $("#n_from").onchange = function () { ST.ifrom = this.value || ST.ifrom; if (ST.ito2 < ST.ifrom) ST.ito2 = ST.ifrom; pgIncentives(); };
+    $("#n_to").onchange = function () { ST.ito2 = this.value || ST.ito2; if (ST.ito2 < ST.ifrom) ST.ifrom = ST.ito2; pgIncentives(); };
+    $("#n_months").onclick = monthsDialog;
+    rpc("co_incentives", { p_from: ST.ifrom + "-01", p_to: C.monthEnd(ST.ito2) }).then(guard(function (L) { INC = L; drawIncentives(); }))
+      .catch(function (e) { $("#n_body").innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
+  }
+  function incFiltered() {
+    var q = C.nm(ST.iqc);
+    return INC.filter(function (y) {
+      return (!ST.iperson || (y.who || "Unassigned") === ST.iperson) && (!ST.iclient || y.clientName === ST.iclient) && (!q || C.nm(y.candName + " " + y.clientName + " " + y.who).indexOf(q) >= 0);
+    });
+  }
+  function drawIncentives() {
+    var L = incFiltered(), tot = L.reduce(function (s, y) { return s + +y.amount; }, 0);
+    var people = Array.from(new Set(INC.map(function (y) { return y.who || "Unassigned"; }))).sort(), clients = Array.from(new Set(INC.map(function (y) { return y.clientName; }))).sort();
+    var group = function (keyFn) {
+      var g = {}; L.forEach(function (y) { var k = keyFn(y); g[k] = g[k] || { n: 0, t: 0, paid: 0 }; g[k].n++; g[k].t += +y.amount; if (y.status === "Paid") g[k].paid += +y.amount; });
+      return Object.keys(g).sort().map(function (k) { return [esc(k), g[k].n, C.inr(g[k].t), C.inr(g[k].paid)]; });
+    };
+    var V = ST.iview, body;
+    if (V === "person") body = tbl(["Person", "Lines", "Total", "Paid"], group(function (y) { return y.who || "Unassigned"; }));
+    else if (V === "month") body = tbl(["Month", "Lines", "Total", "Paid"], group(function (y) { return y.date.slice(0, 7); }).map(function (r) { r[0] = C.monthLong(r[0]); return r; }));
+    else if (V === "candidate") body = tbl(["Candidate", "Lines", "Total", "Paid"], group(function (y) { return y.candName; }));
+    else if (V === "client") body = tbl(["Client", "Lines", "Total", "Paid"], group(function (y) { return y.clientName; }));
+    else body = L.length ? '<div class="scroll"><table class="resp"><thead><tr><th>Person</th><th class="num">Amount</th><th>Reason</th><th>Candidate</th><th>Client</th><th>Round</th><th>Trigger date</th><th>Status</th></tr></thead><tbody>' + L.map(function (y) {
+      var st = statusOf(y);
+      return '<tr class="click" data-y="' + y.id + '"><td data-l="Person"><b>' + esc(y.who || "Unassigned") + '</b></td><td data-l="Amount" class="num">' + C.inr(y.amount) + '</td><td data-l="Reason">' + esc(reasonOf(y)) + '</td>' +
+        '<td data-l="Candidate">' + esc(y.candName) + '</td><td data-l="Client">' + esc(y.clientName) + '</td><td data-l="Round">' + esc(roundOfInc(y)) + '</td><td data-l="Trigger date">' + C.fmtDate(y.date) + '</td>' +
+        '<td data-l="Status"><span class="pill ' + (st === "paid" ? "ok" : st === "locked" ? "mute" : st === "reassigned" || st === "pending approval" ? "w" : "") + '">' + st + '</span>' + (y.locked && st !== "locked" ? ' <span class="pill mute">locked</span>' : '') + '</td></tr>';
+    }).join("") + '</tbody></table></div>' : '<div class="empty">No incentives in this period.</div>';
+    $("#n_body").innerHTML = '<div class="kpis"><div class="kpi"><span>Total</span><b>' + C.inr(tot) + '</b></div><div class="kpi"><span>Lines</span><b>' + L.length + '</b></div><div class="kpi"><span>People</span><b>' + new Set(L.map(function (y) { return y.who || "Unassigned"; })).size + '</b></div><div class="kpi"><span>Unassigned</span><b class="' + (L.some(function (y) { return !y.who; }) ? "err" : "ok") + '">' + L.filter(function (y) { return !y.who; }).length + '</b></div></div>' +
+      '<div class="card"><div class="cb ctl"><div class="seg">' + [["lines", "Lines"], ["person", "By person"], ["month", "By month"], ["candidate", "By candidate"], ["client", "By client"]].map(function (v) { return '<button data-v="' + v[0] + '" aria-pressed="' + (V === v[0]) + '">' + v[1] + '</button>'; }).join("") + '</div>' +
+      '<select id="n_p">' + opts(people, ST.iperson, "Person: all") + '</select><select id="n_c">' + opts(clients, ST.iclient, "Client: all") + '</select><input type="search" id="n_q" placeholder="Candidate" value="' + esc(ST.iqc) + '">' +
+      '<button id="n_csv">Export lines (CSV)</button><button id="n_pay">Payroll CSV (person × month)</button></div></div><div class="card">' + body + '</div>';
+    $$("[data-v]").forEach(function (b) { b.onclick = function () { ST.iview = b.dataset.v; drawIncentives(); }; });
+    $("#n_p").onchange = function () { ST.iperson = this.value; drawIncentives(); };
+    $("#n_c").onchange = function () { ST.iclient = this.value; drawIncentives(); };
+    $("#n_q").onchange = function () { ST.iqc = this.value; drawIncentives(); };
+    $$("tr[data-y]").forEach(function (tr) { tr.onclick = function () { incentiveLog(INC.find(function (y) { return y.id == tr.dataset.y; })); }; });
+    var tag = ST.ifrom === ST.ito2 ? ST.ifrom : ST.ifrom + "_to_" + ST.ito2;
+    $("#n_csv").onclick = function () {
+      download("incentives_" + tag + (ST.iperson ? "_" + ST.iperson.replace(/\W+/g, "-") : "") + ".csv", C.csv([["Person", "Amount", "Reason", "Candidate", "Client", "Round", "Trigger date", "Status"]].concat(incFiltered().map(function (y) {
+        return [y.who || "Unassigned", +y.amount, reasonOf(y), y.candName, y.clientName, roundOfInc(y), y.date, statusOf(y)];
+      }))));
+    };
+    $("#n_pay").onclick = function () {
+      var g = {}; incFiltered().forEach(function (y) { var k = (y.who || "Unassigned") + "|" + y.date.slice(0, 7); g[k] = g[k] || { n: 0, t: 0 }; g[k].n++; g[k].t += +y.amount; });
+      download("payroll_" + tag + ".csv", C.csv([["Person", "Month", "Lines", "Total (INR)"]].concat(Object.keys(g).sort().map(function (k) { var p = k.split("|"); return [p[0], C.monthLong(p[1]), g[k].n, g[k].t]; }))));
+    };
+  }
+  function incentiveLog(y) {
+    var d = modal('<h3>' + esc(y.who || "Unassigned") + ' · ' + C.inr(y.amount) + '</h3><p class="muted">' + esc(reasonOf(y)) + ' · ' + esc(y.candName) + ' · ' + esc(y.clientName) + ' · ' + C.fmtDate(y.date) + '</p><div id="yl" class="empty">Loading…</div><div class="row">' +
+      '<button id="y_c">Open candidate</button><button data-close>Close</button></div>', "mid");
+    $("#y_c", d).onclick = function () { d.close(); showCandidate(y.cand); };
+    rpc("co_incentive_log", { p_id: y.id }).then(function (L) {
+      $("#yl", d).className = "";
+      $("#yl", d).innerHTML = L.length ? '<ul class="tl">' + L.map(function (a) { return logLine(Object.assign({ entity: "incentives", id: y.id }, a)); }).join("") + '</ul>' : '<div class="empty">No changes recorded since the Coordinator Portal started.</div>';
+    }).catch(function (e) { $("#yl", d).innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
+  }
+  function monthsDialog() {
+    var d = modal('<h3>Close and reopen months</h3><p class="muted">A closed month is locked: its incentives cannot be added, moved to another person or removed until the month is reopened (with a reason). Paying is still possible.</p><div id="mo" class="empty">Loading…</div><div class="row"><button data-close>Close</button></div>', "mid");
+    var load = function () {
+      Promise.all([rpc("co_months"), rpc("co_month_log")]).then(function (a) {
+        var M = a[0], cur = ME.today.slice(0, 7);
+        if (!M.some(function (x) { return x.month === cur; })) M.unshift({ month: cur, count: 0, total: 0, locked: false });
+        $("#mo", d).className = "";
+        $("#mo", d).innerHTML = tbl(["Month", "Lines", "Total", "State", ""], M.map(function (x) {
+          return [C.monthLong(x.month), x.count, C.inr(x.total), x.locked ? '<span class="pill mute">🔒 closed</span>' + (x.by ? '<div class="muted" style="font-size:11px">' + esc(x.by) + '</div>' : '') : '<span class="pill ok">open</span>',
+            x.locked ? '<button class="sm" data-o="' + x.month + '">Reopen…</button>' : '<button class="sm p" data-lk="' + x.month + '">Close month</button>'];
+        })) + (a[1].length ? '<h4>Log</h4><ul class="tl">' + a[1].slice(0, 30).map(function (l) { return '<li>' + (l.action === "lock" ? "Closed " : "Reopened ") + esc(C.monthLong(l.month)) + (l.reason ? ' · “' + esc(l.reason) + '”' : '') + '<br><small>' + new Date(l.at).toLocaleString("en-GB") + ' · ' + esc(l.actor) + '</small></li>'; }).join("") + '</ul>' : '');
+        $$("[data-lk]", d).forEach(function (b) { b.onclick = function () { if (!confirm("Close " + C.monthLong(b.dataset.lk) + "? Its incentives are locked until it is reopened.")) return; busy(b, rpc("co_month_lock", { p_month: b.dataset.lk + "-01", p_lock: true, p_reason: null })).then(function () { LK.locked.push(b.dataset.lk); load(); }).catch(function (e) { toast(e.message); }); }; });
+        $$("[data-o]", d).forEach(function (b) { b.onclick = function () { var r = prompt("Why reopen " + C.monthLong(b.dataset.o) + "? (required, logged)"); if (!r || !r.trim()) return; busy(b, rpc("co_month_lock", { p_month: b.dataset.o + "-01", p_lock: false, p_reason: r.trim() })).then(load).catch(function (e) { toast(e.message); }); }; });
+      }).catch(function (e) { $("#mo", d).innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
+    };
+    load();
+    d.addEventListener("close", function () { if (page() === "incentives") pgIncentives(); });
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

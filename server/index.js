@@ -10,6 +10,8 @@ process.env.TZ = process.env.TZ || "Asia/Kolkata";
  *   /api/*                    TTOP's functions (config, doc sync, inbox, push alerts)
  *   GET  /callpilots/         Call Pilots Operations Portal (static page; every read and
  *                             write goes through the cp_* SQL functions with the user's JWT)
+ *   GET  /coordinator/        Coordinator Portal (static page; every read and write goes
+ *                             through the co_* SQL functions with the user's JWT)
  *   /dhruva/*, /call-pilots/* old addresses, redirected to /callpilots/
  *   GET  /healthz             health check
  *
@@ -90,8 +92,9 @@ const admin = createAdmin({ rest, log });
 let auth = null;
 
 /** Web address of each portal (portal ids are stored in app_users.portals). */
-const PORTAL_PATH = { ttop: "/ttop/", callpilots: "/callpilots/" };
+const PORTAL_PATH = { ttop: "/ttop/", callpilots: "/callpilots/", coordinator: "/coordinator/" };
 const CALLPILOTS_DIR = path.join(ROOT, "portals", "callpilots");
+const COORDINATOR_DIR = path.join(ROOT, "portals", "coordinator");
 
 /** Page gate: signed in + allowed to open this portal, else back to the home page. */
 async function pageGate(req, res, portal) {
@@ -114,7 +117,7 @@ function serveCallPilots(res) {
 }
 
 function publicUser(u) {
-  return { email: u.email, name: u.name || "", role: u.role, portals: u.role === "super_admin" ? ["ttop", "callpilots"] : (u.portals || []),
+  return { email: u.email, name: u.name || "", role: u.role, portals: u.role === "super_admin" ? ["ttop", "callpilots", "coordinator"] : (u.portals || []),
     cpTeams: u.role === "super_admin" ? auth.TEAMS.slice() : (u.cp_teams || []), access: auth.access(u) };
 }
 
@@ -195,6 +198,11 @@ async function handle(req, res) {
       if (await pageGate(req, res, "callpilots")) return serveCallPilots(res);
       return;
     }
+    // Coordinator
+    if ((p === "/coordinator" || p === "/coordinator/" || p === "/coordinator/index.html") && req.method === "GET") {
+      if (await pageGate(req, res, "coordinator")) return sendHtml(res, 200, fs.readFileSync(path.join(COORDINATOR_DIR, "index.html"), "utf8"));
+      return;
+    }
     if (p === "/dhruva" || p.startsWith("/dhruva/") || p === "/call-pilots" || p.startsWith("/call-pilots/")) return redirect(res, "/callpilots/" + q, 301);
     // TTOP (page gated; its data is protected by TTOP's own row-level security)
     if (p === "/ttop" || p === "/ttop/" || p === "/ttop/index.html") { if (await pageGate(req, res, "ttop")) ttop.serveStatic(req, res, p); return; }
@@ -227,7 +235,7 @@ const server = http.createServer((req, res) => { ready().then(() => handle(req, 
 /** Local mode (`npm start`). */
 async function main() {
   await ready();
-  server.listen(PORT, () => log.log("[boot] Interview Operations Portal running at " + PUBLIC_URL + "  (home /, TTOP /ttop/, Call Pilots /callpilots/)"));
+  server.listen(PORT, () => log.log("[boot] Interview Operations Portal running at " + PUBLIC_URL + "  (home /, TTOP /ttop/, Call Pilots /callpilots/, Coordinator /coordinator/)"));
 }
 if (require.main === module) main().catch(e => { log.error(e); process.exit(1); });
 

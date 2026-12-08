@@ -1,6 +1,6 @@
-# Interview Operations Portal (TTOP + Call Pilots)
+# Interview Operations Portal (TTOP + Call Pilots + Coordinator)
 
-One app that hosts two portals with one Google sign-in, one Supabase database
+One app that hosts three portals with one Google sign-in, one Supabase database
 (TTOP's tables) and one set of roles.
 
 - **TTOP Portal** (`portals/ttop/`): the technical team's portal, unchanged.
@@ -13,29 +13,43 @@ One app that hosts two portals with one Google sign-in, one Supabase database
   functions in `supabase/migrations/20261125000001_callpilots.sql`.
   The old Apps Script version is kept at the git tag `pre-callpilots-rewrite`.
   Plan and status: `docs/CALLPILOTS_PLAN.md`.
+- **Coordinator Portal** (`portals/coordinator/`): one place for the
+  coordinator: Candidates (bulk edit, duplicates, merge and unmerge, history),
+  Interviews (add with the round-sequence check, Backfilled rounds, Date
+  Pending, Paste & Import of the interview details and the Tool Drive list),
+  Closures (paste & import, salary parsing) and Incentives (views, month
+  close and reopen, CSV for payroll), plus the alerts shown at every login.
+  Same data and incentive engine as TTOP; every read and write goes through
+  the `co_*` SQL functions in `supabase/migrations/20261209000001_coordinator.sql`.
+  Every change to candidates, interviews, closures and incentives is kept in
+  `audit_log` (who, when, old and new value).
 
 ```
  /             home: Google sign-in; super admin Dashboard and People
  /ttop/        TTOP Portal   (+ /api/config, /api/sync-doc, /api/interview-inbox…, /api/push-alerts, /sw.js, /manifest.json, /icons/…)
  /callpilots/  Call Pilots   (old /dhruva/ and /call-pilots/ links redirect here)
+ /coordinator/ Coordinator Portal
 ```
 
 ## Roles
 
-| Role | Portals | TTOP | Call Pilots |
-|---|---|---|---|
-| **Super admin** | Both | Admin | Admin: everyone's data, Add and Assign Interviews |
-| **Admin** | The ones ticked | Admin | Admin |
-| **User** | The ones ticked | Sees their own candidates | Handler: only their own calls and incentives |
+| Role | Portals | TTOP | Call Pilots | Coordinator |
+|---|---|---|---|---|
+| **Super admin** | All | Admin | Admin: everyone's data, Add and Assign Interviews | Yes |
+| **Admin** | The ones ticked | Admin | Admin | When ticked |
+| **User** | The ones ticked | Sees their own candidates | Handler: only their own calls and incentives | When ticked (full Coordinator view) |
 
 How it is enforced:
-- **Entry:** the server checks `app_users` before serving `/ttop/` or `/callpilots/`.
+- **Entry:** the server checks `app_users` before serving `/ttop/`, `/callpilots/` or `/coordinator/`.
 - **TTOP:** the People list writes TTOP's own approval/admin flags through
   database triggers, so TTOP's RLS enforces it even for direct Supabase calls.
 - **Call Pilots:** every `cp_*` function checks the caller's `app_users` row
   (from the login email in the Supabase JWT): handlers get their own rows only
   (matched by `interviews.tool_drive_member_id`, never by first name); admin-only
   functions refuse other callers. Nothing is granted to `anon`.
+- **Coordinator:** every `co_*` function checks that the caller's `app_users`
+  row has `coordinator` ticked (People page > Access > Coordinator) or is a
+  super admin. Nothing is granted to `anon`.
 
 ## Super admin home
 
@@ -77,4 +91,6 @@ the same Supabase project.
 
 ## Tests
 
-`npm test` runs TTOP's test suite (`portals/ttop/test`).
+`npm test` runs every suite: TTOP (`portals/ttop/test`), Call Pilots
+(`portals/callpilots/test`), Coordinator (`portals/coordinator/test`) and the
+app (`test/`).
