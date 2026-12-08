@@ -408,6 +408,10 @@ var CORE = (function () {
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   function toast(msg) { var t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 4000); }
   function rpc(fn, args) { return SB.rpc(fn, args || {}).then(function (r) { if (r.error) throw new Error(r.error.message); return r.data; }); }
+  /* the portal shows data from this date onwards (co_start() in the database) */
+  var START = function () { return String(LK.start || "2026-12-01").slice(0, 10); };
+  var atLeast = function (d) { return d < START() ? START() : d; };
+  var atLeastM = function (m) { return m < START().slice(0, 7) ? START().slice(0, 7) : m; };
   var memberById = function (id) { return LK.members.find(function (m) { return m.id == id; }); };
   var memberName = function (id) { var m = memberById(id); return m ? m.name : ""; };
   var clientName = function (id) { var c = LK.clients.find(function (x) { return x.id == id; }); return c ? c.name : ""; };
@@ -812,13 +816,14 @@ var CORE = (function () {
   function bindIvRows(list, reload) { $$("tr[data-iv]").forEach(function (tr) { tr.onclick = function () { editInterview(list.find(function (x) { return x.id == tr.dataset.iv; }), reload); }; }); }
   function ivDay() {
     var b = $("#i_body"), to = ST.ito || ST.idate;
-    b.innerHTML = '<div class="card"><div class="cb ctl"><label class="muted">From</label><input type="date" id="d_from" value="' + ST.idate + '"><label class="muted">to</label><input type="date" id="d_to" value="' + (ST.ito || "") + '" placeholder="same day">' +
-      '<button class="sm" id="d_prev">‹ Day</button><button class="sm" id="d_today">Today</button><button class="sm" id="d_next">Day ›</button>' +
+    ST.idate = atLeast(ST.idate);
+    b.innerHTML = '<div class="card"><div class="cb ctl"><label class="muted">From</label><input type="date" id="d_from" min="' + START() + '" value="' + ST.idate + '"><label class="muted">to</label><input type="date" id="d_to" min="' + START() + '" value="' + (ST.ito || "") + '" placeholder="same day">' +
+      '<button class="sm" id="d_prev"' + (ST.idate <= START() ? " disabled" : "") + '>‹ Day</button><button class="sm" id="d_today">Today</button><button class="sm" id="d_next">Day ›</button>' +
       '<select id="d_st">' + opts(["Scheduled", "Completed", "Date Pending", "Cancelled", "Rescheduled"], ST.ist, "Status: all") + '</select><input type="search" id="d_q" placeholder="Candidate, client, Tool Drive" value="' + esc(ST.iq) + '"></div></div><div class="card" id="d_list"><div class="empty">Loading…</div></div>';
     var go = function () { ivDay(); };
-    $("#d_from").onchange = function () { ST.idate = this.value || ME.today; go(); };
+    $("#d_from").onchange = function () { ST.idate = atLeast(this.value || ME.today); go(); };
     $("#d_to").onchange = function () { ST.ito = this.value; go(); };
-    $("#d_prev").onclick = function () { ST.idate = C.addDays(ST.idate, -1); ST.ito = ""; go(); };
+    $("#d_prev").onclick = function () { ST.idate = atLeast(C.addDays(ST.idate, -1)); ST.ito = ""; go(); };
     $("#d_next").onclick = function () { ST.idate = C.addDays(ST.idate, 1); ST.ito = ""; go(); };
     $("#d_today").onclick = function () { ST.idate = ME.today; ST.ito = ""; go(); };
     $("#d_st").onchange = function () { ST.ist = this.value; go(); };
@@ -1117,11 +1122,12 @@ var CORE = (function () {
     if (sub) { ST.kinc = sub === "incomplete"; history.replaceState(null, "", "#closures"); }
     var incomplete = ST.kinc;
     var m = main();
+    ST.month = atLeastM(ST.month);
     m.innerHTML = '<div class="head"><div><h1>Closures</h1><p>Confirmed placements, added at month-end. Each closure gives ₹2,000 to the placing round\'s Tool Drive person, and ₹2,000 to the Technical POC once per candidate.</p></div>' +
-      '<div class="ctl"><button id="k_prev">‹</button><input type="month" id="k_month" value="' + ST.month + '"><button id="k_next">›</button><label class="ck"><input type="checkbox" id="k_inc"' + (incomplete ? " checked" : "") + '> Missing Tool Drive or round (all months)</label><button id="k_paste">Paste & Import</button><button class="p" id="k_add">+ Add closure</button></div></div><div id="k_body"><div class="empty">Loading…</div></div>';
-    var mv = function (n) { var p = ST.month.split("-"), x = new Date(Date.UTC(+p[0], +p[1] - 1 + n, 1)); ST.month = x.toISOString().slice(0, 7); pgClosures(); };
+      '<div class="ctl"><button id="k_prev"' + (ST.month <= START().slice(0, 7) ? " disabled" : "") + '>‹</button><input type="month" id="k_month" min="' + START().slice(0, 7) + '" value="' + ST.month + '"><button id="k_next">›</button><label class="ck"><input type="checkbox" id="k_inc"' + (incomplete ? " checked" : "") + '> Missing Tool Drive or round (all months)</label><button id="k_paste">Paste & Import</button><button class="p" id="k_add">+ Add closure</button></div></div><div id="k_body"><div class="empty">Loading…</div></div>';
+    var mv = function (n) { var p = ST.month.split("-"), x = new Date(Date.UTC(+p[0], +p[1] - 1 + n, 1)); ST.month = atLeastM(x.toISOString().slice(0, 7)); pgClosures(); };
     $("#k_prev").onclick = function () { mv(-1); }; $("#k_next").onclick = function () { mv(1); };
-    $("#k_month").onchange = function () { if (this.value) { ST.month = this.value; pgClosures(); } };
+    $("#k_month").onchange = function () { if (this.value) { ST.month = atLeastM(this.value); pgClosures(); } };
     $("#k_inc").onchange = function () { ST.kinc = this.checked; pgClosures(); };
     $("#k_add").onclick = function () { closureDialog(null); };
     $("#k_paste").onclick = function () { closurePaste(); };
@@ -1202,7 +1208,7 @@ var CORE = (function () {
   }
   function closurePaste() {
     var d = modal('<h3>Paste & Import closures</h3><p class="muted">Candidate · Role · Client · Salary (tab or 2+ spaces between columns), under a month heading such as “Nov 2026”.</p>' +
-      '<div class="ctl"><label class="muted">Month</label><input type="month" id="kp_m" value="' + ST.month + '"></div><textarea id="kp_t" rows="8" style="margin-top:8px" placeholder="Nov 2026&#10;Jane Doe	Data Analyst	healthspan (Orkla ASA)	£51,680 per year"></textarea>' +
+      '<div class="ctl"><label class="muted">Month</label><input type="month" id="kp_m" min="' + START().slice(0, 7) + '" value="' + ST.month + '"></div><textarea id="kp_t" rows="8" style="margin-top:8px" placeholder="Nov 2026&#10;Jane Doe	Data Analyst	healthspan (Orkla ASA)	£51,680 per year"></textarea>' +
       '<div class="row" style="justify-content:flex-start"><button class="p" id="kp_go">Preview</button><span class="muted" style="font-size:12px">Nothing is saved until you confirm.</span></div><div id="kp_prev"></div>' +
       '<div class="row"><button data-close>Close</button><button class="p" id="kp_save" disabled>Save</button></div>', "wide");
     var draw = function () {
@@ -1229,6 +1235,7 @@ var CORE = (function () {
     };
     $("#kp_go", d).onclick = function () {
       var P = C.parseClosers($("#kp_t", d).value, { month: $("#kp_m", d).value });
+      if (P.month && P.month < START().slice(0, 7)) return toast("Closures before " + C.monthLong(START().slice(0, 7)) + " are not kept in the Coordinator Portal");
       if (P.month) $("#kp_m", d).value = P.month;
       var month = $("#kp_m", d).value;
       if (!P.rows.length) { $("#kp_prev", d).innerHTML = '<div class="warnbox">No closure lines found.' + (P.skipped.length ? " Not understood: " + P.skipped.map(esc).join(" · ") : "") + '</div>'; return; }
@@ -1282,10 +1289,11 @@ var CORE = (function () {
   var statusOf = function (y) { return y.status === "Paid" ? "paid" : y.locked ? "locked" : y.approval === "Pending Approval" ? "pending approval" : y.reassigned ? "reassigned" : "earned"; };
   function pgIncentives() {
     var m = main();
+    ST.ifrom = atLeastM(ST.ifrom); ST.ito2 = atLeastM(ST.ito2);
     m.innerHTML = '<div class="head"><div><h1>Incentives</h1><p>Calculated from saved interviews and closures. Round 1 → 2: ₹100 · later steps: ₹500 · placed: ₹2,000 to the placing round\'s Tool Drive · ₹2,000 to the Technical POC once per candidate.</p></div>' +
-      '<div class="ctl"><label class="muted">From</label><input type="month" id="n_from" value="' + ST.ifrom + '"><label class="muted">to</label><input type="month" id="n_to" value="' + ST.ito2 + '"><button id="n_months">Close / reopen months</button></div></div><div id="n_body"><div class="empty">Loading…</div></div>';
-    $("#n_from").onchange = function () { ST.ifrom = this.value || ST.ifrom; if (ST.ito2 < ST.ifrom) ST.ito2 = ST.ifrom; pgIncentives(); };
-    $("#n_to").onchange = function () { ST.ito2 = this.value || ST.ito2; if (ST.ito2 < ST.ifrom) ST.ifrom = ST.ito2; pgIncentives(); };
+      '<div class="ctl"><label class="muted">From</label><input type="month" id="n_from" min="' + START().slice(0, 7) + '" value="' + ST.ifrom + '"><label class="muted">to</label><input type="month" id="n_to" min="' + START().slice(0, 7) + '" value="' + ST.ito2 + '"><button id="n_months">Close / reopen months</button></div></div><div id="n_body"><div class="empty">Loading…</div></div>';
+    $("#n_from").onchange = function () { ST.ifrom = atLeastM(this.value || ST.ifrom); if (ST.ito2 < ST.ifrom) ST.ito2 = ST.ifrom; pgIncentives(); };
+    $("#n_to").onchange = function () { ST.ito2 = atLeastM(this.value || ST.ito2); if (ST.ito2 < ST.ifrom) ST.ifrom = ST.ito2; pgIncentives(); };
     $("#n_months").onclick = monthsDialog;
     rpc("co_incentives", { p_from: ST.ifrom + "-01", p_to: C.monthEnd(ST.ito2) }).then(guard(function (L) { INC = L; drawIncentives(); }))
       .catch(function (e) { $("#n_body").innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
