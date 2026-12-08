@@ -1300,7 +1300,7 @@ var CORE = (function () {
     };
     var V = ST.iview, body;
     if (V === "person") body = tbl(["Person", "Lines", "Total", "Paid"], group(function (y) { return y.who || "Unassigned"; }));
-    else if (V === "month") body = tbl(["Month", "Lines", "Total", "Paid"], group(function (y) { return y.date.slice(0, 7); }).map(function (r) { r[0] = C.monthLong(r[0]); return r; }));
+    else if (V === "team") body = tbl(["Team", "Lines", "Total", "Paid"], group(function (y) { var m = memberById(y.whoId); return !y.who ? "Unassigned" : m && m.team ? m.team + " Team" : "No team"; }));
     else if (V === "candidate") body = tbl(["Candidate", "Lines", "Total", "Paid"], group(function (y) { return y.candName; }));
     else if (V === "client") body = tbl(["Client", "Lines", "Total", "Paid"], group(function (y) { return y.clientName; }));
     else body = L.length ? '<div class="scroll"><table class="resp"><thead><tr><th>Person</th><th class="num">Amount</th><th>Reason</th><th>Candidate</th><th>Client</th><th>Round</th><th>Trigger date</th><th>Status</th></tr></thead><tbody>' + L.map(function (y) {
@@ -1310,7 +1310,7 @@ var CORE = (function () {
         '<td data-l="Status"><span class="pill ' + (st === "paid" ? "ok" : st === "locked" ? "mute" : st === "reassigned" || st === "pending approval" ? "w" : "") + '">' + st + '</span>' + (y.locked && st !== "locked" ? ' <span class="pill mute">locked</span>' : '') + '</td></tr>';
     }).join("") + '</tbody></table></div>' : '<div class="empty">No incentives in this period.</div>';
     $("#n_body").innerHTML = '<div class="kpis"><div class="kpi"><span>Total</span><b>' + C.inr(tot) + '</b></div><div class="kpi"><span>Lines</span><b>' + L.length + '</b></div><div class="kpi"><span>People</span><b>' + new Set(L.map(function (y) { return y.who || "Unassigned"; })).size + '</b></div><div class="kpi"><span>Unassigned</span><b class="' + (L.some(function (y) { return !y.who; }) ? "err" : "ok") + '">' + L.filter(function (y) { return !y.who; }).length + '</b></div></div>' +
-      '<div class="card"><div class="cb ctl"><div class="seg">' + [["lines", "Lines"], ["person", "By person"], ["month", "By month"], ["candidate", "By candidate"], ["client", "By client"]].map(function (v) { return '<button data-v="' + v[0] + '" aria-pressed="' + (V === v[0]) + '">' + v[1] + '</button>'; }).join("") + '</div>' +
+      '<div class="card"><div class="cb ctl"><div class="seg">' + [["lines", "Lines"], ["person", "By person"], ["team", "By team"], ["candidate", "By candidate"], ["client", "By client"]].map(function (v) { return '<button data-v="' + v[0] + '" aria-pressed="' + (V === v[0]) + '">' + v[1] + '</button>'; }).join("") + '</div>' +
       '<select id="n_p">' + opts(people, ST.iperson, "Person: all") + '</select><select id="n_c">' + opts(clients, ST.iclient, "Client: all") + '</select><input type="search" id="n_q" placeholder="Candidate" value="' + esc(ST.iqc) + '">' +
       '<button id="n_csv">Export lines (CSV)</button><button id="n_pay">Payroll CSV (person × month)</button></div></div><div class="card">' + body + '</div>';
     $$("[data-v]").forEach(function (b) { b.onclick = function () { ST.iview = b.dataset.v; drawIncentives(); }; });
