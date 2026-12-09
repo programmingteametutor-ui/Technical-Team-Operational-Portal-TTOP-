@@ -1155,7 +1155,7 @@ var CORE = (function () {
       (mine && open ? '<button class="sm d" data-a="cancel" data-id="' + c.id + '">Cancelled</button>' : '') +
       (mine && open ? '<button class="sm" data-a="reschedule" data-id="' + c.id + '">Rescheduled</button>' : '') +
       (ME.isAdmin && c.rescheduleRequested ? '<button class="sm" data-a="clear_reschedule" data-id="' + c.id + '">Clear reschedule request</button>' : '') +
-      '<button class="sm" data-a="feedback" data-id="' + c.id + '">Add feedback</button>' +
+      (c.status === "Completed" ? '' : '<button class="sm" data-a="feedback" data-id="' + c.id + '">Add feedback</button>') +   // Completed: the feedback was given when it was marked
       (ME.isAdmin || c.myPart === "Tool Drive" ? '<button class="sm" data-a="edit" data-id="' + c.id + '">✎ Edit</button>' : '') +
       (ME.isAdmin ? '<button class="sm d" data-a="delete" data-id="' + c.id + '">Delete</button>' : '') + '</div></div>';
   }
