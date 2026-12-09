@@ -498,7 +498,7 @@ var CORE = (function () {
   var candById = function (id) { return (CANDS || []).find(function (c) { return c.id == id; }); };
   var ROUNDS = ["Round 1", "Round 2", "Round 3", "Round 4", "Round 5", "Round 6", "Final", "Loop"];
   var TEAMS = function () { var t = {}; LK.members.forEach(function (m) { if (m.team) t[m.team] = 1; }); ["HYD", "Pradeep Anna", "Development"].forEach(function (x) { t[x] = 1; }); return Object.keys(t).sort(); };
-  var FLAG_LABEL = { first_interview: "Candidate's 1st interview", record_not_listed: "Record not listed", support_needed: "Support needed", cancelled: "Cancelled", rescheduled: "Rescheduled" };
+  var FLAG_LABEL = { candidate_own: "Taken by the candidate on their own", first_interview: "Candidate's 1st interview", record_not_listed: "Record not listed", support_needed: "Support needed", cancelled: "Cancelled", rescheduled: "Rescheduled" };
   var flagPills = function (f) { return (f || []).map(function (x) { return '<span class="pill ' + (x === "record_not_listed" || x === "support_needed" ? "w" : "mute") + '">' + esc(FLAG_LABEL[x] || x) + '</span>'; }).join(""); };
   function opts(list, cur, blank) {
     return (blank != null ? '<option value="">' + esc(blank) + '</option>' : '') + list.map(function (o) {
@@ -995,24 +995,34 @@ var CORE = (function () {
   /* earlier rounds that are not on record: date, time and Tool Drive person of each, saved as Backfilled */
   function backfillRowsHtml(missing) {
     return missing.map(function (r, i) {
-      return '<div class="card"><div class="cb"><b>' + esc(r) + '</b> <span class="pill w">Backfilled · no incentive</span><div class="g3"><div><label>Date (needed)</label><input type="date" data-bfd="' + i + '"></div><div><label>Time (IST)</label><input type="time" data-bft="' + i + '"></div>' +
+      return '<div class="card"><div class="cb"><b>' + esc(r) + '</b> <span class="pill w">Backfilled · no incentive</span>' +
+        '<label class="ck" style="margin:8px 0 4px"><input type="checkbox" data-bfo="' + i + '"> Taken by the candidate on their own (date, time and Tool Drive not known)</label><div class="g3" data-bfg="' + i + '"><div><label>Date (needed)</label><input type="date" data-bfd="' + i + '"></div><div><label>Time (IST)</label><input type="time" data-bft="' + i + '"></div>' +
         '<div><label>Tool Drive person</label><select data-bfp="' + i + '">' + memberOpts("", "— not known —") + '</select></div></div></div></div>';
     }).join("");
   }
   function readBackfill(d, missing, base) {
     return missing.map(function (r, i) {
       var t = $("[data-bft='" + i + "']", d).value;
+      if ($("[data-bfo='" + i + "']", d).checked)
+        return Object.assign({}, base, { key: "bf" + i, round: r, date: null, time: null, own: true, td_member_id: null, backfilled: true, flags: ["candidate_own"], pending_id: null, call_type: "Interview" });
       return Object.assign({}, base, { key: "bf" + i, round: r, date: $("[data-bfd='" + i + "']", d).value || null, time: t || "12:00", notes: t ? "" : "Time not known",
         td_member_id: $("[data-bfp='" + i + "']", d).value || null, backfilled: true, flags: [], pending_id: null, call_type: "Interview" });
     });
+  }
+  function bindBackfill(d) {
+    $$("[data-bfo]", d).forEach(function (x) { x.onchange = function () {
+      var g = $("[data-bfg='" + x.dataset.bfo + "']", d); g.style.opacity = x.checked ? ".45" : "";
+      $$("input,select", g).forEach(function (f) { f.disabled = x.checked; });
+    }; });
   }
   function backfillDialog(candId, client, missing, done) {
     var c = candById(candId) || { name: "#" + candId };
     var d = modal('<h3>Earlier rounds for ' + esc(c.name) + ' · ' + esc(client) + '</h3><p class="muted">These rounds are not on record. Enter what you know; they are saved as Backfilled (history only, no incentive).</p>' + backfillRowsHtml(missing) +
       '<div class="row"><button data-close>Cancel</button><button class="p" id="bf_ok">Save ' + missing.length + ' round(s)</button></div>', "mid");
+    bindBackfill(d);
     $("#bf_ok", d).onclick = function () {
-      var rows = readBackfill(d, missing, { candidate_id: candId, client: client }).filter(function (x) { return x.date; });
-      if (!rows.length) return toast("Enter the date of at least one round");
+      var rows = readBackfill(d, missing, { candidate_id: candId, client: client }).filter(function (x) { return x.date || x.own; });
+      if (!rows.length) return toast("Enter the date of at least one round, or tick “Taken by the candidate on their own”");
       busy(this, rpc("co_save_interviews", { p_rows: rows })).then(function (r) {
         var bad = r.filter(function (x) { return !x.ok; });
         if (bad.length) return toast(bad.map(function (x) { return x.error; }).join("; "));
@@ -1071,7 +1081,8 @@ var CORE = (function () {
       $("#a_vres", d).innerHTML = newRec ? "New candidate: Record not listed." : calls.length ? calls.length + " call(s) with " + esc(client) + " on record." : "First call with " + esc(client) + ".";
       $("#a_seq", d).innerHTML = (same.length ? '<div class="warnbox"><b>' + esc(round) + ' is already recorded</b> with ' + esc(client) + ': ' + same.map(function (x) { return (x.date ? C.fmtDate(x.date) + " " + C.time12(x.time) : "Date Pending") + " · " + esc(x.status); }).join("; ") + '. Saving adds another ' + esc(round) + ' call (or completes the Date Pending one).</div>' : '') +
         (calls.length ? '<div class="muted" style="font-size:12px">On record: ' + calls.map(function (x) { return esc(x.round) + (x.backfilled ? " (Backfilled)" : "") + " " + (x.date ? C.fmtDate(x.date) : "Date Pending"); }).join(" · ") + '</div>' : '') +
-        (missing.length ? '<div class="warnbox"><b>' + esc(missing.join(", ")) + ' not on record.</b> Enter the details of each earlier round (saved as Backfilled, no incentive), or leave them empty to add them later.</div>' + backfillRowsHtml(missing) : '');
+        (missing.length ? '<div class="warnbox"><b>' + esc(missing.join(", ")) + ' not on record.</b> Enter the details of each earlier round (saved as Backfilled, no incentive), tick “Taken by the candidate on their own” when nobody knows them, or leave them empty to add them later.</div>' + backfillRowsHtml(missing) : '');
+      bindBackfill(d);
       return true;
     };
     $("#a_check", d).onclick = function () { busy(this, check()).catch(function (e) { if (e.message) toast(e.message); }); };
@@ -1083,7 +1094,7 @@ var CORE = (function () {
         var main1 = Object.assign({ key: "main", client: client, round: round, role: $("#a_role", d).value.trim(), call_type: $("#a_type", d).value, duration: $("#a_dur", d).value,
           date: $("#a_date", d).value || null, time: $("#a_time", d).value || null, team: $("#a_team", d).value, td_member_id: $("#a_td", d).value || null,
           flags: $("#a_first", d).checked ? ["first_interview"] : [], notes: $("#a_notes", d).value.trim(), pending_id: o.pending ? o.pending.id : null }, base);
-        var bf = missing.length ? readBackfill(d, missing, Object.assign({ client: client }, base)).filter(function (x) { return x.date; }) : [];
+        var bf = missing.length ? readBackfill(d, missing, Object.assign({ client: client }, base)).filter(function (x) { return x.date || x.own; }) : [];
         if (missing.length && bf.length < missing.length && !confirm((missing.length - bf.length) + " earlier round(s) stay missing (listed under “Missing earlier rounds”). Save anyway?")) return Promise.resolve(null);
         var rows = bf.concat([main1]);
         if (!cand && bf.length) {     // a new candidate: create it first so the Backfilled rounds and the call share it
