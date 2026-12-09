@@ -217,7 +217,10 @@ var CORE = (function () {
     String(text || "").split(/\r?\n/).forEach(function (raw, ln) {
       var line = stripLead(raw.replace(/ /g, " "));
       if (!line) return;
-      var segs = line.split(SEP).map(function (x) { return x.trim(); }).filter(Boolean);
+      // "Name - (UK)-Interview –Client-(Role)": a dash with no spaces next to a bracket or the call type still separates
+      var cut = line.replace(/\s*[-–—]\s*\(([^()]*)\)/g, function (m, x) { return COUNTRY.test(x) ? " (" + x + ")" : m; })
+        .replace(/\)\s*-\s*(?=\S)/g, ") – ").replace(/([^\s(-])-\s*\(/g, "$1 – (").replace(/-\s*(?=(phn|phone)?\s*(call|interview)\b)/ig, " – ").replace(/\s-(?=[a-z])/ig, " – ");
+      var segs = cut.split(SEP).map(function (x) { return x.trim(); }).filter(Boolean);
       var tm = parseTime(line);
       var typeIx = segs.findIndex(function (x, i) { return i > 0 && /^(phn|phone)?\s*(call|interview|intrview|interveiw)s?\b/i.test(noParens(x)); });
       if (segs.length < 3 || (!tm && typeIx < 0)) {
@@ -236,7 +239,7 @@ var CORE = (function () {
       var callType = typeIx > 0 && /^(phn|phone)/i.test(noParens(segs[typeIx])) ? "Phone Interview" : "Interview";
       var isMeta = function (x) {
         var t = noParens(x);
-        return !t || /^(phn|phone)?\s*(call|interview|intrview|interveiw)s?$/i.test(t) || COUNTRY.test(t) || parseTime(t) && t.replace(/\d|[:.]|\s|am|pm|ist|a\.m\.|p\.m\./gi, "") === "" ||
+        return !t || /^(phn|phone)?\s*(call|interview|intrview|interveiw|interiview|inteview|interivew)s?$/i.test(t) || /^(final|introductory|intro|technical|tech|hr|screening|panel|onsite|on-site|behavioral|behavioural|initial|first|second|third)\s+(interview|round|call)s?$/i.test(t) || COUNTRY.test(t) || parseTime(t) && t.replace(/\d|[:.]|\s|am|pm|ist|a\.m\.|p\.m\./gi, "") === "" ||
           /^duration|^\d+\s*(mins?|hrs?)\b|^(\d{1,2}(st|nd|rd|th)?\s*round|final|loop)$/i.test(t);
       };
       var rest = segs.slice(1).filter(function (x, i) { return i + 1 !== typeIx; });
@@ -261,13 +264,15 @@ var CORE = (function () {
      Candidate (UK) - 12:30 (*Candidate 1st Interview*)   <- a flag, not a person */
   function parseToolDrive(text, opt) {
     opt = opt || {};
-    var today = opt.today || listToday(), date = opt.date || today, team = "", rows = [], teams = [];
+    var today = opt.today || listToday(), date = opt.date || today, team = "", groupTd = "", rows = [], teams = [];
     String(text || "").split(/\r?\n/).forEach(function (raw, ln) {
       var line = stripLead(raw.replace(/ /g, " ").replace(/\*\*/g, "*"));
       var plain = line.replace(/\*/g, "").trim();
       if (!plain) return;
       var th = /^(.{2,40}?)\s+team\s*:?\s*$/i.exec(plain) || /^team\s*[:-]\s*(.{2,40})$/i.exec(plain);
-      if (th && !parseTime(plain)) { team = tcase(th[1].trim()); if (teams.indexOf(team) < 0) teams.push(team); return; }
+      if (th && !parseTime(plain)) { team = tcase(th[1].trim()); groupTd = ""; if (teams.indexOf(team) < 0) teams.push(team); return; }
+      var at = /^@\s*([a-z][a-z .'-]{1,60})$/i.exec(plain);
+      if (at && !parseTime(plain)) { team = ""; groupTd = tdClean(at[1]); return; }
       var tm = parseTime(plain);
       if (!tm) { var hd = plain.length < 80 ? headingDate(plain, today) : ""; if (hd) date = hd; return; }
       var before = plain.slice(0, tm.index).replace(/[\s\-–—:@,]+$/, ""), after = plain.slice(tm.index + tm.len);
@@ -275,6 +280,7 @@ var CORE = (function () {
       if (!name || !/[a-z]/i.test(name)) return;
       var country = "", flags = [], td = "", notes = [];
       parens(plain).forEach(function (x) {
+        x = x.replace(/^\s*@\s*/, "").trim();
         var f = flagOf(x);
         if (COUNTRY.test(x)) country = country || x;
         else if (f) { if (flags.indexOf(f) < 0) flags.push(f); }
@@ -284,11 +290,13 @@ var CORE = (function () {
       var tail = noParens(after).replace(/^[\s\-–—]+/, "").replace(/\b(ist|gmt)\b/ig, "").trim();
       if (!td && tail && /^[a-z][a-z .'-]{1,40}$/i.test(tail) && tail.split(/\s+/).length <= 3) td = tail;
       rows.push({ ln: ln, raw: raw.trim(), date: date, team: team, name: name, country: country, time: tm.time, nextDay: tm.nextDay,
-        guessed: tm.guessed, tdName: td ? tcase(td.toLowerCase()) : "", flags: flags, notes: notes.join(" · ") });
+        guessed: tm.guessed, tdName: td ? tdClean(td) : groupTd, flags: flags, notes: notes.join(" · ") });
     });
     return { rows: rows, teams: teams, date: date };
   }
 
+  /* a Tool Drive person as written: "@Sundeep Battina Annaya" -> "Sundeep Battina" */
+  function tdClean(x) { return tcase(String(x || "").toLowerCase().replace(/^@+/, "").replace(/\s+(annaya|anna|garu|sir)\s*$/i, "")); }
   /* one row per call: the details give client / role / round, the Tool Drive list gives team / person / flags */
   /* "2:30" in the Tool Drive list (no AM/PM) is the same call as "2:30 PM" in the details */
   function sameTime(d, t) {
@@ -296,33 +304,76 @@ var CORE = (function () {
     if (d === t.time) return true;
     return !!t.guessed && d.slice(3) === t.time.slice(3) && (+d.slice(0, 2)) % 12 === (+t.time.slice(0, 2)) % 12;
   }
+  /* the same person written another way: "Sushmitha B" / "Sushmitha Basavaraju", "Raghu vardhan" / "Raghuvardhan Katipelly",
+     "Sandeep Joel Bethi" / "Joel Sandeep Bethi", "Ammulya" / "Amulya" ... every word of the shorter name is found in the other one
+     (one or two letters off, an initial, or two words written together); used only for calls at the same time */
+  function tokMatch(x, y) {
+    if (x === y) return 2;
+    if (x.length === 1 || y.length === 1) return x[0] === y[0] ? 1 : 0;
+    var m = Math.min(x.length, y.length), M = Math.max(x.length, y.length);
+    return m >= 4 && lev(x, y) <= (M >= 7 ? 2 : 1) ? 2 : 0;
+  }
+  function nameScore(a, b) {
+    var A = nm(a).replace(/[^a-z ]/g, " ").split(/\s+/).filter(Boolean), B = nm(b).replace(/[^a-z ]/g, " ").split(/\s+/).filter(Boolean);
+    if (!A.length || !B.length) return 0;
+    if (sq(a) === sq(b) || nameKey(a) === nameKey(b)) return 100;
+    var one = function (S, L) {
+      var used = {}, strong = 0, words = 0;
+      for (var i = 0; i < S.length; i++) {
+        var hit = -1, j, w = S[i];
+        for (j = 0; j < L.length && hit < 0; j++) if (!used[j] && tokMatch(w, L[j])) hit = j;
+        if (hit >= 0) { used[hit] = 1; if (tokMatch(w, L[hit]) === 2) strong++; words++; continue; }
+        if (i + 1 < S.length) for (j = 0; j < L.length && hit < 0; j++) if (!used[j] && tokMatch(w + S[i + 1], L[j]) === 2) hit = j;
+        if (hit >= 0) { used[hit] = 1; strong++; words += 2; i++; continue; }
+        for (j = 0; j + 1 < L.length && hit < 0; j++) if (!used[j] && !used[j + 1] && tokMatch(w, L[j] + L[j + 1]) === 2) hit = j;
+        if (hit >= 0) { used[hit] = used[hit + 1] = 1; strong++; words++; continue; }
+        return 0;
+      }
+      return strong ? 10 * strong + words : 0;
+    };
+    return A.length <= B.length ? Math.max(one(A, B), A.length === B.length ? one(B, A) : 0) : one(B, A);
+  }
   function mergeLists(details, tds) {
-    var used = {}, out = [];
+    details = details || []; tds = tds || [];
+    var used = {}, pickOf = [], out = [];
     var byName = {};
-    (details || []).forEach(function (d, i) { (byName[sq(d.name)] = byName[sq(d.name)] || []).push(i); });
-    var teamsOf = {};
-    (tds || []).forEach(function (t) { var k = sq(t.name); teamsOf[k] = teamsOf[k] || []; if (t.team && teamsOf[k].indexOf(t.team) < 0) teamsOf[k].push(t.team); });
-    (tds || []).forEach(function (t) {
-      var c = (byName[sq(t.name)] || []).filter(function (i) { return !used[i]; });
+    details.forEach(function (d, i) { (byName[sq(d.name)] = byName[sq(d.name)] || []).push(i); });
+    // 1. the same name: same time, else a details line with no time, else the only one
+    tds.forEach(function (t, ti) {
+      var all = byName[sq(t.name)] || [], c = all.filter(function (i) { return !used[i]; });
       var pick = c.filter(function (i) { return sameTime(details[i].time, t); })[0];
       if (pick == null && c.length) pick = c.filter(function (i) { return !details[i].time; })[0];
-      if (pick == null && c.length === 1 && (byName[sq(t.name)] || []).length === 1) pick = c[0];
-      var d = pick != null ? details[pick] : null;
-      if (pick != null) used[pick] = true;
+      if (pick == null && c.length === 1 && all.length === 1) pick = c[0];
+      if (pick != null) { used[pick] = true; pickOf[ti] = pick; }
+    });
+    // 2. the name written another way, at the same time (the closest name wins)
+    var pairs = [];
+    tds.forEach(function (t, ti) {
+      if (pickOf[ti] != null) return;
+      details.forEach(function (d, i) { if (!used[i] && sameTime(d.time, t)) { var sc = nameScore(d.name, t.name); if (sc) pairs.push([sc, ti, i]); } });
+    });
+    pairs.sort(function (x, y) { return y[0] - x[0]; }).forEach(function (p) { if (pickOf[p[1]] == null && !used[p[2]]) { pickOf[p[1]] = p[2]; used[p[2]] = true; } });
+    // the same person under two teams at the same time
+    var teamsAt = {};
+    tds.forEach(function (t) { var k = sq(t.name) + "|" + t.time; teamsAt[k] = teamsAt[k] || []; if (t.team && teamsAt[k].indexOf(t.team) < 0) teamsAt[k].push(t.team); });
+    tds.forEach(function (t, ti) {
+      var pick = pickOf[ti], d = pick != null ? details[pick] : null, two = teamsAt[sq(t.name) + "|" + t.time] || [];
       var issues = [];
       if (!d) issues.push("details missing");
-      if ((teamsOf[sq(t.name)] || []).length > 1) issues.push("listed under two teams");
+      if (two.length > 1) issues.push("listed under two teams");
       if (d && d.time && t.time && !sameTime(d.time, t)) issues.push("time differs: details " + d.time + ", list " + t.time);
-      out.push({ name: d ? d.name : t.name, country: (d && d.country) || t.country, client: d ? d.client : "", role: d ? d.role : "",
+      if (d && sq(d.name) !== sq(t.name) && nameKey(d.name) !== nameKey(t.name)) issues.push("name differs: details “" + d.name + "”, list “" + t.name + "”");
+      var full = d && sq(d.name) !== sq(t.name);   // written another way: the Tool Drive list has the name as the candidate is saved
+      out.push({ name: d && !full ? d.name : t.name, country: (d && d.country) || t.country, client: d ? d.client : "", role: d ? d.role : "",
         callType: d ? d.callType : "Interview", date: (d && d.date) || t.date, time: (d && d.time) || t.time, nextDay: d && d.time ? d.nextDay : t.nextDay,
         dur: d ? d.dur : null, round: d ? d.round : "", team: t.team, tdName: t.tdName, flags: union(t.flags, d ? d.flags : []),
         notes: [d && d.notes, t.notes].filter(Boolean).join(" · "), issues: issues, raw: [t.raw, d && d.raw].filter(Boolean).join("\n"),
-        conflictTeams: (teamsOf[sq(t.name)] || []).length > 1 ? teamsOf[sq(t.name)] : null });
+        altName: d && sq(d.name) !== sq(t.name) ? (full ? d.name : t.name) : "", conflictTeams: two.length > 1 ? two : null });
     });
-    (details || []).forEach(function (d, i) {
+    details.forEach(function (d, i) {
       if (used[i]) return;
       out.push({ name: d.name, country: d.country, client: d.client, role: d.role, callType: d.callType, date: d.date, time: d.time, nextDay: d.nextDay,
-        dur: d.dur, round: d.round, team: "", tdName: "", flags: d.flags, notes: d.notes, issues: (tds || []).length ? ["not in the Tool Drive list"] : [], raw: d.raw, conflictTeams: null });
+        dur: d.dur, round: d.round, team: "", tdName: "", flags: d.flags, notes: d.notes, issues: tds.length ? ["not in the Tool Drive list"] : [], raw: d.raw, conflictTeams: null });
     });
     return out;
   }
@@ -389,7 +440,19 @@ var CORE = (function () {
     var f = (members || []).filter(function (m) { return nm(m.name) === v; }); if (f.length === 1) return f[0];
     f = (members || []).filter(function (m) { return m.alias && nm(m.alias) === v; }); if (f.length === 1) return f[0];
     if (v.indexOf(" ") < 0) { f = (members || []).filter(function (m) { return nm(m.name).split(" ")[0] === v; }); if (f.length === 1) return f[0]; }
-    return null;
+    // written another way ("Bharath" / "Bharat", "Karthik" / "Kartik", "Sundeep" / "Sandeep"): only when exactly one person fits
+    var k = soundKey(v), one = v.indexOf(" ") < 0;
+    f = (members || []).filter(function (m) {
+      var names = [nm(m.name)].concat(m.alias ? [nm(m.alias)] : []);
+      if (one) names = names.concat(names.map(function (x) { return x.split(" ")[0]; }));
+      return names.some(function (x) { var y = soundKey(x); return y === k || (k.length >= 5 && y.length >= 5 && lev(y, k) <= 1); });
+    });
+    return f.length === 1 ? f[0] : null;
+  }
+  /* letters that are written in more than one way: th/t, ph/f, ee/i, oo/u, double letters, a final "a" or "h" */
+  function soundKey(x) {
+    return nm(x).replace(/[^a-z ]/g, "").replace(/th/g, "t").replace(/dh/g, "d").replace(/bh/g, "b").replace(/kh/g, "k").replace(/ph/g, "f")
+      .replace(/ee/g, "i").replace(/oo/g, "u").replace(/(.)\1+/g, "$1").replace(/([a-z])[ah]\b/g, "$1").replace(/\s+/g, " ").trim();
   }
   function csv(rows) {
     return rows.map(function (r) { return r.map(function (v) { var s = v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(","); }).join("\r\n");
@@ -398,7 +461,7 @@ var CORE = (function () {
 
   return { MONTHS: MONTHS, pad: pad, nm: nm, sq: sq, nameKey: nameKey, tcase: tcase, cleanName: cleanName, inr: inr, addDays: addDays, monthEnd: monthEnd,
     monthLong: monthLong, monthShort: monthShort, listToday: listToday, time12: time12, fmtDate: fmtDate, afterMidnight: afterMidnight, roundOf: roundOf,
-    countryKey: countryKey, countryOf: countryOf, parseTime: parseTime, durationOf: durationOf, headingDate: headingDate, monthHeading: monthHeading,
+    countryKey: countryKey, countryOf: countryOf, nameScore: nameScore, parseTime: parseTime, durationOf: durationOf, headingDate: headingDate, monthHeading: monthHeading,
     parseDetails: parseDetails, parseToolDrive: parseToolDrive, mergeLists: mergeLists, parseSalary: parseSalary, splitClient: splitClient,
     parseClosers: parseClosers, lev: lev, findCandidate: findCandidate, matchMember: matchMember, csv: csv, rankOf: rankOf };
 })();
@@ -1069,7 +1132,7 @@ var CORE = (function () {
           '<td style="min-width:120px"><select data-f="callType">' + opts(["Interview", "Phone Interview"], r.callType) + '</select><input data-f="dur" type="number" value="' + (r.dur || 60) + '" style="margin-top:4px"></td>' +
           '<td><select data-f="team">' + opts(TEAMS().concat(r.team && TEAMS().indexOf(r.team) < 0 ? [r.team] : []), r.team, "—") + '</select>' + (r.conflictTeams ? '<label class="ck"><input type="checkbox" data-f="resolved"> resolved</label>' : '') + '</td>' +
           '<td style="min-width:150px"><select data-f="tdId">' + memberOpts(r.tdId, null, r.team) + '</select>' + (r.tdName && !r.tdId ? '<div class="err" style="font-size:11px">“' + esc(r.tdName) + '”</div>' : '') + '</td>' +
-          '<td style="min-width:150px">' + (r.issues.length ? r.issues.map(function (s) { return '<span class="pill ' + (/missing|two teams|not found|differs/.test(s) ? "bad" : "w") + '">' + esc(s) + '</span>'; }).join("") : '<span class="pill ok">ok</span>') + '</td></tr>';
+          '<td style="min-width:150px">' + (r.issues.length ? r.issues.map(function (s) { return '<span class="pill ' + (/missing|two teams|not found|time differs/.test(s) ? "bad" : "w") + '">' + esc(s) + '</span>'; }).join("") : '<span class="pill ok">ok</span>') + '</td></tr>';
       }).join("") + '</tbody></table></div><datalist id="dl_cl3">' + LK.clients.map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join("") + '</datalist></div>';
     $$("#p_prev tr[data-k]").forEach(function (tr) {
       var r = R[+tr.dataset.k];

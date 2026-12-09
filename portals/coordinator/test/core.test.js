@@ -111,7 +111,7 @@ test('both lists together: one row per call; missing details, two teams and unli
   const omar = R.filter(r => r.name === 'Omar Khan');
   assert.equal(omar.length, 2);                                 // two calls on one day: two rows, not a duplicate
   assert.deepEqual(omar.map(r => r.client).sort(), ['Globex Ltd', 'Initech']);
-  assert.ok(omar.every(r => r.issues.includes('listed under two teams')));
+  assert.ok(omar.every(r => !r.issues.includes('listed under two teams')));   // two calls at different times: not a two-team clash
   assert.deepEqual(R.find(r => r.name === 'Nobody Listed').issues, ['details missing']);
 });
 test('closers: month heading, tab or spaced columns, client (parent company), salary parsed or flagged', () => {
@@ -169,3 +169,53 @@ test('incentive rules: Backfilled earns nothing, no 500 from the placing round, 
   assert.match(SQL, /create trigger t_inc_zlock before insert or update or delete on public\.incentives/);
   assert.match(SQL, /apply_changes constant boolean := false/);              // existing data: preview first
 });
+
+test('names written another way join up when the time is the same', () => {
+  assert.ok(CORE.nameScore('Sushmitha B', 'Sushmitha Basavaraju'));
+  assert.ok(CORE.nameScore('Raghu vardhan', 'Raghuvardhan Katipelly'));
+  assert.ok(CORE.nameScore('Sai Manoj Addala', 'Saimanoj Kumar Addala'));
+  assert.ok(CORE.nameScore('Sandeep Joel Bethi', 'Joel Sandeep Bethi'));
+  assert.ok(CORE.nameScore('Ammulya lakkireddy', 'Amulya Lakkireddy'));
+  assert.ok(CORE.nameScore('Kathyayani devi jonakutti', 'Kathyayani Devi Jonnakuti'));
+  assert.ok(CORE.nameScore('Anada Venkata Krishna Tanala', 'Ananda Venkata Sai Krishna Tanala'));
+  assert.equal(CORE.nameScore('Priya Raman', 'Priyanka Nair'), 0);
+  assert.equal(CORE.nameScore('Ravi Teja', 'Ravi Kumar'), 0);
+  const D = CORE.parseDetails([
+    'Calls for Dec 09',
+    'Meena R (UK) – Interview – Acme Ltd – Analyst – 6:30 PM IST – Duration: 30 Mins (1st Round)',
+    'Tarun vardhan – Interview – Globex – Data Analyst – 10:00 PM IST – Duration: 60 Mins (2nd Round)',
+    'Tarun Rao – Interview – Initech – Tester – 10:00 PM IST – Duration: 30 Mins (1st Round)'].join('\n'), { today: '2026-12-08' }).rows;
+  const T = CORE.parseToolDrive(['*HYD Team*', 'Meena Rajan (UK) - 6:30', 'Tarunvardhan Pala - 10:00 (*Kiran*)', 'Tarun Rao Kola - 10:00',
+    '@Arjun Dev Anna', 'Late Person - 1:00', 'Other Person - 1:30 (@Nila Bose )'].join('\n'), { today: '2026-12-08', date: '2026-12-09' }).rows;
+  const R = CORE.mergeLists(D, T);
+  const by = n => R.find(r => r.name === n);
+  assert.equal(by('Meena Rajan').client, 'Acme Ltd');                          // saved under the Tool Drive name
+  assert.ok(by('Meena Rajan').issues.some(x => /name differs/.test(x)));
+  assert.equal(by('Tarunvardhan Pala').client, 'Globex');
+  assert.equal(by('Tarun Rao Kola').client, 'Initech');
+  assert.ok(R.every(r => !r.issues.includes('details missing') || /Person/.test(r.name)));
+  assert.equal(T.find(t => t.name === 'Late Person').tdName, 'Arjun Dev');      // "@Name Anna" heading = the person below
+  assert.equal(T.find(t => t.name === 'Other Person').tdName, 'Nila Bose');     // "(@Name )" = the person
+});
+
+test('details lines: dashes without spaces, and "Final / Technical interview" is not the client', () => {
+  const P = t => CORE.parseDetails(t, { today: '2026-12-08' }).rows[0];
+  const a = P('Ravi Teja - (UK)-Interview –Acme Ltd-(Controls Engineer)(Waiting for Invite)(1st round)');
+  assert.deepEqual([a.name, a.country, a.client, a.role, a.round], ['Ravi Teja', 'UK', 'Acme Ltd', 'Controls Engineer', 'Round 1']);
+  assert.equal(P('Meena Rao (UK) – Interview – Final Interview - Globex Ltd - MI Analyst – 7:00 PM IST – Duration: 60 Mins (3rd Round)').client, 'Globex Ltd');
+  assert.equal(P('Tarun Kola – Interview – Technical interview - Initech - Software Engineer – 11:30 PM IST – Duration: 60 Mins (1st Round)').client, 'Initech');
+  const b = P('Asha Menon(ref) - Interview - Acme Homes -Resident service manager - 8:00 PM IST(30 mins)(1st round)');
+  assert.deepEqual([b.client, b.role], ['Acme Homes', 'Resident service manager']);
+});
+
+test('Tool Drive person written another way', () => {
+  const M = [{ id: 1, name: 'Bharat Kumar' }, { id: 2, name: 'Kartik Rao' }, { id: 3, name: 'Gopal V' }, { id: 4, name: 'Naresh P' }, { id: 5, name: 'Nalesh Q' }];
+  assert.equal(CORE.matchMember('Bharath', M).id, 1);
+  assert.equal(CORE.matchMember('Karthik', M).id, 2);
+  assert.equal(CORE.matchMember('Bharath Kumar', M).id, 1);
+  assert.equal(CORE.matchMember('Gopal', M).id, 3);
+  assert.equal(CORE.matchMember('Naresh', M).id, 4);               // exact first name wins
+  assert.equal(CORE.matchMember('Naesh', M), null);                // two people fit: not guessed
+  assert.equal(CORE.matchMember('Suresh', M), null);
+});
+
