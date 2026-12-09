@@ -1045,7 +1045,7 @@ var CORE = (function () {
         var bad = r.filter(function (x) { return !x.ok; }), m1 = r.find(function (x) { return x.key === "main"; });
         if (bad.length) return toast(bad.map(function (x) { return x.error; }).join("; "));
         d.close();
-        toast(m1.action === "exists" ? "This call is already recorded" : m1.action === "updated" ? "Date Pending call completed" : "Interview saved" + (r.length > 1 ? " with " + (r.length - 1) + " Backfilled round(s)" : ""));
+        toast(m1.action === "exists" ? "This call is already recorded" : m1.action === "filled" ? "Already recorded: team / Tool Drive filled in" : m1.action === "updated" ? "Date Pending call completed" : "Interview saved" + (r.length > 1 ? " with " + (r.length - 1) + " Backfilled round(s)" : ""));
         if (!cand) loadCands(true);
         loadAlerts(false);
         if (page() === "interviews") pgInterviews();
@@ -1163,8 +1163,9 @@ var CORE = (function () {
       return [res, 0];
     })).then(function (a) {
       var res = a[0], bad = res.filter(function (x) { return !x.ok; }), gaps = res.filter(function (x) { return x.ok && x.missing && x.missing.length; });
-      var added = res.filter(function (x) { return x.ok && x.action !== "exists"; }).length, ex = res.filter(function (x) { return x.action === "exists"; }).length;
-      var d = modal('<h3>Import done</h3><p>' + added + ' call(s) saved' + (ex ? ', ' + ex + ' already recorded' : '') + (rest.length ? ', ' + rest.length + ' row(s) not saved' : '') + '.</p>' +
+      var added = res.filter(function (x) { return x.ok && x.action !== "exists" && x.action !== "filled"; }).length, ex = res.filter(function (x) { return x.action === "exists"; }).length,
+        filled = res.filter(function (x) { return x.action === "filled"; }).length;
+      var d = modal('<h3>Import done</h3><p>' + added + ' call(s) saved' + (filled ? ', ' + filled + ' already recorded and filled in (team, Tool Drive…)' : '') + (ex ? ', ' + ex + ' already recorded' : '') + (rest.length ? ', ' + rest.length + ' row(s) not saved' : '') + '.</p>' +
         (bad.length ? '<div class="badbox">' + bad.map(function (x) { var r = R[x.key]; return esc(r ? r.name : "") + ': ' + esc(x.error); }).join("<br>") + '</div>' : '') +
         (gaps.length ? '<div class="warnbox">' + gaps.length + ' call(s) have earlier rounds not on record. Add them under “Missing earlier rounds” (Backfilled, no incentive).</div>' : '') +
         '<div class="row"><button class="p" data-close>OK</button></div>');
