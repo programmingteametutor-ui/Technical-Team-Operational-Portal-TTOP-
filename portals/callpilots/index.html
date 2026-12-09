@@ -95,6 +95,15 @@ dialog::backdrop{background:rgba(15,23,42,.45)}dialog h3{margin:0 0 10px}dialog 
 dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 dialog .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}dialog .g2 input,dialog .g2 select,dialog input,dialog select,dialog textarea{width:100%;box-sizing:border-box}
 dialog.wide{max-width:min(680px,96vw);max-height:92vh;overflow:auto}@media (max-width:560px){dialog .g2{grid-template-columns:1fr}}
+dialog.fbk{max-width:min(560px,96vw);max-height:94vh;overflow:auto;padding:22px 22px 18px}
+.fbk .eyebrow{font:700 12px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;color:var(--ok);margin:0}
+.fbk h3{font-size:24px;margin:4px 0 2px}.fbk .sub{color:var(--mute);margin:0 0 6px}
+.fbk .fr{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.fbk .fr span{flex:1}
+.fbk .fr button{width:58px;height:44px;border-radius:12px;font-size:18px;font-weight:700;padding:0}
+.fbk .fr button.yes[aria-pressed=true]{background:var(--okb);border-color:var(--ok);color:var(--ok)}
+.fbk .fr button.no[aria-pressed=true]{background:var(--badb);border-color:var(--bad);color:var(--bad)}
+.fbk .fr.prep button{font-size:15px}.fbk textarea{width:100%;box-sizing:border-box}
+.fbk .left{font-size:12px;color:var(--mute);margin-top:6px}
 .sup-btn{position:fixed;right:16px;bottom:16px;z-index:40;background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700;border-radius:999px;padding:10px 16px;box-shadow:var(--sh)}
 .supc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}.supc .row{justify-content:flex-start;margin-top:8px}.supc select{flex:1;min-width:0}.supc button{white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:12px;z-index:50;max-width:92vw;box-shadow:var(--sh)}
@@ -1183,7 +1192,87 @@ var CORE = (function () {
     rpc("cp_import_fix", { p_id: id, p_action: act, p_value: v || null }).then(function () { CK = {}; toast("Saved"); pCalls(); })
       .catch(function (e) { btn.disabled = false; toast(/cp_import_fix|function/i.test(e.message) ? "Run the SQL file 20261204000006_callpilots_import_check.sql in Supabase" : e.message); });
   }
+  /* Interview feedback when a call is marked Completed: 9 points (✓ good / ✕ needs work), "Needs prep
+     before the next call?" Yes / No and an optional note. Copy / Send to WhatsApp once all are marked.
+     Saved as the call's feedback in one line (the database keeps feedback on one line). */
+  var FB_ITEMS = ["Fluency", "Pronunciations", "Initial Fillers", "Natural Tone", "Eye Contact", "Facial Expressions",
+    "Hand Gestures", "Acknowledgment Skills", "Communication Skills"];
+  function feedbackText(c, mk, prep, note, oneLine) {
+    if (oneLine) return "Interview feedback: " + FB_ITEMS.map(function (k, i) { return k + " " + (mk[i] ? "✓" : "✕"); }).join(" · ") +
+      " · Needs prep before the next call: " + (prep ? "Yes" : "No") + (note ? " · " + note : "");
+    return "*Interview feedback*\n*" + c.candidate + "*\n" + c.client + " · " + c.round + " · " + C.time12(c.time) + (c.date ? " · " + C.dayLabel(c.date) : "") + "\n\n" +
+      FB_ITEMS.map(function (k, i) { return (mk[i] ? "✅ " : "❌ ") + k; }).join("\n") +
+      "\n\nNeeds prep before the next call: *" + (prep ? "Yes" : "No") + "*" + (note ? "\n\nAdditional feedback: " + note : "");
+  }
+  function feedbackForm(c, action) {
+    var mk = FB_ITEMS.map(function () { return null; }), prep = null, saved = false;
+    var d = document.createElement("dialog"); d.className = "fbk";
+    var row = function (k, i) {
+      return '<div class="fr"><span>' + esc(k) + '</span><button type="button" class="yes" data-i="' + i + '" data-v="1" aria-pressed="false" aria-label="' + esc(k) + ': good">✓</button>' +
+        '<button type="button" class="no" data-i="' + i + '" data-v="0" aria-pressed="false" aria-label="' + esc(k) + ': needs work">✕</button></div>';
+    };
+    d.innerHTML = '<p class="eyebrow">Interview feedback</p><h3>' + esc(c.candidate) + '</h3>' +
+      '<p class="sub">' + esc(c.client) + ' · ' + esc(c.round) + ' · ' + esc(C.time12(c.time)) + '</p>' +
+      '<p class="sub" id="f_cnt" style="font-size:13px"></p>' + FB_ITEMS.map(row).join("") +
+      '<div class="fr prep"><span>Needs prep before the next call?</span><button type="button" class="no" data-p="1" aria-pressed="false">Yes</button><button type="button" class="yes" data-p="0" aria-pressed="false">No</button></div>' +
+      '<label for="f_note" style="margin-top:12px"><b>Additional Interview Feedback</b> <span class="muted">(optional)</span></label>' +
+      '<textarea id="f_note" rows="3" maxlength="1500" placeholder="Strengths, weak spots, suggestions"></textarea>' +
+      '<p class="err" id="d_e"></p>' +
+      '<div class="row" style="justify-content:space-between;flex-wrap:wrap"><button id="f_cancel">Cancel</button><span style="flex:1"></span>' +
+      '<button id="f_copy">Copy</button><button id="f_wa">Send to WhatsApp</button><button class="p" id="f_save">' + (action === "complete" ? "Save as Completed" : "Save feedback") + '</button></div>' +
+      '<div class="left" id="f_left"></div>';
+    document.body.appendChild(d); d.showModal();
+    var close = function () { d.close(); d.remove(); if (saved) pCalls(); };
+    var left = function () { return mk.filter(function (x) { return x === null; }).length + (prep === null ? 1 : 0); };
+    var paint = function () {
+      var n = mk.filter(function (x) { return x !== null; }).length, l = left();
+      d.querySelector("#f_cnt").textContent = n + " of " + FB_ITEMS.length + " marked · ✓ = good · ✕ = needs work";
+      d.querySelector("#f_left").textContent = l ? "Mark all " + FB_ITEMS.length + " and answer “Needs prep” to save or send. " + l + " left." : saved ? "Saved." : "";
+      ["#f_copy", "#f_wa", "#f_save"].forEach(function (s) { d.querySelector(s).disabled = !!l; });
+    };
+    Array.prototype.forEach.call(d.querySelectorAll("[data-i]"), function (b) {
+      b.onclick = function () {
+        var i = +b.dataset.i; mk[i] = b.dataset.v === "1";
+        Array.prototype.forEach.call(d.querySelectorAll("[data-i='" + i + "']"), function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+        paint();
+      };
+    });
+    Array.prototype.forEach.call(d.querySelectorAll("[data-p]"), function (b) {
+      b.onclick = function () {
+        prep = b.dataset.p === "1";
+        Array.prototype.forEach.call(d.querySelectorAll("[data-p]"), function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+        paint();
+      };
+    });
+    var note = function () { return d.querySelector("#f_note").value.trim(); };
+    var save = function () {
+      if (saved) return Promise.resolve();
+      d.querySelector("#d_e").textContent = "";
+      return rpc("cp_update_call", { p_id: c.id, p_action: action, p_note: feedbackText(c, mk, prep, note(), true) })
+        .then(function () { saved = true; toast(action === "complete" ? "Marked Completed, feedback saved" : "Feedback saved"); paint(); })
+        .catch(function (e) { d.querySelector("#d_e").textContent = e.message; throw e; });
+    };
+    d.querySelector("#f_cancel").onclick = close;
+    d.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
+    d.querySelector("#f_save").onclick = function () { save().then(close, function () {}); };
+    d.querySelector("#f_copy").onclick = function () {
+      var t = feedbackText(c, mk, prep, note());
+      save().then(function () {
+        return (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast("Copied"); },
+          function () { var a = document.createElement("textarea"); a.value = t; d.appendChild(a); a.select(); try { document.execCommand("copy"); toast("Copied"); } catch (e) {} d.removeChild(a); });
+      }, function () {});
+    };
+    d.querySelector("#f_wa").onclick = function () {
+      var w = window.open("", "_blank");   // open now (inside the click) so the browser does not block it
+      save().then(function () {
+        var u = "https://wa.me/?text=" + encodeURIComponent(feedbackText(c, mk, prep, note()));
+        if (w) w.location.href = u; else location.href = u;
+      }, function () { if (w) w.close(); });
+    };
+    paint();
+  }
   function callAction(id, action, c) {
+    if (action === "complete" && c) return feedbackForm(c, "complete");
     if (action === "edit") return editCall(c);
     if (action === "delete") return deleteCall(c);
     var L = { complete: ["Mark as Completed", "Feedback (optional)", false], cancel: ["Mark as Cancelled", "Reason (optional)", false],
@@ -1258,7 +1347,11 @@ var CORE = (function () {
           d.querySelector("#d_e").textContent = "Give the date and time, or set the status to Date Pending."; return;
         }
         var b = this; b.disabled = true;
-        rpc("cp_edit_call", { p_id: c.id, p_fields: f }).then(function () { close(); toast("Call updated"); pCalls(); })
+        rpc("cp_edit_call", { p_id: c.id, p_fields: f }).then(function () {
+          close(); toast("Call updated"); pCalls();
+          // changed to Completed here: ask for the interview feedback too
+          if (f.status === "Completed") feedbackForm(Object.assign({}, c, { candidate: f.candidate || c.candidate, client: f.client || c.client }), "feedback");
+        })
           .catch(function (e) { b.disabled = false; d.querySelector("#d_e").textContent = e.message; });
       };
     }).catch(guard(fail));
