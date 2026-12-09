@@ -1163,7 +1163,8 @@ var CORE = (function () {
       (mine && open ? '<button class="sm d" data-a="cancel" data-id="' + c.id + '">Cancelled</button>' : '') +
       (mine && open ? '<button class="sm" data-a="reschedule" data-id="' + c.id + '">Rescheduled</button>' : '') +
       (ME.isAdmin && c.rescheduleRequested ? '<button class="sm" data-a="clear_reschedule" data-id="' + c.id + '">Clear reschedule request</button>' : '') +
-      (c.status === "Completed" ? '' : '<button class="sm" data-a="feedback" data-id="' + c.id + '">Add feedback</button>') +   // Completed: the feedback was given when it was marked
+      (c.status === "Completed" ? (c.feedback ? '<button class="sm" data-a="copy_feedback" data-id="' + c.id + '">📋 Copy feedback</button>' : '')
+        : '<button class="sm" data-a="feedback" data-id="' + c.id + '">Add feedback</button>') +   // Completed: the feedback was given when it was marked
       (ME.isAdmin || c.myPart === "Tool Drive" ? '<button class="sm" data-a="edit" data-id="' + c.id + '">✎ Edit</button>' : '') +
       (ME.isAdmin ? '<button class="sm d" data-a="delete" data-id="' + c.id + '">Delete</button>' : '') + '</div></div>';
   }
@@ -1202,7 +1203,7 @@ var CORE = (function () {
   }
   /* Interview feedback when a call is marked Completed: 9 points rated 1-5 stars, "Needs prep
      before the next call?" Yes / No and the additional feedback (required). "Phone interview" (top right)
-     leaves out Eye Contact, Facial Expressions and Hand Gestures (6 points). Copy / Send to WhatsApp once
+     leaves out Eye Contact, Facial Expressions and Hand Gestures (6 points). Copy once
      all are filled. Saved as the call's feedback in one line (the database keeps feedback on one line). */
   var FB_ITEMS = ["Fluency", "Pronunciations", "Initial Fillers", "Natural Tone", "Eye Contact", "Facial Expressions",
     "Hand Gestures", "Acknowledgment Skills", "Communication Skills"];
@@ -1213,11 +1214,41 @@ var CORE = (function () {
     var avg = (act.reduce(function (a, i) { return a + mk[i]; }, 0) / act.length).toFixed(1).replace(/\.0$/, "");
     if (oneLine) return "Interview feedback" + (phone ? " (phone interview)" : "") + " (out of 5): " + act.map(function (i) { return FB_ITEMS[i] + " " + mk[i]; }).join(" · ") + " · Overall " + avg + "/5" +
       " · Needs prep before the next call: " + (prep ? "Yes" : "No") + (note ? " · " + note : "");
-    // Copy / WhatsApp (format 1, no heading): name, call, the stars, overall + prep, then a short summary
+    // Copy (format 1, no heading): name, call, the stars, overall + prep, then a short summary
     return "*" + c.candidate + "*\n" + c.client + " · " + c.round + " · " + C.time12(c.time) + (c.date ? " · " + C.dayLabel(c.date) : "") + (phone ? " · Phone interview" : "") + "\n\n" +
       act.map(function (i) { return FB_ITEMS[i] + ": " + "★★★★★".slice(0, mk[i]) + "☆☆☆☆☆".slice(0, 5 - mk[i]) + " (" + mk[i] + "/5)"; }).join("\n") +
       "\n*Overall: " + avg + "/5* · Needs prep: *" + (prep ? "Yes" : "No") + "*" +
       "\n\n" + feedbackSummary(act, mk, prep, note);
+  }
+  /* Copy feedback on a Completed call: the saved feedback back in the Copy format.
+     Checklist feedback ("Interview feedback (out of 5): Fluency 4 · …") -> the stars and summary again;
+     other feedback -> name, call line and the text (without the "[10 Dec 00:56 Name]" stamps). */
+  function parseFeedback(fb) {
+    var lines = String(fb || "").split("\n").map(function (l) { return l.replace(/^\[[^\]]*\]\s*/, "").trim(); }).filter(Boolean);
+    var last = lines.filter(function (l) { return /^Interview feedback( \(phone interview\))? \(out of 5\): /.test(l); }).pop();
+    if (!last) return { text: lines.join("\n") };
+    var phone = /^Interview feedback \(phone interview\)/.test(last), body = last.replace(/^[^:]*\(out of 5\): /, "");
+    var m = /^(.*?) · Overall [\d.]+\/5 · Needs prep before the next call: (Yes|No)(?: · ([\s\S]*))?$/.exec(body);
+    if (!m) return { text: lines.join("\n") };
+    var mk = FB_ITEMS.map(function () { return null; });
+    m[1].split(" · ").forEach(function (p) { var x = /^(.*) (\d)$/.exec(p), i = x ? FB_ITEMS.indexOf(x[1]) : -1; if (i >= 0) mk[i] = +x[2]; });
+    if (fbActive(phone).some(function (i) { return mk[i] === null; })) return { text: lines.join("\n") };
+    return { mk: mk, prep: m[2] === "Yes", note: m[3] || "", phone: phone };
+  }
+  function copyFeedback(c) {
+    var p = parseFeedback(c.feedback);
+    var t = p.mk ? feedbackText(c, p.mk, p.prep, p.note, false, p.phone)
+      : "*" + c.candidate + "*\n" + c.client + " · " + c.round + " · " + C.time12(c.time) + (c.date ? " · " + C.dayLabel(c.date) : "") + "\n\n" + p.text;
+    copyText(t);
+  }
+  function copyText(t) {
+    var legacy = function () {
+      var a = document.createElement("textarea"); a.value = t; a.style.position = "fixed"; a.style.opacity = "0";
+      (document.querySelector("dialog[open]") || document.body).appendChild(a); a.select();
+      try { document.execCommand("copy"); toast("Copied"); } catch (e) { toast("Could not copy"); }
+      a.parentNode.removeChild(a);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast("Copied"); }, legacy); else legacy();
   }
   /* 2-3 lines: the person's own words first (their tone), then what the stars say */
   function feedbackSummary(act, mk, prep, note) {
@@ -1249,7 +1280,7 @@ var CORE = (function () {
       '<textarea id="f_note" rows="3" maxlength="1500" placeholder="Strengths, weak spots, suggestions"></textarea>' +
       '<p class="err" id="d_e"></p>' +
       '<div class="row" style="justify-content:space-between;flex-wrap:wrap"><button id="f_cancel">Cancel</button><span style="flex:1"></span>' +
-      '<button id="f_copy">Copy</button><button id="f_wa">Send to WhatsApp</button><button class="p" id="f_save">' + (action === "complete" ? "Save as Completed" : "Save feedback") + '</button></div>' +
+      '<button id="f_copy">Copy</button><button class="p" id="f_save">' + (action === "complete" ? "Save as Completed" : "Save feedback") + '</button></div>' +
       '<div class="left" id="f_left"></div>';
     document.body.appendChild(d); d.showModal();
     var close = function () { d.close(); d.remove(); if (saved) pCalls(); };
@@ -1263,7 +1294,7 @@ var CORE = (function () {
       d.querySelector("#f_phone").setAttribute("aria-pressed", String(phone));
       d.querySelector("#f_cnt").textContent = n + " of " + act.length + " rated · 1 ★ = poor · 5 ★ = excellent";
       d.querySelector("#f_left").textContent = l ? "Rate all " + act.length + ", answer “Needs prep” and write the additional feedback to save or send. " + l + " left." : saved ? "Saved." : "";
-      ["#f_copy", "#f_wa", "#f_save"].forEach(function (s) { d.querySelector(s).disabled = !!l; });
+      ["#f_copy", "#f_save"].forEach(function (s) { d.querySelector(s).disabled = !!l; });
     };
     d.querySelector("#f_phone").onclick = function () { if (!saved) { phone = !phone; paint(); } };
     d.querySelector("#f_note").oninput = paint;
@@ -1295,22 +1326,13 @@ var CORE = (function () {
     d.querySelector("#f_save").onclick = function () { save().then(close, function () {}); };
     d.querySelector("#f_copy").onclick = function () {
       var t = feedbackText(c, mk, prep, note(), false, phone);
-      save().then(function () {
-        return (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast("Copied"); },
-          function () { var a = document.createElement("textarea"); a.value = t; d.appendChild(a); a.select(); try { document.execCommand("copy"); toast("Copied"); } catch (e) {} d.removeChild(a); });
-      }, function () {});
-    };
-    d.querySelector("#f_wa").onclick = function () {
-      var w = window.open("", "_blank");   // open now (inside the click) so the browser does not block it
-      save().then(function () {
-        var u = "https://wa.me/?text=" + encodeURIComponent(feedbackText(c, mk, prep, note(), false, phone));
-        if (w) w.location.href = u; else location.href = u;
-      }, function () { if (w) w.close(); });
+      save().then(function () { copyText(t); }, function () {});
     };
     paint();
   }
   function callAction(id, action, c) {
     if (action === "complete" && c) return feedbackForm(c, "complete");
+    if (action === "copy_feedback") return c && copyFeedback(c);
     if (action === "edit") return editCall(c);
     if (action === "delete") return deleteCall(c);
     var L = { complete: ["Mark as Completed", "Feedback (optional)", false], cancel: ["Mark as Cancelled", "Reason (optional)", false],
