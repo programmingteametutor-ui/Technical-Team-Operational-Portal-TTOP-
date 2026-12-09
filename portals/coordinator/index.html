@@ -68,6 +68,8 @@ dialog .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}dialog .g3{disp
 dialog input:not([type=checkbox]):not([type=radio]),dialog select,dialog textarea{width:100%}
 dialog.wide{max-width:min(980px,97vw);max-height:94vh;overflow:auto}dialog.mid{max-width:min(760px,96vw);max-height:94vh;overflow:auto}
 label.ck{display:flex;gap:8px;align-items:center;font-weight:400;font-size:13px}
+.sup-btn{position:fixed;right:16px;bottom:16px;z-index:40;background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700;border-radius:999px;padding:10px 16px;box-shadow:var(--sh)}
+.supc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:12px;z-index:60;max-width:92vw;box-shadow:var(--sh)}
 .center{min-height:100vh;display:grid;place-items:center;padding:20px}.center .card{max-width:460px;padding:24px}
 .grow{flex:1}.pager{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 14px}
@@ -545,6 +547,7 @@ var CORE = (function () {
         window.addEventListener("hashchange", route);
         route();
         loadAlerts(true);
+        supportCheck(); setInterval(supportCheck, 120000);
       }).catch(function (e) {
         message("No access to the Coordinator Portal", /no Coordinator access/i.test(e.message)
           ? "You are signed in, but Coordinator is not ticked for you. Ask a super admin to give you access on the People page."
@@ -582,6 +585,44 @@ var CORE = (function () {
     var set = function (id, n, title) { var b = $("#bd_" + id); if (!b) return; b.hidden = !n; b.textContent = n || ""; b.title = title; };
     set("candidates", ALERTS && ALERTS.duplicates, "Probable duplicates");
     set("closures", ALERTS && ALERTS.closuresIncomplete, "Missing Tool Drive or round");
+  }
+
+  /* ---------------- "Support needed" asked by a Call Pilots team ----------------
+     A team marks a call "Support needed" -> popup for coordinators (not super admins); a coordinator who is
+     in a Call Pilots team sees only the other team's requests. The other team's admins pick the person. */
+  var SUP = { list: [], later: 0, open: false };
+  function supportCheck() {
+    rpc("co_support_requests").then(function (l) {
+      SUP.list = l || []; supportBtn();
+      var unseen = SUP.list.filter(function (x) { return !x.seen; });
+      if (unseen.length && !SUP.open && Date.now() > SUP.later) supportPopup(unseen);
+    }).catch(function () {});
+  }
+  function supportBtn() {
+    var b = document.getElementById("sup_btn");
+    if (!SUP.list.length) { if (b) b.parentNode.removeChild(b); return; }
+    if (!b) { b = document.createElement("button"); b.id = "sup_btn"; b.className = "sup-btn"; document.body.appendChild(b); }
+    b.textContent = "🆘 Support needed · " + SUP.list.length;
+    b.onclick = function () { supportPopup(SUP.list); };
+  }
+  function supportPopup(list) {
+    if (SUP.open || !list.length) return;
+    SUP.open = true;
+    var other = function (t) { return t === "HYD" ? "Pradeep Anna" : t === "Pradeep Anna" ? "HYD" : "the other"; };
+    var d = modal('<h3>🆘 Support needed</h3><p class="muted" style="margin:0">A Call Pilots team has nobody free for ' + (list.length === 1 ? 'this call' : 'these calls') +
+      '. The other team’s admins have been asked to put one of their people on it.</p>' +
+      list.map(function (x) {
+        return '<div class="supc"><span class="pill bad">' + esc(x.team) + ' Team asks ' + esc(other(x.team)) + ' Team for support</span><div style="margin-top:6px">' +
+          esc(C.fmtDate(x.date)) + ' · <b>' + esc(C.time12(x.time)) + '</b> IST<br>' + esc(x.candidate) + ' · ' + esc(x.client) + (x.round ? ' · ' + esc(x.round) : '') +
+          (x.role ? '<br><span class="muted">' + esc(x.role) + '</span>' : '') + '</div></div>';
+      }).join("") +
+      '<div class="row"><button id="sup_later">Remind me later</button><button class="p" id="sup_seen">Seen</button></div>', "mid");
+    d.addEventListener("close", function () { SUP.open = false; supportBtn(); });
+    $("#sup_later", d).onclick = function () { SUP.later = Date.now() + 30 * 60000; d.close(); };
+    $("#sup_seen", d).onclick = function () {
+      rpc("co_support_seen", { p_ids: list.map(function (x) { return x.id; }) }).catch(function () {})
+        .then(function () { d.close(); supportCheck(); });
+    };
   }
 
   /* ---------------- login alerts ---------------- */

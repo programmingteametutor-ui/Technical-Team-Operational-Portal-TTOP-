@@ -95,6 +95,8 @@ dialog::backdrop{background:rgba(15,23,42,.45)}dialog h3{margin:0 0 10px}dialog 
 dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 dialog .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}dialog .g2 input,dialog .g2 select,dialog input,dialog select,dialog textarea{width:100%;box-sizing:border-box}
 dialog.wide{max-width:min(680px,96vw);max-height:92vh;overflow:auto}@media (max-width:560px){dialog .g2{grid-template-columns:1fr}}
+.sup-btn{position:fixed;right:16px;bottom:16px;z-index:40;background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700;border-radius:999px;padding:10px 16px;box-shadow:var(--sh)}
+.supc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}.supc .row{justify-content:flex-start;margin-top:8px}.supc select{flex:1;min-width:0}.supc button{white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:12px;z-index:50;max-width:92vw;box-shadow:var(--sh)}
 .center{min-height:100vh;display:grid;place-items:center;padding:20px}.center .card{max-width:460px;padding:24px}
 .foot2{display:flex;justify-content:space-between;color:var(--mute);font-size:11px;margin-top:8px;gap:10px;flex-wrap:wrap}
@@ -730,6 +732,7 @@ var CORE = (function () {
         STATE.month = (me.months || [])[0] || C.listToday().slice(0, 7);
         window.addEventListener("hashchange", route);
         route();
+        if (ME.realAdmin && !ME.isSuper) { supportCheck(); setInterval(supportCheck, 120000); }
       }).catch(function (e) {
         message("No access to Call Pilots", /no Call Pilots access/i.test(e.message)
           ? "You are signed in, but Call Pilots is not ticked for you. Ask an admin to give you access on the People page."
@@ -739,6 +742,69 @@ var CORE = (function () {
   }
   function message(title, text) {
     $root.innerHTML = '<div class="center"><div class="card"><h2 style="margin-top:0">' + esc(title) + '</h2><p class="muted">' + esc(text) + '</p><p><a href="/">Back to the home page</a></p></div></div>';
+  }
+
+  /* ---------------- "Support needed" asked by the other team ----------------
+     HYD marks a call "Support needed" -> popup for the Pradeep Anna admins (and the other way round);
+     not for super admins. "Take this call" puts one of the admin's own people on it. */
+  var SUP = { list: [], later: 0, open: false };
+  function supportCheck() {
+    rpc("cp_support_requests").then(function (l) {
+      SUP.list = l || []; supportBtn();
+      var unseen = SUP.list.filter(function (x) { return !x.seen; });
+      if (unseen.length && !SUP.open && Date.now() > SUP.later) supportPopup(unseen);
+    }).catch(function () {});
+  }
+  function supportBtn() {
+    var b = document.getElementById("sup_btn");
+    if (!SUP.list.length) { if (b) b.parentNode.removeChild(b); return; }
+    if (!b) { b = document.createElement("button"); b.id = "sup_btn"; b.className = "sup-btn"; document.body.appendChild(b); }
+    b.textContent = "🆘 Support needed · " + SUP.list.length;
+    b.onclick = function () { supportPopup(SUP.list); };
+  }
+  function supportLine(x) {
+    return esc(C.dayLabel(x.date)) + ' · <b>' + esc(C.time12(x.time)) + '</b> IST<br>' + esc(x.candidate) + ' · ' + esc(x.client) +
+      (x.round ? ' · ' + esc(x.round) : '') + (x.role ? '<br><span class="muted">' + esc(x.role) + '</span>' : '');
+  }
+  function supportPopup(list) {
+    if (SUP.open || !list.length) return;
+    SUP.open = true;
+    members().then(function (ms) {
+      var taken = {};
+      var d = document.createElement("dialog"); d.className = "wide";
+      d.innerHTML = '<h3>🆘 Support needed</h3><p class="muted" style="margin:0">The other team has nobody free for ' + (list.length === 1 ? 'this call' : 'these calls') +
+        '. Put one of your people on a call, or press Seen.</p>' +
+        list.map(function (x) {
+          var opts = (ms || []).filter(function (m) { return m.isCallPilot && ME.teams.indexOf(m.team) >= 0 && m.team !== x.team; })
+            .map(function (m) { var b = (x.busy || []).indexOf(m.id) >= 0; return '<option value="' + m.id + '">' + esc(m.name) + (b ? ' (has a call at this time)' : '') + '</option>'; }).join("");
+          return '<div class="supc"><span class="pill bad">' + esc(x.team) + ' Team asks for support</span><div style="margin-top:6px">' + supportLine(x) + '</div>' +
+            '<div class="row"><select data-sp="' + x.id + '" aria-label="Your person for this call"><option value="">Choose your person…</option>' + opts + '</select>' +
+            '<button class="p" data-take="' + x.id + '">Take this call</button></div><div data-sr="' + x.id + '" style="font-size:12px;margin-top:4px"></div></div>';
+        }).join("") +
+        '<div class="row"><button id="sup_later">Remind me later</button><button class="p" id="sup_seen">Seen</button></div>';
+      document.body.appendChild(d); d.showModal();
+      var done = function () { SUP.open = false; d.close(); d.parentNode && d.parentNode.removeChild(d); if (Object.keys(taken).length && page() !== "add" && page() !== "assign") route(); supportCheck(); };
+      Array.prototype.forEach.call(d.querySelectorAll("[data-take]"), function (b) {
+        b.onclick = function () {
+          var id = Number(b.dataset.take), sel = d.querySelector("[data-sp='" + id + "']"), out = d.querySelector("[data-sr='" + id + "']");
+          if (!sel.value) { out.className = "err"; out.textContent = "Choose your person first"; return; }
+          b.disabled = true; sel.disabled = true;
+          rpc("cp_support_take", { p_id: id, p_member: Number(sel.value) }).then(function (r) {
+            taken[id] = true; out.className = "ok";
+            out.textContent = "✓ " + r.name + " is the Tool Drive of this call" + (r.clashWith ? " (note: " + r.name + " has another call at the same time)" : "");
+          }).catch(function (e) {
+            b.disabled = false; sel.disabled = false; out.className = "err";
+            out.textContent = /cp_support_take|function/i.test(e.message) ? "Run the SQL file 20261209000010_support_needed_popup.sql in Supabase" : e.message;
+          });
+        };
+      });
+      d.querySelector("#sup_later").onclick = function () { SUP.later = Date.now() + 30 * 60000; done(); };
+      d.querySelector("#sup_seen").onclick = function () {
+        var ids = list.map(function (x) { return x.id; }).filter(function (id) { return !taken[id]; });
+        (ids.length ? rpc("cp_support_seen", { p_ids: ids }) : Promise.resolve()).catch(function () {}).then(done);
+      };
+      d.addEventListener("cancel", function (e) { e.preventDefault(); SUP.later = Date.now() + 30 * 60000; done(); });
+    }).catch(function () { SUP.open = false; });
   }
   function page() { var h = location.hash.replace("#", ""); var p = PAGES.find(function (x) { return x[0] === h && (!x[3] || ME.isAdmin); }); return p ? p[0] : "dashboard"; }
   function route() {
