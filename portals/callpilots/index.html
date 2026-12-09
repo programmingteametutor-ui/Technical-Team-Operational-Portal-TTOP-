@@ -1453,7 +1453,8 @@ var CORE = (function () {
     if (c.status === "Cancelled" || c.status === "Rescheduled") return false;
     var m = c.toolDriveMemberId ? mem.find(function (x) { return x.id === c.toolDriveMemberId; }) : null;
     var name = String((m && m.name) || c.toolDrive || "").trim();
-    if (!name) return false;                                       // nobody yet: not a team's call, not shown
+    // nobody yet: the team's call only when the Coordinator put it under that team (call_team), else not shown
+    if (!name) return !!c.callTeam && teams.indexOf(C.teamOf(c.callTeam, teams)) >= 0;
     if (m && m.isCallPilot) return false;                          // a real handler already drives it
     // the team itself as a placeholder ("HYD Team", "Pradeep Anna Team"): only that team sees it;
     // other teams' placeholders ("Marketing Team") and other people's names are not ours
