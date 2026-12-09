@@ -102,7 +102,11 @@ dialog.fbk{max-width:min(560px,96vw);max-height:94vh;overflow:auto;padding:22px 
 .fbk .fr button{width:58px;height:44px;border-radius:12px;font-size:18px;font-weight:700;padding:0}
 .fbk .fr button.yes[aria-pressed=true]{background:var(--okb);border-color:var(--ok);color:var(--ok)}
 .fbk .fr button.no[aria-pressed=true]{background:var(--badb);border-color:var(--bad);color:var(--bad)}
-.fbk .fr.prep button{font-size:15px}.fbk textarea{width:100%;box-sizing:border-box}
+.fbk .fr.prep button{font-size:15px}
+.fbk .stars{display:flex;gap:2px}.fbk .stars button{width:38px;height:40px;border:0;background:none;font-size:28px;line-height:1;color:#cbd5e1;padding:0;border-radius:8px}
+.fbk .stars button.on{color:#f59e0b}.fbk .stars button:hover{background:#fef3c7}.fbk .stars button:focus-visible{outline:2px solid var(--pri)}
+.fbk .fr .sv{flex:0 0 auto;width:30px;text-align:right;font-size:12px;color:var(--mute)}
+@media (max-width:480px){.fbk .stars button{width:30px;font-size:24px}.fbk .fr{gap:6px}}.fbk textarea{width:100%;box-sizing:border-box}
 .fbk .left{font-size:12px;color:var(--mute);margin-top:6px}
 .sup-btn{position:fixed;right:16px;bottom:16px;z-index:40;background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700;border-radius:999px;padding:10px 16px;box-shadow:var(--sh)}
 .supc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}.supc .row{justify-content:flex-start;margin-top:8px}.supc select{flex:1;min-width:0}.supc button{white-space:nowrap}
@@ -1192,24 +1196,27 @@ var CORE = (function () {
     rpc("cp_import_fix", { p_id: id, p_action: act, p_value: v || null }).then(function () { CK = {}; toast("Saved"); pCalls(); })
       .catch(function (e) { btn.disabled = false; toast(/cp_import_fix|function/i.test(e.message) ? "Run the SQL file 20261204000006_callpilots_import_check.sql in Supabase" : e.message); });
   }
-  /* Interview feedback when a call is marked Completed: 9 points (✓ good / ✕ needs work), "Needs prep
+  /* Interview feedback when a call is marked Completed: 9 points rated 1-5 stars, "Needs prep
      before the next call?" Yes / No and an optional note. Copy / Send to WhatsApp once all are marked.
      Saved as the call's feedback in one line (the database keeps feedback on one line). */
   var FB_ITEMS = ["Fluency", "Pronunciations", "Initial Fillers", "Natural Tone", "Eye Contact", "Facial Expressions",
     "Hand Gestures", "Acknowledgment Skills", "Communication Skills"];
   function feedbackText(c, mk, prep, note, oneLine) {
-    if (oneLine) return "Interview feedback: " + FB_ITEMS.map(function (k, i) { return k + " " + (mk[i] ? "✓" : "✕"); }).join(" · ") +
+    var avg = (mk.reduce(function (a, b) { return a + b; }, 0) / mk.length).toFixed(1).replace(/\.0$/, "");
+    if (oneLine) return "Interview feedback (out of 5): " + FB_ITEMS.map(function (k, i) { return k + " " + mk[i]; }).join(" · ") + " · Overall " + avg + "/5" +
       " · Needs prep before the next call: " + (prep ? "Yes" : "No") + (note ? " · " + note : "");
     return "*Interview feedback*\n*" + c.candidate + "*\n" + c.client + " · " + c.round + " · " + C.time12(c.time) + (c.date ? " · " + C.dayLabel(c.date) : "") + "\n\n" +
-      FB_ITEMS.map(function (k, i) { return (mk[i] ? "✅ " : "❌ ") + k; }).join("\n") +
+      FB_ITEMS.map(function (k, i) { return k + ": " + "★★★★★".slice(0, mk[i]) + "☆☆☆☆☆".slice(0, 5 - mk[i]) + " (" + mk[i] + "/5)"; }).join("\n") +
+      "\n*Overall: " + avg + "/5*" +
       "\n\nNeeds prep before the next call: *" + (prep ? "Yes" : "No") + "*" + (note ? "\n\nAdditional feedback: " + note : "");
   }
   function feedbackForm(c, action) {
     var mk = FB_ITEMS.map(function () { return null; }), prep = null, saved = false;
     var d = document.createElement("dialog"); d.className = "fbk";
     var row = function (k, i) {
-      return '<div class="fr"><span>' + esc(k) + '</span><button type="button" class="yes" data-i="' + i + '" data-v="1" aria-pressed="false" aria-label="' + esc(k) + ': good">✓</button>' +
-        '<button type="button" class="no" data-i="' + i + '" data-v="0" aria-pressed="false" aria-label="' + esc(k) + ': needs work">✕</button></div>';
+      return '<div class="fr"><span>' + esc(k) + '</span><div class="stars" role="group" aria-label="' + esc(k) + '">' + [1, 2, 3, 4, 5].map(function (v) {
+        return '<button type="button" data-i="' + i + '" data-v="' + v + '" aria-pressed="false" aria-label="' + esc(k) + ': ' + v + ' of 5">★</button>'; }).join("") +
+        '</div><b class="sv" data-sv="' + i + '"></b></div>';
     };
     d.innerHTML = '<p class="eyebrow">Interview feedback</p><h3>' + esc(c.candidate) + '</h3>' +
       '<p class="sub">' + esc(c.client) + ' · ' + esc(c.round) + ' · ' + esc(C.time12(c.time)) + '</p>' +
@@ -1226,14 +1233,15 @@ var CORE = (function () {
     var left = function () { return mk.filter(function (x) { return x === null; }).length + (prep === null ? 1 : 0); };
     var paint = function () {
       var n = mk.filter(function (x) { return x !== null; }).length, l = left();
-      d.querySelector("#f_cnt").textContent = n + " of " + FB_ITEMS.length + " marked · ✓ = good · ✕ = needs work";
-      d.querySelector("#f_left").textContent = l ? "Mark all " + FB_ITEMS.length + " and answer “Needs prep” to save or send. " + l + " left." : saved ? "Saved." : "";
+      d.querySelector("#f_cnt").textContent = n + " of " + FB_ITEMS.length + " rated · 1 ★ = poor · 5 ★ = excellent";
+      d.querySelector("#f_left").textContent = l ? "Rate all " + FB_ITEMS.length + " and answer “Needs prep” to save or send. " + l + " left." : saved ? "Saved." : "";
       ["#f_copy", "#f_wa", "#f_save"].forEach(function (s) { d.querySelector(s).disabled = !!l; });
     };
     Array.prototype.forEach.call(d.querySelectorAll("[data-i]"), function (b) {
       b.onclick = function () {
-        var i = +b.dataset.i; mk[i] = b.dataset.v === "1";
-        Array.prototype.forEach.call(d.querySelectorAll("[data-i='" + i + "']"), function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+        var i = +b.dataset.i; mk[i] = +b.dataset.v;
+        Array.prototype.forEach.call(d.querySelectorAll("[data-i='" + i + "']"), function (x) { x.classList.toggle("on", +x.dataset.v <= mk[i]); x.setAttribute("aria-pressed", String(x === b)); });
+        d.querySelector("[data-sv='" + i + "']").textContent = mk[i] + "/5";
         paint();
       };
     });

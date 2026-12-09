@@ -1296,16 +1296,23 @@ var CORE = (function () {
     var m = main();
     ST.month = atLeastM(ST.month);
     m.innerHTML = '<div class="head"><div><h1>Closures</h1><p>Confirmed placements, added at month-end. Each closure gives ₹2,000 to the placing round\'s Tool Drive person, and ₹2,000 to the Technical POC once per candidate.</p></div>' +
-      '<div class="ctl"><button id="k_prev"' + (ST.month <= START().slice(0, 7) ? " disabled" : "") + '>‹</button><input type="month" id="k_month" min="' + START().slice(0, 7) + '" value="' + ST.month + '"><button id="k_next">›</button><label class="ck"><input type="checkbox" id="k_inc"' + (incomplete ? " checked" : "") + '> Missing Tool Drive or round (all months)</label><button id="k_paste">Paste & Import</button><button class="p" id="k_add">+ Add closure</button></div></div><div id="k_body"><div class="empty">Loading…</div></div>';
+      '<div class="ctl"><button id="k_prev"' + (ST.month <= START().slice(0, 7) ? " disabled" : "") + '>‹</button><input type="month" id="k_month" min="' + START().slice(0, 7) + '" value="' + ST.month + '"><button id="k_next">›</button><label class="ck"><input type="checkbox" id="k_inc"' + (incomplete ? " checked" : "") + '> Missing Tool Drive or round (all months)</label><select id="k_pocf" aria-label="Technical POC"><option value="">All Technical POCs</option></select><button id="k_paste">Paste & Import</button><button class="p" id="k_add">+ Add closure</button></div></div><div id="k_body"><div class="empty">Loading…</div></div>';
     var mv = function (n) { var p = ST.month.split("-"), x = new Date(Date.UTC(+p[0], +p[1] - 1 + n, 1)); ST.month = atLeastM(x.toISOString().slice(0, 7)); pgClosures(); };
     $("#k_prev").onclick = function () { mv(-1); }; $("#k_next").onclick = function () { mv(1); };
     $("#k_month").onchange = function () { if (this.value) { ST.month = atLeastM(this.value); pgClosures(); } };
     $("#k_inc").onchange = function () { ST.kinc = this.checked; pgClosures(); };
+    $("#k_pocf").onchange = function () { ST.kpoc = this.value; pgClosures(); };
     $("#k_add").onclick = function () { closureDialog(null); };
     $("#k_paste").onclick = function () { closurePaste(); };
     Promise.all([loadCands(), rpc("co_closures", { p_month: incomplete ? null : ST.month + "-01" })]).then(guard(function (a) {
       var L = a[1];
       if (incomplete) L = L.filter(function (k) { return !k.round || (!k.td && !k.tdId); });
+      // Technical POC filter: the POCs of the closures shown (month or "missing"), then "No Technical POC"
+      var pocs = L.map(function (k) { return k.pocName; }).filter(Boolean).filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(function (x, y) { return x.localeCompare(y); });
+      if (ST.kpoc && ST.kpoc !== "__none" && pocs.indexOf(ST.kpoc) < 0) pocs.push(ST.kpoc);
+      $("#k_pocf").innerHTML = '<option value="">All Technical POCs</option>' + pocs.map(function (x) { return '<option' + (x === ST.kpoc ? " selected" : "") + '>' + esc(x) + '</option>'; }).join("") +
+        (L.some(function (k) { return !k.pocName; }) || ST.kpoc === "__none" ? '<option value="__none"' + (ST.kpoc === "__none" ? " selected" : "") + '>No Technical POC</option>' : '');
+      if (ST.kpoc) L = L.filter(function (k) { return ST.kpoc === "__none" ? !k.pocName : k.pocName === ST.kpoc; });
       var byP = {}, byC = {}, tot = 0;
       L.forEach(function (k) {
         byC[k.clientName] = (byC[k.clientName] || 0) + 1;
@@ -1315,14 +1322,14 @@ var CORE = (function () {
         '<div class="kpis"><div class="kpi"><span>Closures</span><b>' + L.length + '</b></div><div class="kpi"><span>Placement incentives</span><b>' + C.inr(tot) + '</b></div><div class="kpi"><span>Missing Tool Drive / round</span><b class="' + (L.filter(function (k) { return !k.round || !k.td; }).length ? "err" : "ok") + '">' + L.filter(function (k) { return !k.round || !k.td; }).length + '</b></div><div class="kpi"><span>Salary to correct</span><b>' + L.filter(function (k) { return k.salary && k.salaryOk === false; }).length + '</b></div></div>' +
         '<div class="card"><div class="scroll"><table class="resp"><thead><tr><th>Candidate</th><th>Client</th><th>Role</th><th>Salary</th><th>Round placed</th><th>Tool Drive</th><th>Closure date</th><th>Incentives</th><th></th></tr></thead><tbody>' +
         (L.length ? L.map(function (k) {
-          return '<tr><td data-l="Candidate"><b>' + esc(k.candName) + '</b></td><td data-l="Client">' + esc(k.clientName) + (k.parent ? '<div class="muted" style="font-size:12px">' + esc(k.parent) + '</div>' : '') + '</td><td data-l="Role">' + esc(k.role || "—") + '</td>' +
+          return '<tr><td data-l="Candidate"><b>' + esc(k.candName) + '</b><div class="muted" style="font-size:12px">POC: ' + esc(k.pocName || "—") + '</div></td><td data-l="Client">' + esc(k.clientName) + (k.parent ? '<div class="muted" style="font-size:12px">' + esc(k.parent) + '</div>' : '') + '</td><td data-l="Role">' + esc(k.role || "—") + '</td>' +
             '<td data-l="Salary">' + esc(k.salary || "—") + (k.amount ? '<div class="muted" style="font-size:12px">' + esc(k.currency || "") + ' ' + Number(k.amount).toLocaleString("en-GB") + ' / ' + esc(k.unit || "?") + '</div>' : '') + (k.salary && k.salaryOk === false ? ' <span class="pill w">check</span>' : '') + '</td>' +
             '<td data-l="Round placed">' + (k.round ? esc(k.round) : '<span class="pill bad">missing</span>') + '</td><td data-l="Tool Drive">' + (k.td ? esc(k.td) : '<span class="pill bad">missing</span>') + '</td>' +
             '<td data-l="Closure date">' + C.fmtDate(k.date) + (incomplete ? '<div class="muted" style="font-size:12px">' + C.monthShort(String(k.month).slice(0, 7)) + '</div>' : '') + '</td>' +
             '<td data-l="Incentives">' + (k.incentives.length ? k.incentives.map(function (y) { return '<div style="font-size:12px">' + esc(y.who || "Unassigned") + ' ' + C.inr(y.amount) + ' <span class="muted">' + esc(y.type.replace("Final + Placed ", "")) + '</span></div>'; }).join("") : '<span class="muted">—</span>') +
             (k.pocHere ? '<span class="pill">POC paid here (chosen)</span>' : '') + '</td>' +
             '<td><button class="sm" data-ke="' + k.id + '">Edit</button></td></tr>';
-        }).join("") : '<tr><td colspan="9" class="empty">No closures ' + (incomplete ? "to complete" : "in " + C.monthLong(ST.month)) + '.</td></tr>') + '</tbody></table></div></div>' +
+        }).join("") : '<tr><td colspan="9" class="empty">No closures ' + (incomplete ? "to complete" : "in " + C.monthLong(ST.month)) + (ST.kpoc ? " for " + esc(ST.kpoc === "__none" ? "candidates with no Technical POC" : ST.kpoc) : "") + '.</td></tr>') + '</tbody></table></div></div>' +
         (L.length ? '<div class="cmp"><div class="card"><div class="ch"><b>By person</b></div><div class="cb">' + tbl(["Person", "Amount"], Object.keys(byP).sort().map(function (p) { return [esc(p), C.inr(byP[p])]; })) + '</div></div>' +
           '<div class="card"><div class="ch"><b>By client</b></div><div class="cb">' + tbl(["Client", "Closures"], Object.keys(byC).sort().map(function (c) { return [esc(c), byC[c]]; })) + '</div></div></div>' : '');
       $$("[data-ke]").forEach(function (b) { b.onclick = function () { closureDialog(L.find(function (k) { return k.id == b.dataset.ke; })); }; });
