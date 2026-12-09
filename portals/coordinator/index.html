@@ -678,7 +678,7 @@ var CORE = (function () {
     $$(".c_ck").forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); if (b.checked) ST.sel[b.dataset.id] = 1; else delete ST.sel[b.dataset.id]; redraw(); }; });
     $$("tr.click").forEach(function (tr) { tr.onclick = function (e) { if (e.target.closest("input")) return; showCandidate(+tr.dataset.id); }; });
     $("#c_add").onclick = function () { addCandidate(); };
-    $("#c_dups").onclick = showDuplicates;
+    $("#c_dups").onclick = function () { showDuplicates("cand"); };
     $("#c_merges").onclick = showMerges;
     if (selN) {
       $("#b_clear").onclick = function () { ST.sel = {}; redraw(); };
@@ -798,13 +798,24 @@ var CORE = (function () {
   }
 
   /* ---------- duplicates and merge ---------- */
-  function showDuplicates() {
-    var d = modal('<h3>Probable duplicate candidates</h3><div id="dp" class="empty">Checking…</div><div class="row"><button data-close>Close</button></div>', "wide");
-    Promise.all([rpc("co_duplicates"), loadCands()]).then(function (a) {
+  /* Duplicates: candidates, clients and interviews (tabs) */
+  function showDuplicates(kind) {
+    var d = modal('<h3>Probable duplicates</h3><div class="seg" id="dp_t">' + [["cand", "Candidates"], ["client", "Clients"], ["iv", "Interviews"]].map(function (t) {
+      return '<button data-dt="' + t[0] + '">' + t[1] + '</button>'; }).join("") + '</div><div id="dp_b" class="empty" style="margin-top:12px">Checking…</div><div class="row"><button data-close>Close</button></div>', "wide");
+    var show = function (k) {
+      $$("[data-dt]", d).forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.dt === k); });
+      $("#dp_b", d).className = "empty"; $("#dp_b", d).innerHTML = "Checking…";
+      ({ cand: dupCands, client: dupClients, iv: dupCalls })[k](d).catch(function (e) { $("#dp_b", d).className = ""; $("#dp_b", d).innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
+    };
+    $$("[data-dt]", d).forEach(function (b) { b.onclick = function () { show(b.dataset.dt); }; });
+    show(kind || "cand");
+  }
+  function dupCands(d) {
+    return Promise.all([rpc("co_duplicates"), loadCands()]).then(function (a) {
       var L = a[0];
       var cd = function (id) { return candById(id) || { id: id, name: "#" + id }; };
-      $("#dp", d).className = "";
-      $("#dp", d).innerHTML = L.length ? '<p class="muted">Duplicates are about candidate records, not calls: one candidate with several calls on the same day is not a duplicate.</p>' + tbl(["Record A", "Record B", "Why", ""], L.map(function (p) {
+      $("#dp_b", d).className = "";
+      $("#dp_b", d).innerHTML = L.length ? '<p class="muted">Duplicates are about candidate records, not calls: one candidate with several calls on the same day is not a duplicate.</p>' + tbl(["Record A", "Record B", "Why", ""], L.map(function (p) {
         var A = cd(p.a), B = cd(p.b);
         var one = function (x) { return '<b>' + esc(x.name) + '</b> #' + x.id + '<div class="muted" style="font-size:12px">' + esc(x.loc || "no country") + ' · ' + (x.n || 0) + ' calls · POC ' + esc(memberName(x.poc) || "—") + '</div>'; };
         return [one(A), one(B), p.reasons.map(function (r) { return '<span class="pill ' + (p.strong ? "bad" : "w") + '">' + esc(r) + '</span>'; }).join(""),
@@ -812,7 +823,54 @@ var CORE = (function () {
       })) : '<div class="empty">No probable duplicates. 🎉</div>';
       $$("[data-m]", d).forEach(function (b) { b.onclick = function () { var x = b.dataset.m.split(","); d.close(); mergeScreen(+x[0], +x[1]); }; });
       $$("[data-n]", d).forEach(function (b) { b.onclick = function () { var x = b.dataset.n.split(","); busy(b, rpc("co_not_duplicate", { p_a: +x[0], p_b: +x[1] })).then(function () { b.closest("tr").remove(); toast("Marked as two different people"); loadCands(true); loadAlerts(false); }).catch(function (e) { toast(e.message); }); }; });
-    }).catch(function (e) { $("#dp", d).innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
+    });
+  }
+  function dupClients(d) {
+    return rpc("co_client_duplicates").then(function (L) {
+      $("#dp_b", d).className = "";
+      var one = function (x, other) { return '<b>' + esc(x.name) + '</b> #' + x.id + '<div class="muted" style="font-size:12px">' + x.calls + ' call(s)</div>' +
+        '<button class="sm p" data-ck="' + other.id + ',' + x.id + '">Keep this name</button>'; };
+      $("#dp_b", d).innerHTML = L.length ? '<p class="muted">The same company under two names. “Keep this name” moves every call, closure and incentive of the other one to it; the other name stays as an alias, so imports map it.</p>' +
+        tbl(["Client A", "Client B", "Why", ""], L.map(function (p) {
+          return [one(p.a, p.b), one(p.b, p.a), p.reasons.map(function (r) { return '<span class="pill w">' + esc(r) + '</span>'; }).join(""),
+            '<button class="sm" data-cn="' + p.a.id + ',' + p.b.id + '">Not the same</button>'];
+        })) : '<div class="empty">No probable duplicate clients. 🎉</div>';
+      $$("[data-ck]", d).forEach(function (b) { b.onclick = function () {
+        var x = b.dataset.ck.split(","), from = +x[0], into = +x[1];
+        busy(b, rpc("co_merge_clients", { p_from: from, p_into: into, p_dry: true })).then(function (r) {
+          var mv = Object.keys(r.moved || {}).map(function (k) { return r.moved[k] + " " + k.replace(/^public\./, "").replace(/_/g, " "); }).join(", ") || "nothing";
+          if ((r.blocked || []).length) return toast("Cannot merge yet: the same " + r.blocked.map(function (z) { return z.kind; }).join(", ") + " is under both names. Fix it in TTOP first.");
+          if (!confirm("Merge “" + r.from + "” into “" + r.into + "”?\nMoves: " + mv + ((r.duplicates || []).length ? "\n" + r.duplicates.length + " call(s) saved under both: one copy is set to Cancelled." : ""))) return;
+          return rpc("co_merge_clients", { p_from: from, p_into: into, p_dry: false }).then(function () {
+            toast("Merged “" + r.from + "” into “" + r.into + "”");
+            return rpc("co_lookups").then(function (l) { LK = l; dupClients(d); });
+          });
+        }).catch(function (e) { toast(e.message); });
+      }; });
+      $$("[data-cn]", d).forEach(function (b) { b.onclick = function () { var x = b.dataset.cn.split(","); busy(b, rpc("co_not_duplicate_client", { p_a: +x[0], p_b: +x[1] })).then(function () { var tr = b.closest("tr"); tr.parentNode.removeChild(tr); toast("Marked as two different clients"); }).catch(function (e) { toast(e.message); }); }; });
+    });
+  }
+  function dupCalls(d) {
+    return rpc("co_interview_duplicates").then(function (L) {
+      $("#dp_b", d).className = "";
+      var one = function (x, other) {
+        return '<b>' + esc(x.client) + '</b> · ' + esc(x.round) + (x.role ? ' · <span class="muted">' + esc(x.role) + '</span>' : '') +
+          '<div class="muted" style="font-size:12px">' + (x.date ? C.fmtDate(x.date) + ' ' + esc(x.time || "") : 'Date Pending') + ' · ' + esc(x.status) + ' · Tool Drive ' + esc(x.td || "—") + (x.team ? ' · ' + esc(x.team) : '') + ' · #' + x.id + '</div>' +
+          '<button class="sm p" data-ik="' + x.id + ',' + other.id + '">Keep this one</button>';
+      };
+      $("#dp_b", d).innerHTML = L.length ? '<p class="muted">The same call saved twice (from December). “Keep this one” sets the other copy to Cancelled with a note (nothing is deleted), moves its incentives to the kept call and fills in what the kept call is missing (Tool Drive person, team, role).</p>' +
+        tbl(["Candidate", "Call A", "Call B", "Why", ""], L.map(function (p) {
+          return ['<b>' + esc(p.a.candidate) + '</b> #' + p.a.candidateId, one(p.a, p.b), one(p.b, p.a),
+            p.reasons.map(function (r) { return '<span class="pill w">' + esc(r) + '</span>'; }).join(""),
+            '<button class="sm" data-in="' + p.a.id + ',' + p.b.id + '">Not the same</button>'];
+        })) : '<div class="empty">No calls saved twice. 🎉</div>';
+      $$("[data-ik]", d).forEach(function (b) { b.onclick = function () {
+        var x = b.dataset.ik.split(",");
+        if (!confirm("Keep call #" + x[0] + " and set #" + x[1] + " to Cancelled?")) return;
+        busy(b, rpc("co_keep_interview", { p_keep: +x[0], p_drop: +x[1] })).then(function () { toast("Kept #" + x[0] + ", #" + x[1] + " cancelled"); loadAlerts(false); dupCalls(d); }).catch(function (e) { toast(e.message); });
+      }; });
+      $$("[data-in]", d).forEach(function (b) { b.onclick = function () { var x = b.dataset.in.split(","); busy(b, rpc("co_not_duplicate_interview", { p_a: +x[0], p_b: +x[1] })).then(function () { var tr = b.closest("tr"); tr.parentNode.removeChild(tr); toast("Marked as two different calls"); }).catch(function (e) { toast(e.message); }); }; });
+    });
   }
   function mergeScreen(a, b) {
     var A = candById(a), B = candById(b);
@@ -880,12 +938,13 @@ var CORE = (function () {
     if (sub) { ST.itab = { missing: "missing", import: "import" }[sub] || "day"; history.replaceState(null, "", "#interviews"); }
     if (ST.itab === "pending") ST.itab = "day";
     var m = main();
-    m.innerHTML = '<div class="head"><div><h1>Interviews</h1><p>Added on the day, with the Tool Drive list. Times are IST; a call before 6:00 AM belongs to the evening list of the day before.</p></div><div class="ctl"><button class="p" id="i_add">+ Add interview</button></div></div>' +
+    m.innerHTML = '<div class="head"><div><h1>Interviews</h1><p>Added on the day, with the Tool Drive list. Times are IST; a call before 6:00 AM belongs to the evening list of the day before.</p></div><div class="ctl"><button id="i_dups">Duplicates</button><button class="p" id="i_add">+ Add interview</button></div></div>' +
       '<div class="tabs">' + [["day", "Day list"], ["missing", "Missing earlier rounds"], ["import", "Paste & Import"]].map(function (t) {
         return '<button data-it="' + t[0] + '" aria-pressed="' + (ST.itab === t[0]) + '">' + t[1] + (t[0] === "missing" && ALERTS && ALERTS.missingRounds ? '<span class="n">' + ALERTS.missingRounds + '</span>' : '') + '</button>';
       }).join("") + '</div><div id="i_body"></div>';
     $$("[data-it]").forEach(function (b) { b.onclick = function () { ST.itab = b.dataset.it; pgInterviews(); }; });
     $("#i_add").onclick = function () { addInterview({ date: ST.idate }); };
+    $("#i_dups").onclick = function () { showDuplicates("iv"); };
     loadCands().then(guard(function () { ({ day: ivDay, missing: ivMissing, import: ivImport })[ST.itab](); }));
   }
   function ivRow(x, extra) {

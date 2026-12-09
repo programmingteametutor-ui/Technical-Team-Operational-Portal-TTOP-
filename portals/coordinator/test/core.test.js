@@ -5,7 +5,11 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const CORE = new Function(html.slice(html.indexOf('/* core:start */'), html.indexOf('/* core:end */')) + '\nreturn CORE;')();
-const SQL = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20261209000001_coordinator.sql'), 'utf8');
+const MIG = path.join(__dirname, '..', '..', '..', 'supabase', 'migrations');
+const SQL = fs.readFileSync(path.join(MIG, '20261209000001_coordinator.sql'), 'utf8');
+// every Coordinator migration (later files redefine or add co_* functions)
+const CO_FILES = fs.readdirSync(MIG).filter(f => /^2026120900\d+_coordinator.*\.sql$/.test(f)).sort().map(f => fs.readFileSync(path.join(MIG, f), 'utf8'));
+const ALL_SQL = CO_FILES.join('\n');
 
 /* ---------- names ---------- */
 test('names match whatever the case, spacing and punctuation', () => {
@@ -150,15 +154,19 @@ test('money, months and CSV', () => {
 test('the page reads and writes only through the co_* functions', () => {
   const calls = [...html.matchAll(/rpc\("([a-z_]+)"/g)].map(m => m[1]);
   assert.ok(calls.length > 10);
-  calls.forEach(f => { assert.match(f, /^co_/); assert.match(SQL, new RegExp('function public\\.' + f + '\\(')); });
+  calls.forEach(f => { assert.match(f, /^co_/); assert.match(ALL_SQL, new RegExp('function public\\.' + f + '\\(')); });
   assert.doesNotMatch(html, /\.from\(["']/);                   // no direct table access
 });
 test('every co_* function checks Coordinator access and is not open to anon', () => {
-  const fns = [...SQL.matchAll(/create or replace function public\.(co_[a-z_]+)\(/g)].map(m => m[1]);
-  const open = ['co_role', 'co_require', 'co_today', 'co_actor', 'co_sq', 'co_loc', 'co_month_locked', 'co_client_id', 'co_audit_row', 'co_missing_rounds'];
-  fns.filter(f => !open.includes(f)).forEach(f => {
-    const body = SQL.slice(SQL.indexOf('function public.' + f + '('), SQL.indexOf('$$;', SQL.indexOf('function public.' + f + '(')));
-    assert.match(body, /co_require\(\)/, f + ' must call co_require()');
+  // helpers with no data of their own (names, dates, access itself)
+  const open = ['co_role', 'co_require', 'co_today', 'co_actor', 'co_sq', 'co_loc', 'co_month_locked', 'co_client_id', 'co_audit_row', 'co_missing_rounds',
+    'co_start', 'co_recruiter_ok', 'co_words', 'co_lev', 'co_name_slip', 'co_name_fits', 'co_words_in', 'co_words_cover'];
+  CO_FILES.forEach(F => {
+    const fns = [...F.matchAll(/create or replace function public\.(co_[a-z_]+)\(/g)].map(m => m[1]);
+    fns.filter(f => !open.includes(f)).forEach(f => {
+      const body = F.slice(F.indexOf('function public.' + f + '('), F.indexOf('$$;', F.indexOf('function public.' + f + '(')));
+      assert.match(body, /co_require\(\)/, f + ' must call co_require()');
+    });
   });
   assert.match(SQL, /revoke all on function public\.%s from public, anon/);
 });
