@@ -15,7 +15,7 @@ Pressing it writes that day into the **Call Tracker** sheet, tab **InterviewBot 
 - **Where it goes:** a new day is added at the bottom, after two empty rows.
 - **Sending the same day again:** if that day is already in the tab (same heading in column B), its block is replaced where it is, not added twice.
 - **What is never touched:** other days, other tabs and the summary at the top.
-- **When it sends:** only when the button is pressed. Saving calls in the portal does not send anything.
+- **When it sends:** the day is written only when the button is pressed. After that, column F follows Tool Drive changes made in the portal by itself, every 5 minutes (step 6).
 
 The setup below takes about 5 minutes. It needs a Google account that can edit the sheet and access to the Vercel project.
 
@@ -62,6 +62,32 @@ Do **not** use the sheet's own **Extensions → Apps Script**. The Interview Bot
 4. Press **Send**. The message says the row where the day starts.
 5. Check the tab. Sending the same day again replaces it.
 
+## 6. Column F follows the portal (every 5 minutes)
+
+After a day is in the tab, column F keeps up with Tool Drive changes made anywhere in the portal: Call Pilots Assign, the Coordinator edit window, TTOP.
+
+Every 5 minutes, the script asks the portal for the calls of the days shown in the tab, from 7 days back to 7 days ahead. It finds the call for each Tool Drive row (column D) by its time and name, then sets F:
+
+| The call in the portal | Column F |
+|---|---|
+| Has a Tool Drive person | That person. If F already names the same person in a shorter form (`Karthik N` for Karthik Nimmala, `Pradeep Anna` for Pradeep), F is left as it is. |
+| Cancelled | `Cancelled` |
+| Nobody on it, marked Support needed | `Support needed` |
+| Rescheduled, nobody on it, or no call found for the row | F is not changed |
+
+Only column F is written. Columns A–E, other days and other tabs are never changed.
+
+Setup, in the same script project:
+
+1. Paste the latest [`InterviewBot.gs`](../scripts/google-sheet/InterviewBot.gs) and save.
+2. Go to **Project Settings → Script properties** and add **`PORTAL_URL`**: the portal's address, for example `https://your-portal.vercel.app`. Use the address only, with no `/coordinator/` at the end.
+3. In the editor, choose **`installTrigger`** in the function list at the top, then press **Run ▶**.
+   - Allow the new permissions (connecting to an external service, running on a schedule).
+   - The log shows the first run, for example `{"ok":true,"changed":3,"days":4}`.
+4. Update the web app deployment as in step 7, so **Send to Google Sheet** runs the latest code too.
+
+Check it: **Triggers** (the clock icon on the left) lists `syncToolDrives` every 5 minutes. **Executions** shows each run.
+
 ## If something goes wrong
 
 | Message | What to do |
@@ -69,9 +95,10 @@ Do **not** use the sheet's own **Extensions → Apps Script**. The Interview Bot
 | "The Google Sheet is not connected yet" | Step 4 is not done, or Vercel was not redeployed after adding the variables. |
 | "Wrong key" | `SECRET` in the script properties and `SHEET_SYNC_SECRET` in Vercel differ. |
 | "did not answer properly. Check its deployment" | **Who has access** is not **Anyone**, or the URL is not the `/exec` one. |
-| "Tab "InterviewBot 2026" not found" | The tab was renamed. Change `TAB` at the top of the script and redeploy it (step 6). |
+| Column F does not change | Look under **Executions**. "Set PORTAL_URL and SECRET": add them (step 6). "Wrong key": `SECRET` differs from `SHEET_SYNC_SECRET` in Vercel. A row whose time or name differs a lot from the portal's call is left as it is. |
+| "Tab "InterviewBot 2026" not found" | The tab was renamed. Change `TAB` at the top of the script and redeploy it (step 7). |
 
-## 6. Changing the script later
+## 7. Changing the script later
 
 Paste the new code, then **Deploy → Manage deployments**. Edit (the pencil) the existing deployment, set **Version** to **New version**, and choose **Deploy**.
 

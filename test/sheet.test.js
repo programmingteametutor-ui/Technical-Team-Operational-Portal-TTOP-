@@ -39,3 +39,49 @@ test('Apps Script: a new day goes two empty rows after the last one; the same da
   assert.deepEqual(planBlock(cells, '12/8/2026 Tuesday', 2), { start: 9, oldEnd: 10 });              // stops before the "12/0920206" block
   assert.deepEqual(planBlock([], '12/7/2026 Monday', 2), { start: 1, oldEnd: 0 });
 });
+
+/* ---------- column F follows the portal ---------- */
+const G = new Function(GS + '\nreturn { dayBlocks_, matchCall_, nameScore_, samePerson_, wantF_ };')();
+
+test('server: the sheet asks for the calls of its days with the key; a wrong key is refused', async () => {
+  const asked = [];
+  const rest = async (m, p) => {
+    asked.push(p);
+    if (p.startsWith('interviews?')) return [
+      { candidate_id: 1, interview_date: '2026-12-10', interview_time: '19:45:00', interview_status: 'Scheduled', tool_drive: 'Dhruva Kumar', co_flags: [] },
+      { candidate_id: 2, interview_date: '2026-12-10', interview_time: '00:30:00', interview_status: 'Scheduled', tool_drive: null, co_flags: ['support_needed'] }];
+    return [{ id: 1, name: 'Tara Singh' }, { id: 2, name: 'Omar Khan' }];
+  };
+  const s = createSheetSync({ secret: 'k1', rest });
+  await assert.rejects(s.calls({ secret: 'nope', days: ['2026-12-10'] }), e => e.status === 401);
+  await assert.rejects(createSheetSync({ rest }).calls({ secret: '', days: [] }), e => e.status === 503);
+  const r = await s.calls({ secret: 'k1', days: ['2026-12-10', 'bad', '2026-12-10'] });
+  assert.match(asked[0], /interview_date=in\.\(2026-12-10\)/);
+  assert.deepEqual(r.calls, [
+    { date: '2026-12-10', name: 'Tara Singh', time: '19:45', td: 'Dhruva Kumar', status: 'Scheduled', support: false },
+    { date: '2026-12-10', name: 'Omar Khan', time: '00:30', td: '', status: 'Scheduled', support: true }]);
+  const srv = fs.readFileSync(path.join(__dirname, '..', 'server', 'index.js'), 'utf8');
+  assert.ok(srv.indexOf('sub === "sheet-calls"') < srv.indexOf('const me = await auth.current(req)'), 'the sheet route needs no sign-in (it uses the key)');
+});
+
+test('Apps Script: day blocks, a Tool Drive line matched to its call, and what F should show', () => {
+  const R = (a, b, d, f) => [a || '', b || '', '', d || '', '', f || ''];
+  const cells = [R('', '12/9/2026 Wednesday'), R('1', 'x', 'Zed Quinn - 8:00 (Bala)', 'Bala'), R(), R('', '12/10/2026 Thursday'), R('1', 'y', 'Tara Singh (UK) - 7:45 (Dhruva)', 'Dhruva'), R('2', 'z'), R(), R('12/0920206', '', 'old')];
+  assert.deepEqual(G.dayBlocks_(cells), [{ date: '2026-12-09', from: 1, to: 2 }, { date: '2026-12-10', from: 4, to: 6 }]);
+  const calls = [
+    { name: 'Tara Singh', time: '19:45', td: 'Dhruva Kumar', status: 'Scheduled' },
+    { name: 'Tarun Rao', time: '19:45', td: 'Bala', status: 'Scheduled' },
+    { name: 'Omar Khan', time: '00:30', td: '', status: 'Scheduled', support: true }];
+  assert.equal(G.matchCall_('Tara Singh (UK) - 7:45 (Dhruva)', calls).name, 'Tara Singh');           // 7:45 is 19:45; the closer name wins
+  assert.equal(G.matchCall_('Omar K - 12:30 (*Candidate 1st Interview*)', calls).name, 'Omar Khan');  // 12:30 is 00:30
+  assert.equal(G.matchCall_('Somebody Else - 7:45', calls), null);                                    // same time, another person
+  assert.equal(G.matchCall_('Tara Singh - 8:15', calls), null);                                       // another time
+  assert.ok(G.samePerson_('Karthik N', 'Karthik Nimmala')); assert.ok(G.samePerson_('Pradeep Anna', 'Pradeep'));
+  assert.ok(!G.samePerson_('Karthik N', 'Karthik Reddy')); assert.ok(!G.samePerson_('Dhruva', 'Bharat'));
+  assert.equal(G.wantF_({ td: 'Dhruva Kumar', status: 'Scheduled' }, 'Dhruva'), null);                // same person: F stays
+  assert.equal(G.wantF_({ td: 'Bharat', status: 'Scheduled' }, 'Dhruva'), 'Bharat');                  // reassigned
+  assert.equal(G.wantF_({ td: 'Bharat', status: 'Cancelled' }, 'Bharat'), 'Cancelled');
+  assert.equal(G.wantF_({ td: '', support: true, status: 'Scheduled' }, ''), 'Support needed');
+  assert.equal(G.wantF_({ td: 'Bharat', status: 'Rescheduled' }, 'Dhruva'), null);
+  assert.equal(G.wantF_({ td: '', status: 'Scheduled' }, 'Dhruva'), null);                            // nobody in the portal: F stays
+});

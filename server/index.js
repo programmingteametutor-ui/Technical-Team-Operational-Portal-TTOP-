@@ -91,7 +91,7 @@ const { createAdmin } = require("./app/admin");
 const ttop = createTtop({ root: ROOT, log });
 const admin = createAdmin({ rest, log });
 const { createSheetSync } = require("./app/sheet");
-const sheet = createSheetSync({ url: process.env.SHEET_SYNC_URL, secret: process.env.SHEET_SYNC_SECRET, log });
+const sheet = createSheetSync({ url: process.env.SHEET_SYNC_URL, secret: process.env.SHEET_SYNC_SECRET, log, rest });
 let auth = null;
 
 /** Web address of each portal (portal ids are stored in app_users.portals). */
@@ -136,6 +136,11 @@ async function appApi(req, res, sub) {
     return sendJson(res, 200, { ok: true, user: publicUser(u) });
   }
   if (sub === "logout") { res.setHeader("Set-Cookie", auth.clearCookie()); return sendJson(res, 200, { ok: true }); }
+  // the Google Sheet's script (no sign-in; the shared key SHEET_SYNC_SECRET): calls of the days it shows, for column F
+  if (sub === "sheet-calls" && req.method === "POST") {
+    try { return sendJson(res, 200, await sheet.calls(await readJson(req))); }
+    catch (e) { if (e.status !== 401) log.error("[sheet] calls: " + e.message); return sendJson(res, e.status || 400, { ok: false, error: e.message }); }
+  }
   const me = await auth.current(req);
   if (!me) return sendJson(res, 401, { ok: false, error: "Signed out" });
   if (sub === "me") return sendJson(res, 200, { ok: true, user: publicUser(me) });

@@ -29,10 +29,36 @@ function checkDay(body) {
   return { date: b.date, title: b.title, rows };
 }
 
-function createSheetSync({ url, secret, fetchImpl, log }) {
+/** Same key, compared without leaking its length or content through timing. */
+function sameKey(a, b) {
+  const x = Buffer.from(String(a || "")), y = Buffer.from(String(b || ""));
+  return x.length === y.length && x.length > 0 && require("crypto").timingSafeEqual(x, y);
+}
+
+function createSheetSync({ url, secret, fetchImpl, log, rest }) {
   const f = fetchImpl || fetch;
   return {
     configured: () => !!(url && secret),
+    /**
+     * The sheet's script asks every 5 minutes for the calls of the list days it shows (POST /app/api/sheet-calls,
+     * { secret, days: ["2026-12-10", …] }), to keep column F (Tool Drive) in step with the portal.
+     * Answer: [{ date, name, time: "HH:MM", td, status, support }] for every call of those days.
+     */
+    async calls(body) {
+      if (!secret) { const e = new Error("SHEET_SYNC_SECRET is not set"); e.status = 503; throw e; }
+      if (!sameKey(body && body.secret, secret)) { const e = new Error("Wrong key"); e.status = 401; throw e; }
+      const days = [...new Set((Array.isArray(body.days) ? body.days : []).map(String))].filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 14);
+      if (!days.length) return { ok: true, calls: [] };
+      const iv = await rest("GET", "interviews?select=candidate_id,interview_date,interview_time,interview_status,tool_drive,co_flags" +
+        "&interview_date=in.(" + days.join(",") + ")&order=interview_date,interview_time");
+      const ids = [...new Set(iv.map(x => x.candidate_id))];
+      const names = new Map();
+      for (let i = 0; i < ids.length; i += 150) {
+        (await rest("GET", "candidates?select=id,name&id=in.(" + ids.slice(i, i + 150).join(",") + ")")).forEach(c => names.set(c.id, c.name));
+      }
+      return { ok: true, calls: iv.map(x => ({ date: x.interview_date, name: names.get(x.candidate_id) || "", time: String(x.interview_time || "").slice(0, 5),
+        td: x.tool_drive || "", status: x.interview_status, support: (x.co_flags || []).includes("support_needed") })) };
+    },
     async send(user, body) {
       if (!url || !secret) { const e = new Error("The Google Sheet is not connected yet (SHEET_SYNC_URL / SHEET_SYNC_SECRET are not set)"); e.status = 503; throw e; }
       const day = checkDay(body);
@@ -55,4 +81,4 @@ function createSheetSync({ url, secret, fetchImpl, log }) {
   };
 }
 
-module.exports = { createSheetSync, checkDay };
+module.exports = { createSheetSync, checkDay, sameKey };
