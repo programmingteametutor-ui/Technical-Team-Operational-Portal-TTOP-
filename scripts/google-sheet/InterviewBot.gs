@@ -1,6 +1,7 @@
 /**
  * Interview Operations Portal → "Call Tracker" sheet, tab "InterviewBot 2026".
- * Paste this whole file into the sheet: Extensions → Apps Script (see docs/GOOGLE_SHEET_SYNC.md).
+ * Paste this whole file into a NEW Apps Script project at script.google.com (see docs/GOOGLE_SHEET_SYNC.md),
+ * not into the sheet's own Extensions → Apps Script, which holds the Interview Bot.
  *
  * The Coordinator Portal's "Send to Google Sheet" button (Interviews → Paste & Import) sends one list day.
  * This writes that day as a block, laid out as the tab has been kept by hand:
@@ -11,6 +12,9 @@
  *
  * Script properties (Project Settings → Script properties): SECRET = the same key as SHEET_SYNC_SECRET in Vercel.
  */
+// A script project of its own (script.google.com → New project), not the sheet's own Apps Script:
+// the Interview Bot already lives there and must not be changed. It opens the sheet by its ID.
+var SHEET_ID = '1BD_XIhQW6d4w4dnrcM17wYgv6hZqdx7mTsAIYgUOC7M';     // "Call Tracker"
 var TAB = 'InterviewBot 2026';
 var GAP = 2;                        // empty rows between two days
 var DAY_HEADING = /^\d{1,2}\/\d/;   // "12/7/2026 Monday", also typed ones like "12/0920206" in column A
@@ -29,7 +33,7 @@ function writeDay_(p) {
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    var sh = SpreadsheetApp.getActive().getSheetByName(TAB);
+    var sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName(TAB);
     if (!sh) return { ok: false, error: 'Tab "' + TAB + '" not found' };
     var last = sh.getLastRow();
     var cells = last ? sh.getRange(1, 1, last, 6).getDisplayValues() : [];

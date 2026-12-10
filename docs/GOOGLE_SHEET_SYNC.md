@@ -19,11 +19,14 @@ Pressing it writes that day into the **Call Tracker** sheet, tab **InterviewBot 
 
 The setup below takes about 5 minutes. It needs a Google account that can edit the sheet and access to the Vercel project.
 
-## 1. Add the script to the sheet
+## 1. Make a separate script project
 
-1. Open the **Call Tracker** sheet, then **Extensions → Apps Script**.
-2. Delete what is in `Code.gs`, then paste the whole of [`scripts/google-sheet/InterviewBot.gs`](../scripts/google-sheet/InterviewBot.gs).
-3. Press **Save** (the disk icon).
+Do **not** use the sheet's own **Extensions → Apps Script**. The Interview Bot already lives there, with more than 50 saved properties, and it must stay as it is.
+
+1. Go to [script.google.com](https://script.google.com) with the account that edits the sheet, and choose **New project**.
+2. Rename the project (top left) to `Portal → Call Tracker sync`.
+3. Delete the empty `myFunction` in `Code.gs`, then paste the whole of [`scripts/google-sheet/InterviewBot.gs`](../scripts/google-sheet/InterviewBot.gs).
+4. Press **Save** (the disk icon). The script opens the sheet by its ID, which is already at the top of the file (`SHEET_ID`).
 
 ## 2. Set the key
 
@@ -39,7 +42,7 @@ The setup below takes about 5 minutes. It needs a Google account that can edit t
    - **Description:** `Portal sync`
    - **Execute as:** **Me**. The script writes to the sheet with your access.
    - **Who has access:** **Anyone**. The portal's server has no Google login; the key from step 2 is what protects it.
-3. Choose **Deploy**, then **Authorize access**, and allow it with the account that edits the sheet.
+3. Choose **Deploy**, then **Authorize access**, and allow it with the account that edits the sheet. Google asks for access to "all your spreadsheets", because the script opens the sheet by its ID; it only writes to the **InterviewBot 2026** tab.
    - If Google shows "Google hasn't verified this app": choose **Advanced → Go to … (unsafe)**. The script is your own.
 4. Copy the **Web app URL**. It ends in `/exec`.
 
