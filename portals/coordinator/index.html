@@ -1023,7 +1023,7 @@ var CORE = (function () {
     ST.idate = atLeast(ST.idate);
     b.innerHTML = '<div class="card"><div class="cb ctl"><label class="muted">From</label><input type="date" id="d_from" min="' + START() + '" value="' + ST.idate + '"><label class="muted">to</label><input type="date" id="d_to" min="' + START() + '" value="' + (ST.ito || "") + '" placeholder="same day">' +
       '<button class="sm" id="d_prev"' + (ST.idate <= START() ? " disabled" : "") + '>‹ Day</button><button class="sm" id="d_today">Today</button><button class="sm" id="d_next">Day ›</button>' +
-      '<select id="d_st">' + opts(["Scheduled", "Completed", "Cancelled", "Rescheduled"], ST.ist, "Status: all") + '</select><input type="search" id="d_q" placeholder="Candidate, client, Tool Drive" value="' + esc(ST.iq) + '"></div></div><div class="card" id="d_list"><div class="empty">Loading…</div></div>';
+      '<select id="d_st">' + opts(["Scheduled", "Completed", "Cancelled", "Rescheduled"], ST.ist, "Status: all") + '</select><select id="d_td" aria-label="Tool Drive"><option value="">Tool Drive: all</option></select><input type="search" id="d_q" placeholder="Candidate, client, Tool Drive" value="' + esc(ST.iq) + '"></div></div><div class="card" id="d_list"><div class="empty">Loading…</div></div>';
     var go = function () { ivDay(); };
     $("#d_from").onchange = function () { ST.idate = atLeast(this.value || ME.today); go(); };
     $("#d_to").onchange = function () { ST.ito = this.value; go(); };
@@ -1032,8 +1032,15 @@ var CORE = (function () {
     $("#d_today").onclick = function () { ST.idate = ME.today; ST.ito = ""; go(); };
     $("#d_st").onchange = function () { ST.ist = this.value; go(); };
     rpc("co_interviews", { p_from: ST.idate, p_to: to < ST.idate ? ST.idate : to, p_status: ST.ist || null }).then(guard(function (L) {
+      // Tool Drive filter: each person on the loaded calls, plus calls without a Tool Drive
+      var tds = []; L.forEach(function (x) { var t = (x.td || "").trim(); if (t && tds.indexOf(t) < 0) tds.push(t); });
+      tds.sort(function (a, b) { return a.localeCompare(b); });
+      if (ST.itd && ST.itd !== "__none" && tds.indexOf(ST.itd) < 0) ST.itd = "";
+      $("#d_td").innerHTML = '<option value="">Tool Drive: all</option>' + tds.map(function (t) { return '<option value="' + esc(t) + '"' + (ST.itd === t ? " selected" : "") + '>' + esc(t) + ' (' + L.filter(function (x) { return (x.td || "").trim() === t; }).length + ')</option>'; }).join("") +
+        '<option value="__none"' + (ST.itd === "__none" ? " selected" : "") + '>No Tool Drive (' + L.filter(function (x) { return !(x.td || "").trim(); }).length + ')</option>';
+      $("#d_td").onchange = function () { ST.itd = this.value; draw(); };
       var draw = function () {
-        var q = C.nm(ST.iq), R = L.filter(function (x) { return !q || C.nm([x.candName, x.clientName, x.td, x.role, x.team].join(" ")).indexOf(q) >= 0; });
+        var q = C.nm(ST.iq), R = L.filter(function (x) { var t = (x.td || "").trim(); return (!ST.itd || (ST.itd === "__none" ? !t : t === ST.itd)) && (!q || C.nm([x.candName, x.clientName, x.td, x.role, x.team].join(" ")).indexOf(q) >= 0); });
         var byTeam = {}; R.forEach(function (x) { var t = x.team || "No team"; byTeam[t] = (byTeam[t] || 0) + 1; });
         $("#d_list").innerHTML = '<div class="ch"><div><b>' + (to > ST.idate ? C.fmtDate(ST.idate) + " – " + C.fmtDate(to) : C.fmtDate(ST.idate)) + '</b><small>' + R.length + ' call(s)' + (Object.keys(byTeam).length ? ' · ' + Object.keys(byTeam).map(function (t) { return esc(t) + " " + byTeam[t]; }).join(" · ") : '') + ' · unassigned ' + R.filter(function (x) { return !x.td; }).length + '</small></div></div>' +
           (R.length ? '<div class="scroll"><table class="resp">' + IVHEAD + '<tbody>' + R.map(function (x) { return ivRow(x, to > ST.idate); }).join("") + '</tbody></table></div>' : '<div class="empty">No calls. Use “+ Add interview” or Paste & Import.</div>');
