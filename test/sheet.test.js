@@ -41,25 +41,33 @@ test('Apps Script: a new day goes two empty rows after the last one; the same da
 });
 
 /* ---------- column F follows the portal ---------- */
-const G = new Function(GS + '\nreturn { dayBlocks_, matchCall_, nameScore_, samePerson_, wantF_ };')();
+const G = new Function(GS + '\nreturn { dayBlocks_, matchCall_, nameScore_, samePerson_, wantF_, planSync_ };')();
 
 test('server: the sheet asks for the calls of its days with the key; a wrong key is refused', async () => {
   const asked = [];
   const rest = async (m, p) => {
     asked.push(p);
     if (p.startsWith('interviews?')) return [
-      { candidate_id: 1, interview_date: '2026-12-10', interview_time: '19:45:00', interview_status: 'Scheduled', tool_drive: 'Dhruva Kumar', co_flags: [] },
-      { candidate_id: 2, interview_date: '2026-12-10', interview_time: '00:30:00', interview_status: 'Scheduled', tool_drive: null, co_flags: ['support_needed'] }];
-    return [{ id: 1, name: 'Tara Singh' }, { id: 2, name: 'Omar Khan' }];
+      { id: 11, candidate_id: 1, client_id: 5, interview_date: '2026-12-10', interview_time: '19:45:00', interview_status: 'Scheduled', tool_drive: 'Dhruva Kumar', tool_drive_member_id: 7,
+        co_flags: [], call_team: null, call_type: 'Phone Interview', duration_minutes: 30, round: 'Round 2', role: 'Data Analyst', rescheduled_from: null },
+      { id: 12, candidate_id: 2, client_id: 6, interview_date: '2026-12-10', interview_time: '00:30:00', interview_status: 'Scheduled', tool_drive: null, tool_drive_member_id: null,
+        co_flags: ['support_needed'], call_team: 'HYD', call_type: null, duration_minutes: 60, round: 'Final', role: null, rescheduled_from: 9 }];
+    if (p.startsWith('candidates?')) return [{ id: 1, name: 'Tara Singh', location: 'United Kingdom' }, { id: 2, name: 'Omar Khan', location: 'United States' }];
+    if (p.startsWith('clients?')) return [{ id: 5, name: 'Auralia' }, { id: 6, name: 'Globex' }];
+    if (p.startsWith('team_members?')) return [{ id: 7, call_pilot_team: 'Pradeep Anna' }];
+    return [];
   };
   const s = createSheetSync({ secret: 'k1', rest });
   await assert.rejects(s.calls({ secret: 'nope', days: ['2026-12-10'] }), e => e.status === 401);
   await assert.rejects(createSheetSync({ rest }).calls({ secret: '', days: [] }), e => e.status === 503);
   const r = await s.calls({ secret: 'k1', days: ['2026-12-10', 'bad', '2026-12-10'] });
   assert.match(asked[0], /interview_date=in\.\(2026-12-10\)/);
-  assert.deepEqual(r.calls, [
-    { date: '2026-12-10', name: 'Tara Singh', time: '19:45', td: 'Dhruva Kumar', status: 'Scheduled', support: false },
-    { date: '2026-12-10', name: 'Omar Khan', time: '00:30', td: '', status: 'Scheduled', support: true }]);
+  const [a, b] = r.calls;
+  assert.deepEqual([a.id, a.name, a.time, a.td, a.team, a.support, a.prev], [11, 'Tara Singh', '19:45', 'Dhruva Kumar', 'Pradeep Anna', false, null]);
+  assert.equal(a.line, 'Tara Singh (UK) – Phone Interview – Auralia - Data Analyst – 7:45 PM IST – Duration: 30 Mins (2nd Round)');
+  assert.equal(a.tdLine, 'Tara Singh (UK) - 7:45 (Dhruva Kumar)');
+  assert.equal(a.sig, '19:45|Auralia|Data Analyst|Round 2|Phone Interview|30');
+  assert.deepEqual([b.team, b.support, b.prev, b.line, b.tdLine], ['HYD', true, 9, 'Omar Khan – Interview – Globex – 12:30 AM IST – Duration: 60 Mins (Final Round)', 'Omar Khan - 12:30']);
   const srv = fs.readFileSync(path.join(__dirname, '..', 'server', 'index.js'), 'utf8');
   assert.ok(srv.indexOf('sub === "sheet-calls"') < srv.indexOf('const me = await auth.current(req)'), 'the sheet route needs no sign-in (it uses the key)');
 });
@@ -84,4 +92,34 @@ test('Apps Script: day blocks, a Tool Drive line matched to its call, and what F
   assert.equal(G.wantF_({ td: '', support: true, status: 'Scheduled' }, ''), 'Support needed');
   assert.equal(G.wantF_({ td: 'Bharat', status: 'Rescheduled' }, 'Dhruva'), null);
   assert.equal(G.wantF_({ td: '', status: 'Scheduled' }, 'Dhruva'), null);                            // nobody in the portal: F stays
+});
+
+test('Apps Script sync: rows remember their call; E follows a changed call; new calls are added; B is never written', () => {
+  const call = (id, name, time, o) => Object.assign({ id, name, time, td: '', status: 'Scheduled', team: 'Pradeep Anna', support: false, prev: null,
+    line: name + ' – Interview – X – ' + time + ' IST', tdLine: name + ' - ' + time, sig: time + '|X' }, o || {});
+  const row = (r, a, b, d, e, f, link) => ({ r, a, b, d: d || '', e: e || '', f: f || '', link: link || null });
+  // first run: rows are linked by time and name, nothing is rewritten, F gets the person
+  const calls1 = [call(1, 'Tara Singh', '19:45', { td: 'Dhruva' }), call(2, 'Omar Khan', '20:30', { team: 'HYD', td: 'Anil' })];
+  const rows1 = [row(10, '1', 'Tara Singh (UK) – Interview – Auralia – 7:45 PM IST', 'Tara Singh (UK) - 7:45', 'Tara Singh (UK) – Interview – Auralia – 7:45 PM IST', ''),
+                 row(11, '2', 'Omar Khan – Interview – Globex – 8:30 PM IST')];
+  const p1 = G.planSync_(rows1, calls1, true);
+  assert.deepEqual(p1.cells, [{ r: 10, col: 6, value: 'Dhruva' }]);
+  assert.deepEqual(p1.links, [{ r: 10, value: { b: { id: 1, sig: '19:45|X' }, d: { id: 1, sig: '19:45|X' } } }, { r: 11, value: { b: { id: 2, sig: '20:30|X' } } }]);
+  assert.deepEqual([p1.addB, p1.addD], [[], []]);
+  // later: Tara's time changes (still the same row: E rewritten, B not), a new Pradeep Anna call and a new HYD call, a cancelled one
+  const calls2 = [call(1, 'Tara Singh', '20:15', { td: 'Dhruva', sig: '20:15|X' }), call(2, 'Omar Khan', '20:30', { team: 'HYD', td: 'Anil' }),
+                  call(3, 'Zed Quinn', '21:00', { td: 'Bharat' }), call(4, 'Lena Ortiz', '22:00', { team: 'HYD' }), call(5, 'Mona Test', '23:00', { status: 'Cancelled' })];
+  const rows2 = rows1.map((x, i) => Object.assign({}, x, { f: i ? '' : 'Dhruva', link: p1.links[i].value }));
+  const p2 = G.planSync_(rows2, calls2, true);
+  assert.deepEqual(p2.cells, [{ r: 10, col: 5, value: 'Tara Singh – Interview – X – 20:15 IST' }]);
+  assert.deepEqual(p2.addB.map(c => c.id), [3, 4]);            // not the cancelled one
+  assert.deepEqual(p2.addD.map(c => c.id), [3]);               // only the Pradeep Anna call gets D, E, F
+  assert.ok(!p2.cells.some(c => c.col === 2), 'column B is never written');
+  // a day not written by the portal: nothing is added
+  assert.deepEqual(G.planSync_(rows2, calls2, false).addB, []);
+  // rescheduled in Call Pilots: the row moves to the new call and E is rewritten
+  const calls3 = [call(1, 'Tara Singh', '20:15', { status: 'Rescheduled', td: 'Dhruva', sig: '20:15|X' }), call(6, 'Tara Singh', '22:30', { prev: 1, td: 'Bharat', sig: '22:30|X' }), calls2[1]];
+  const p3 = G.planSync_(rows2.map((x, i) => Object.assign({}, x, { link: i ? x.link : { b: { id: 1, sig: '20:15|X' }, d: { id: 1, sig: '20:15|X' } } })), calls3, true);
+  assert.deepEqual(p3.cells, [{ r: 10, col: 5, value: 'Tara Singh – Interview – X – 22:30 IST' }, { r: 10, col: 6, value: 'Bharat' }]);
+  assert.deepEqual(p3.addB, []);
 });

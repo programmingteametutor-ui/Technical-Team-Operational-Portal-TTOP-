@@ -50,6 +50,7 @@ function writeDay_(p) {
     range.setNumberFormat('@');      // plain text: lines are never read as dates or formulas
     range.setValues(values);
     sh.getRange(plan.start, 2).setFontWeight('bold');
+    sh.getRange(plan.start + ':' + plan.start).addDeveloperMetadata('portalDay', JSON.stringify({ sent: new Date().toISOString(), by: p.by || '' }));   // new calls may be added to this day
     return { ok: true, row: plan.start, replaced: !!plan.oldEnd };
   } finally { lock.releaseLock(); }
 }
@@ -76,23 +77,30 @@ function planBlock_(cells, title, gap) {
   return { start: h + 1, oldEnd: end };
 }
 
-/* ======================= Column F follows the portal (every 5 minutes) =======================
- * Run installTrigger() once from the editor (Run ▶). Every 5 minutes, syncToolDrives() asks the portal for the calls
- * of the days shown in the tab (7 days back to 7 days ahead) and sets column F of each Tool Drive row (column D):
- *   the call's Tool Drive person · "Cancelled" for a cancelled call · "Support needed" when nobody has it and it needs support.
- * F is left as it is when it already names the same person ("Karthik N" for Karthik Nimmala, "Pradeep Anna" for Pradeep),
- * for rescheduled calls, and when no call matches the row. Only column F is written.
+/* ======================= The tab follows the portal (every 5 minutes) =======================
+ * Run installTrigger() once from the editor (Run ▶). Every 5 minutes, syncPortal() asks the portal for the calls of the
+ * days shown in the tab (7 days back to 7 days ahead) and, in each day's block:
+ *   F  the call's Tool Drive person · "Cancelled" · "Support needed" (nobody on it). Left as it is when it already names the
+ *      same person ("Karthik N" for Karthik Nimmala), for rescheduled calls, and when nobody is on the call.
+ *   E  rewritten with the call's current line when its time, client, role, round, type or duration changes in the portal.
+ *   new calls  a call of that day that is not in the block gets a row at the end of the block: its details line in B, and for
+ *      a Pradeep Anna call also D, E and F. Only in days written by "Send to Google Sheet" (hand-made days are not added to).
+ * Column B (as pasted), status and feedback are never written. Each row remembers its call in hidden developer metadata
+ * (key "portal"), so a call whose time changes is still the same row.
  * Script properties: PORTAL_URL = the portal's address (for example https://….vercel.app), SECRET as above.
  */
-var SYNC_DAYS = 7, SYNC_ROWS = 2500;
+var SYNC_DAYS = 7, SYNC_ROWS = 2500, SHEET_TEAM = /pradeep/i;
 
 function installTrigger() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncToolDrives') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('syncToolDrives').timeBased().everyMinutes(5).create();
-  Logger.log('Column F sync: every 5 minutes. First run now: ' + JSON.stringify(syncToolDrives()));
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'syncPortal' || t.getHandlerFunction() === 'syncToolDrives') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('syncPortal').timeBased().everyMinutes(5).create();
+  Logger.log('Sheet follows the portal every 5 minutes. First run now: ' + JSON.stringify(syncPortal()));
 }
+function syncToolDrives() { return syncPortal(); }    // the trigger name used before
 
-function syncToolDrives() {
+function syncPortal() {
   var props = PropertiesService.getScriptProperties(), base = String(props.getProperty('PORTAL_URL') || '').replace(/\/+$/, ''), secret = props.getProperty('SECRET');
   if (!base || !secret) return { ok: false, error: 'Set PORTAL_URL and SECRET in the script properties' };
   var lock = LockService.getScriptLock();
@@ -109,19 +117,100 @@ function syncToolDrives() {
       payload: JSON.stringify({ secret: secret, days: blocks.map(function (b) { return b.date; }) }) });
     var out = JSON.parse(res.getContentText());
     if (!out.ok) return { ok: false, error: out.error };
-    var changed = 0;
-    blocks.forEach(function (b) {
-      var calls = out.calls.filter(function (c) { return c.date === b.date; }), col = [], any = false;
-      for (var r = b.from; r <= b.to; r++) {
-        var f = cells[r][5], want = null, m = cells[r][3] ? matchCall_(cells[r][3], calls) : null;
-        if (m) want = wantF_(m, f);
-        if (want !== null && want !== f) { any = true; changed++; }
-        col.push([want !== null ? want : f]);
-      }
-      if (any) sh.getRange(first + b.from, 6, col.length, 1).setNumberFormat('@').setValues(col);
+
+    // the hidden links: row → { b: { id, sig }, d: { id, sig } }; heading rows of days sent by the portal: "portalDay"
+    var links = {}, sentDays = {};
+    sh.createDeveloperMetadataFinder().withKey('portal').find().forEach(function (md) {
+      var r = md.getLocation().getRow().getRow();
+      if (r < first + blocks[0].from - 1) { md.remove(); return; }          // older days: no longer needed
+      try { links[r] = { md: md, v: JSON.parse(md.getValue()) }; } catch (e) { md.remove(); }
     });
-    return { ok: true, changed: changed, days: blocks.length };
+    sh.createDeveloperMetadataFinder().withKey('portalDay').find().forEach(function (md) { sentDays[md.getLocation().getRow().getRow()] = true; });
+
+    var stats = { f: 0, e: 0, added: 0 };
+    blocks.slice().reverse().forEach(function (b) {                         // bottom up: added rows do not move the days above
+      var top = first + b.from, rows = [];
+      for (var i = b.from; i <= b.to; i++) {
+        var c = cells[i], r = first + i;
+        rows.push({ r: r, a: c[0], b: c[1], d: c[3], e: c[4], f: c[5], link: links[r] ? links[r].v : null });
+      }
+      var plan = planSync_(rows, out.calls.filter(function (c) { return c.date === b.date; }), !!sentDays[top - 1]);
+      plan.cells.forEach(function (x) { sh.getRange(x.r, x.col).setNumberFormat('@').setValue(x.value); stats[x.col === 6 ? 'f' : 'e']++; });
+      plan.links.forEach(function (x) { setLink_(sh, links, x.r, x.value); });
+      // new calls: after the last B line / the last D line of the block; a row is added at the end of the block when needed
+      var end = first + b.to, lastB = top - 1, lastD = top - 1;
+      rows.forEach(function (x) { if (x.a || x.b) lastB = x.r; if (x.d || x.e || x.f) lastD = x.r; });
+      var num = rows.reduce(function (m, x) { return /^\d+$/.test(x.a) ? Math.max(m, +x.a) : m; }, 0);
+      var room = function (row) { if (row > end) { sh.insertRowAfter(end); end++; } return row; };
+      plan.addB.forEach(function (c) {
+        var r = room(++lastB);
+        sh.getRange(r, 1, 1, 2).setNumberFormat('@').setValues([[String(++num), c.line]]);
+        setLink_(sh, links, r, Object.assign({}, links[r] ? links[r].v : {}, { b: { id: c.id, sig: c.sig } }));
+        stats.added++;
+      });
+      plan.addD.forEach(function (c) {
+        var r = room(++lastD);
+        sh.getRange(r, 4, 1, 3).setNumberFormat('@').setValues([[c.tdLine, c.line, wantF_(c, '') || '']]);
+        setLink_(sh, links, r, Object.assign({}, links[r] ? links[r].v : {}, { d: { id: c.id, sig: c.sig } }));
+      });
+    });
+    return { ok: true, changedF: stats.f, changedE: stats.e, added: stats.added, days: blocks.length };
   } finally { lock.releaseLock(); }
+}
+function setLink_(sh, links, r, v) {
+  var s = JSON.stringify(v);
+  if (links[r]) { if (JSON.stringify(links[r].v) !== s) links[r].md.setValue(s); links[r].v = v; return; }
+  sh.getRange(r + ':' + r).addDeveloperMetadata('portal', s);
+  links[r] = { md: sh.getRange(r + ':' + r).getDeveloperMetadata().filter(function (m) { return m.getKey() === 'portal'; }).pop(), v: v };
+}
+
+/**
+ * What to change in one day block. rows: [{ r, a, b, d, e, f, link: { b: { id, sig }, d: { id, sig } } | null }];
+ * calls: the portal's calls of that day; canAdd: the day was written by the portal (new calls may be added).
+ * Returns { cells: [{ r, col, value }], links: [{ r, value }], addB: [call], addD: [call] }.
+ */
+function planSync_(rows, calls, canAdd) {
+  var byId = {}, out = { cells: [], links: [], addB: [], addD: [] }, used = { b: {}, d: {} };
+  calls.forEach(function (c) { byId[c.id] = c; });
+  var nextOf = function (id) {        // a call rescheduled in Call Pilots: its new call
+    var n = calls.filter(function (c) { return c.prev === id; }).pop();
+    return n ? (n.status === 'Rescheduled' ? nextOf(n.id) || n : n) : null;
+  };
+  var linked = function (l) {
+    if (!l) return null;
+    var c = byId[l.id];
+    if (!c || c.status === 'Rescheduled') c = nextOf(l.id) || c;
+    return c || null;
+  };
+  // 1. rows that already know their call; 2. the others by time and name (calls not taken yet)
+  rows.forEach(function (x) {
+    var l = x.link || {};
+    x.cb = linked(l.b); x.cd = linked(l.d);
+    if (x.cb) used.b[x.cb.id] = 1;
+    if (x.cd) used.d[x.cd.id] = 1;
+  });
+  rows.forEach(function (x) {
+    if (!x.cb && x.b) { x.cb = matchCall_(x.b, calls.filter(function (c) { return !used.b[c.id]; })); if (x.cb) used.b[x.cb.id] = 1; }
+    if (!x.cd && x.d) { x.cd = matchCall_(x.d, calls.filter(function (c) { return !used.d[c.id]; })); if (x.cd) used.d[x.cd.id] = 1; }
+  });
+  rows.forEach(function (x) {
+    var l = x.link || {}, v = {};
+    if (x.cb) v.b = { id: x.cb.id, sig: l.b && l.b.id === x.cb.id ? l.b.sig : x.cb.sig };
+    if (x.cd) {
+      var known = l.d && l.d.id === x.cd.id ? l.d.sig : (l.d ? '' : x.cd.sig);     // a new link: E is the pasted line, as it is
+      if (known !== x.cd.sig && x.cd.line !== x.e) out.cells.push({ r: x.r, col: 5, value: x.cd.line });
+      v.d = { id: x.cd.id, sig: x.cd.sig };
+      var want = wantF_(x.cd, x.f);
+      if (want !== null && want !== x.f) out.cells.push({ r: x.r, col: 6, value: want });
+    }
+    if ((v.b || v.d) && JSON.stringify(v) !== JSON.stringify(x.link || {})) out.links.push({ r: x.r, value: v });
+  });
+  if (canAdd) calls.forEach(function (c) {
+    if (used.b[c.id] || used.d[c.id] || c.status === 'Cancelled' || c.status === 'Rescheduled') return;
+    out.addB.push(c);
+    if (SHEET_TEAM.test(c.team || '')) out.addD.push(c);
+  });
+  return out;
 }
 
 /** Day blocks in the rows read: { date: "2026-12-10", from, to } (row indexes inside cells). */
@@ -142,12 +231,13 @@ function dayBlocks_(cells) {
 }
 function dayDiff_(a, b) { return Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 86400000); }
 
-/** "Mathew kodavalli (United Kingdom) - 7:45 (Dhruva)" → the call at 7:45 (AM or PM) with the closest name, or null. */
+/** "Mathew kodavalli (United Kingdom) - 7:45 (Dhruva)" or a details line → the call at 7:45 (AM or PM) with the closest name, or null. */
 function matchCall_(line, calls) {
   var t = /(\d{1,2})[:.](\d{2})/.exec(line);
   if (!t) return null;
   var min = ((+t[1]) * 60 + (+t[2])) % 720;
-  var name = line.slice(0, t.index).replace(/\([^)]*\)/g, ' ').replace(/[-–—:]+\s*$/, '');
+  // the name: before the time, up to the first dash ("Name (UK) – Interview – Client – 2:45 PM", "Name (UK) - 7:45")
+  var name = line.slice(0, t.index).split(/\s[-–—]+\s|[–—]/)[0].replace(/\([^)]*\)/g, ' ');
   var best = null, score = 0;
   calls.forEach(function (c) {
     var p = String(c.time || '').split(':');

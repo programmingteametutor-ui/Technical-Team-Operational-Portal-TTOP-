@@ -29,6 +29,37 @@ function checkDay(body) {
   return { date: b.date, title: b.title, rows };
 }
 
+/* A call written the way the sheet's lines are written (for calls added later and for column E when a call changes):
+   details  "Tara Singh (UK) – Interview – Auralia - Data Analyst – 2:45 PM IST – Duration: 30 Mins (1st Round)"
+   list     "Tara Singh (UK) - 2:45 (Dhruva)" */
+function countryCode(loc) {
+  const l = String(loc || "").trim().toLowerCase();
+  if (!l || /\b(us|usa|united states|america)\b/.test(l)) return "";
+  if (/\b(uk|united kingdom|england|scotland|wales|britain|london)\b/.test(l)) return "UK";
+  if (/\b(ireland|ir|ie|dublin)\b/.test(l)) return "IR";
+  return String(loc).trim();
+}
+function time12(t, ampm) {
+  const [h, m] = String(t || "").split(":").map(Number);
+  if (isNaN(h)) return "";
+  return (h % 12 || 12) + ":" + String(m || 0).padStart(2, "0") + (ampm ? (h < 12 ? " AM" : " PM") : "");
+}
+function roundText(r) {
+  if (r === "Final") return "Final Round";
+  const n = +String(r || "").replace(/\D/g, "");
+  if (!n) return r || "";
+  return n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th") + " Round";
+}
+function detailsLine(c) {
+  const cc = countryCode(c.loc);
+  return c.name + (cc ? " (" + cc + ")" : "") + " – " + (c.type || "Interview") + " – " + c.client + (c.role ? " - " + c.role : "") +
+    (c.time ? " – " + time12(c.time, true) + " IST" : "") + " – Duration: " + (c.dur || 60) + " Mins (" + roundText(c.round) + ")";
+}
+function toolDriveLine(c) {
+  const cc = countryCode(c.loc);
+  return c.name + (cc ? " (" + cc + ")" : "") + " - " + time12(c.time, false) + (c.td ? " (" + c.td + ")" : "");
+}
+
 /** Same key, compared without leaking its length or content through timing. */
 function sameKey(a, b) {
   const x = Buffer.from(String(a || "")), y = Buffer.from(String(b || ""));
@@ -49,15 +80,24 @@ function createSheetSync({ url, secret, fetchImpl, log, rest }) {
       if (!sameKey(body && body.secret, secret)) { const e = new Error("Wrong key"); e.status = 401; throw e; }
       const days = [...new Set((Array.isArray(body.days) ? body.days : []).map(String))].filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 14);
       if (!days.length) return { ok: true, calls: [] };
-      const iv = await rest("GET", "interviews?select=candidate_id,interview_date,interview_time,interview_status,tool_drive,co_flags" +
-        "&interview_date=in.(" + days.join(",") + ")&order=interview_date,interview_time");
-      const ids = [...new Set(iv.map(x => x.candidate_id))];
-      const names = new Map();
-      for (let i = 0; i < ids.length; i += 150) {
-        (await rest("GET", "candidates?select=id,name&id=in.(" + ids.slice(i, i + 150).join(",") + ")")).forEach(c => names.set(c.id, c.name));
-      }
-      return { ok: true, calls: iv.map(x => ({ date: x.interview_date, name: names.get(x.candidate_id) || "", time: String(x.interview_time || "").slice(0, 5),
-        td: x.tool_drive || "", status: x.interview_status, support: (x.co_flags || []).includes("support_needed") })) };
+      const iv = await rest("GET", "interviews?select=id,candidate_id,client_id,interview_date,interview_time,interview_status,tool_drive,tool_drive_member_id," +
+        "co_flags,call_team,call_type,duration_minutes,round,role,rescheduled_from&interview_date=in.(" + days.join(",") + ")&order=interview_date,interview_time,id");
+      const byIds = async (table, cols, list) => {
+        const m = new Map(), ids = [...new Set(list.filter(x => x != null))];
+        for (let i = 0; i < ids.length; i += 150) (await rest("GET", table + "?select=" + cols + "&id=in.(" + ids.slice(i, i + 150).join(",") + ")")).forEach(r => m.set(r.id, r));
+        return m;
+      };
+      const cands = await byIds("candidates", "id,name,location", iv.map(x => x.candidate_id));
+      const clients = await byIds("clients", "id,name", iv.map(x => x.client_id));
+      const members = await byIds("team_members", "id,call_pilot_team", iv.map(x => x.tool_drive_member_id));
+      return { ok: true, calls: iv.map(x => {
+        const c = cands.get(x.candidate_id) || {}, m = members.get(x.tool_drive_member_id) || {};
+        const call = { id: x.id, date: x.interview_date, name: c.name || "", loc: c.location || "", time: String(x.interview_time || "").slice(0, 5),
+          td: x.tool_drive || "", status: x.interview_status, support: (x.co_flags || []).includes("support_needed"),
+          team: x.call_team || m.call_pilot_team || "", client: (clients.get(x.client_id) || {}).name || "", role: x.role || "", round: x.round || "",
+          type: x.call_type || "Interview", dur: x.duration_minutes || 60, prev: x.rescheduled_from || null };
+        return Object.assign(call, { line: detailsLine(call), tdLine: toolDriveLine(call), sig: [call.time, call.client, call.role, call.round, call.type, call.dur].join("|") });
+      }) };
     },
     async send(user, body) {
       if (!url || !secret) { const e = new Error("The Google Sheet is not connected yet (SHEET_SYNC_URL / SHEET_SYNC_SECRET are not set)"); e.status = 503; throw e; }
@@ -81,4 +121,4 @@ function createSheetSync({ url, secret, fetchImpl, log, rest }) {
   };
 }
 
-module.exports = { createSheetSync, checkDay, sameKey };
+module.exports = { createSheetSync, checkDay, sameKey, detailsLine, toolDriveLine };
