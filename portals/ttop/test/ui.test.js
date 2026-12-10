@@ -272,3 +272,16 @@ test('Promotion check: admin page, every change waits for Approve, functions adm
   assert.match(sql, /drop function if exists public\.pc_decide\(bigint, boolean\);/);
   assert.match(sql, /grant execute on function [^;]*public\.pc_decide\(bigint, boolean, time\)/);
 });
+
+test('Completed asks for the interview feedback (stars, Phone interview, required note), saved in the Call Pilots format', () => {
+  assert.match(html, /if\(k=='status'&&v=='Completed'&&i\.status!='Completed'\)return fbO\(id,'complete'\);i\[k\]=v;/);      // status dropdown
+  assert.match(html, /regen\(\);cm_\(\);saved\(\);render\(\);if\(was!='Completed'&&i\.status=='Completed'\)fbO\(id,'add'\)\}/);  // Save update
+  assert.match(html, /L\(`Edited interview #\$\{id\}[^`]*`\);cm_\(\);saved\(\);render\(\);if\(was!='Completed'&&i\.status=='Completed'\)fbO\(id,'add'\)\}/);  // Edit all fields
+  assert.match(html, /onclick="fbCopy\(\$\{i\.id\}\)">📋 Copy feedback<\/button>/);
+  const cp = fs.readFileSync(path.join(__dirname, '..', '..', 'callpilots', 'index.html'), 'utf8');
+  const items = s => /FB_ITEMS ?= ?\[([^\]]*)\]/.exec(s)[1].replace(/["'\s]/g, '');
+  assert.equal(items(html), items(cp), 'same 9 points as Call Pilots');
+  assert.ok(html.includes("'Interview feedback'+(phone?' (phone interview)':'')+' (out of 5): '"));
+  assert.ok(cp.includes('"Interview feedback" + (phone ? " (phone interview)" : "") + " (out of 5): "'));
+  assert.ok(!/wa\.me|Send to WhatsApp/.test(html));
+});
