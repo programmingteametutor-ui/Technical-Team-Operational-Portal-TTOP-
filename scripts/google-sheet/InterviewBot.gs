@@ -89,7 +89,7 @@ function planBlock_(cells, title, gap) {
  * (key "portal"), so a call whose time changes is still the same row.
  * Script properties: PORTAL_URL = the portal's address (for example https://….vercel.app), SECRET as above.
  */
-var SYNC_DAYS = 7, SYNC_ROWS = 2500, SHEET_TEAM = /pradeep/i;
+var SYNC_DAYS = 7, SYNC_ROWS = 2500, SHEET_TEAM = /pradeep/i, SYNC_BUDGET_MS = 270000;   // stop after 4½ minutes, go on next run
 
 function installTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
@@ -104,7 +104,8 @@ function syncPortal() {
   var props = PropertiesService.getScriptProperties(), base = String(props.getProperty('PORTAL_URL') || '').replace(/\/+$/, ''), secret = props.getProperty('SECRET');
   if (!base || !secret) return { ok: false, error: 'Set PORTAL_URL and SECRET in the script properties' };
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) return { ok: false, error: 'busy' };
+  if (!lock.tryLock(20000)) return { ok: false, error: 'busy: another run is still working (see Executions); the next run continues' };
+  var t0 = Date.now(), late = function () { return Date.now() - t0 > SYNC_BUDGET_MS; }, partial = false;
   try {
     var sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName(TAB);
     var last = sh.getLastRow(), first = Math.max(1, last - SYNC_ROWS + 1);
@@ -129,14 +130,22 @@ function syncPortal() {
 
     var stats = { f: 0, e: 0, added: 0 };
     blocks.slice().reverse().forEach(function (b) {                         // bottom up: added rows do not move the days above
+      if (late()) { partial = true; return; }                                 // Google stops a run after 6 minutes: the next run goes on
       var top = first + b.from, rows = [];
       for (var i = b.from; i <= b.to; i++) {
         var c = cells[i], r = first + i;
         rows.push({ r: r, a: c[0], b: c[1], d: c[3], e: c[4], f: c[5], link: links[r] ? links[r].v : null });
       }
-      var plan = planSync_(rows, out.calls.filter(function (c) { return c.date === b.date; }), !!sentDays[top - 1]);
+      var sent = !!sentDays[top - 1];
+      var plan = planSync_(rows, out.calls.filter(function (c) { return c.date === b.date; }), sent);
       plan.cells.forEach(function (x) { sh.getRange(x.r, x.col).setNumberFormat('@').setValue(x.value); stats[x.col === 6 ? 'f' : 'e']++; });
-      plan.links.forEach(function (x) { setLink_(sh, links, x.r, x.value); });
+      // links: the Tool Drive rows always (E and F follow their call); the details lines only in days sent by the portal (needed to add new calls)
+      plan.links.forEach(function (x) {
+        var v = sent ? x.value : (x.value.d ? { d: x.value.d } : null);
+        if (!v || late()) { if (v) partial = true; return; }
+        setLink_(sh, links, x.r, v);
+      });
+      if (late()) { partial = true; return; }                                 // add new calls only after the whole day is linked
       // new calls: after the last B line / the last D line of the block; a row is added at the end of the block when needed
       var end = first + b.to, lastB = top - 1, lastD = top - 1;
       rows.forEach(function (x) { if (x.a || x.b) lastB = x.r; if (x.d || x.e || x.f) lastD = x.r; });
@@ -154,14 +163,18 @@ function syncPortal() {
         setLink_(sh, links, r, Object.assign({}, links[r] ? links[r].v : {}, { d: { id: c.id, sig: c.sig } }));
       });
     });
-    return { ok: true, changedF: stats.f, changedE: stats.e, added: stats.added, days: blocks.length };
+    return { ok: true, changedF: stats.f, changedE: stats.e, added: stats.added, days: blocks.length, seconds: Math.round((Date.now() - t0) / 1000),
+      more: partial ? 'not finished: the next run (in 5 minutes) goes on' : undefined };
   } finally { lock.releaseLock(); }
 }
 function setLink_(sh, links, r, v) {
   var s = JSON.stringify(v);
-  if (links[r]) { if (JSON.stringify(links[r].v) !== s) links[r].md.setValue(s); links[r].v = v; return; }
-  sh.getRange(r + ':' + r).addDeveloperMetadata('portal', s);
-  links[r] = { md: sh.getRange(r + ':' + r).getDeveloperMetadata().filter(function (m) { return m.getKey() === 'portal'; }).pop(), v: v };
+  if (links[r] && JSON.stringify(links[r].v) === s) return;
+  if (links[r] && links[r].md) { links[r].md.setValue(s); links[r].v = v; return; }
+  var range = sh.getRange(r + ':' + r);
+  if (links[r]) range.getDeveloperMetadata().forEach(function (m) { if (m.getKey() === 'portal') m.remove(); });   // added in this run
+  range.addDeveloperMetadata('portal', s);
+  links[r] = { md: null, v: v };
 }
 
 /**
