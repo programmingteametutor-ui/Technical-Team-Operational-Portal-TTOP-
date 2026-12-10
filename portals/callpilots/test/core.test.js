@@ -605,5 +605,6 @@ test('Copy Tool Drive list: the pasted order is kept, every call gets its Tool D
   assert.deepEqual(Object.keys(r.used).sort(), ['11', '12', '13']);
   assert.equal(CORE.tdLine(calls[3], 'Bala'), 'Late Person - 9:15 (Bala)');
   assert.equal(CORE.tdLine(calls[0], 'Arun'), 'Zara Sample (UK) - 7:45 (Arun)');
-  assert.match(html, /id="s_tdcopy"/);
+  // the "Copy all calls" and "Copy Tool Drive list" buttons were removed from Assign Interviews
+  assert.doesNotMatch(html, /id="s_tdcopy"|id="s_copy"/);
 });

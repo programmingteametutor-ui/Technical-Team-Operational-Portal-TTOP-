@@ -1747,8 +1747,7 @@ var CORE = (function () {
         .sort(function (x, y) { return C.lineMin(x.c.time) - C.lineMin(y.c.time) || String(x.c.candidate).localeCompare(String(y.c.candidate)); });
       h += '<div class="card"><div class="ch"><div><b>Calls of ' + esc(ASG.date) + '</b><small>' + L.length + ' to assign · ' + A.length + ' assigned (change any Tool Drive below)' +
           (team ? '' : ' · choose the team to see its people') + '</small></div>' +
-        '<div class="ctl" style="justify-content:flex-end"><button id="s_copy" title="Copy every call of this day with its Tool Drive, ready to paste into Google Sheets">📋 Copy all calls</button>' +
-        '<button id="s_tdcopy" title="Copy the Tool Drive list in the order it was pasted (Reassign), each call with its Tool Drive now">📝 Copy Tool Drive list</button>' +
+        '<div class="ctl" style="justify-content:flex-end">' +
         (team ? '<button id="s_re" title="Paste the Tool Drive list: the names in it stay, every other call is given out again by time slot">⇄ Reassign</button>' : '') +
         (team ? '<button class="p" id="s_go"' + (n ? '' : ' disabled') + '>Save ' + n + ' assignment' + (n === 1 ? '' : 's') + '</button>' : '') + '</div></div>' +
         (team && ASG.re ? '<div class="cb" style="border-bottom:1px solid #e5e7eb"><b>Reassign</b><div class="muted" style="font-size:13px">Paste the Tool Drive list of ' + esc(ASG.date) +
@@ -1789,41 +1788,6 @@ var CORE = (function () {
       drawToolDriveList(mem);
       document.getElementById("s_d").onchange = function () { ASG.date = this.value || C.listToday(); ASG.pick = {}; ASG.why = {}; ASG.done = null; pAssign(); };
       document.getElementById("s_ref").onclick = function () { ASG.done = null; pAssign(); };
-      // Copy all calls of the day (by time, cancelled left out): the call line and its Tool Drive, two columns
-      document.getElementById("s_copy").onclick = function () {
-        var unsaved = 0;
-        var rows = ALL.filter(function (x) { return x.c.status !== "Cancelled"; }).map(function (x) {
-          var c = x.c, v = ASG.pick[c.id], pick = v && v !== "support" ? people.find(function (p) { return String(p.id) === String(v); }) : null;
-          var m = !x.edit ? people.find(function (p) { return p.id === c.toolDriveMemberId; }) : null;
-          if (v) unsaved++;
-          return [C.callLine(c), v === "support" ? SUPPORT : (pick && pick.name) || (m && m.name) || c.toolDrive || ""];
-        });
-        if (!rows.length) return toast("No calls to copy on " + ASG.date);
-        copyRich(C.copyTable(rows)).then(function () {
-          toast("Copied " + rows.length + " call" + (rows.length === 1 ? "" : "s") + (unsaved ? " · " + unsaved + " Tool Drive choice" + (unsaved === 1 ? " is" : "s are") + " not saved yet" : "") + ". Paste into Google Sheets.");
-        }, function () { toast("Could not copy. Allow clipboard access for this site and try again."); });
-      };
-      // Copy the Tool Drive list: the pasted list in its own order with every call's Tool Drive now
-      // (unsaved choices included); calls the list left out come after it, by time
-      document.getElementById("s_tdcopy").onclick = function () {
-        var tdOf = function (c) {
-          if (c.status === "Cancelled") return "Cancelled";
-          var v = ASG.pick[c.id];
-          if (v === "support") return "Support needed";
-          var p = people.find(function (x) { return String(x.id) === String(v || c.toolDriveMemberId); }) || mem.find(function (x) { return x.id === c.toolDriveMemberId; });
-          return (p && p.name) || c.toolDrive || "";
-        };
-        var r = ASG.reText.trim() ? C.tdListCopy(ASG.reText, day, mem, tdOf) : { lines: [], used: {} };
-        var extra = ALL.map(function (x) { return x.c; }).filter(function (c) { return !r.used[c.id] && c.status !== "Cancelled" && c.status !== "Rescheduled"; })
-          .map(function (c) { return C.tdLine(c, tdOf(c)); });
-        var lines = r.lines.concat(r.lines.length && extra.length ? [""] : [], extra);
-        if (!lines.length) return toast("No calls to copy on " + ASG.date);
-        var text = lines.join("\n");
-        copyRich({ text: text, html: lines.map(esc).join("<br>") }).then(function () {
-          toast(ASG.reText.trim() ? "Copied the Tool Drive list in its own order" + (extra.length ? " · " + extra.length + " call" + (extra.length === 1 ? "" : "s") + " not in the list added at the end" : "")
-            : "No Tool Drive list pasted for " + ASG.date + " (Reassign), so the calls are copied by time");
-        }, function () { toast("Could not copy. Allow clipboard access for this site and try again."); });
-      };
       var st = document.getElementById("s_team"); if (st) st.onchange = function () { STATE.team = st.value; ASG.pick = {}; ASG.why = {}; ASG.done = null; pAssign(); };
       Array.prototype.forEach.call(main().querySelectorAll("[data-leave]"), function (b) {
         b.onchange = function () {

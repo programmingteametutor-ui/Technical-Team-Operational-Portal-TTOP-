@@ -5,7 +5,8 @@ process.env.TZ = process.env.TZ || "Asia/Kolkata";
  * Interview Operations Portal server: one Google sign-in for two portals.
  *
  *   GET  /                    home (super admin dashboard, People)       public/app.html
- *   /app/api/*                sign-in cookie, People, home figures
+ *   /app/api/*                sign-in cookie, People, home figures; POST /app/api/sheet = Coordinator
+ *                             "Send to Google Sheet" (server/app/sheet.js, docs/GOOGLE_SHEET_SYNC.md)
  *   GET  /ttop/               TTOP (static page; data protected by TTOP's RLS)
  *   /api/*                    TTOP's functions (config, doc sync, inbox, push alerts)
  *   GET  /callpilots/         Call Pilots Operations Portal (static page; every read and
@@ -89,6 +90,8 @@ const { createTtop } = require("./app/ttop");
 const { createAdmin } = require("./app/admin");
 const ttop = createTtop({ root: ROOT, log });
 const admin = createAdmin({ rest, log });
+const { createSheetSync } = require("./app/sheet");
+const sheet = createSheetSync({ url: process.env.SHEET_SYNC_URL, secret: process.env.SHEET_SYNC_SECRET, log });
 let auth = null;
 
 /** Web address of each portal (portal ids are stored in app_users.portals). */
@@ -156,6 +159,12 @@ async function appApi(req, res, sub) {
       if (req.method === "POST") { const u = await auth.saveUser(me, await readJson(req)); return sendJson(res, 200, { ok: true, user: publicUser(u) }); }
       if (req.method === "DELETE") { await auth.deleteUser(me, new URL(req.url, "http://x").searchParams.get("email")); return sendJson(res, 200, { ok: true }); }
     } catch (e) { return sendJson(res, e.status || 500, { ok: false, error: e.message }); }
+  }
+  // Coordinator: "Send to Google Sheet" (Interviews > Paste & Import)
+  if (sub === "sheet" && req.method === "POST") {
+    if (!auth.canOpen(me, "coordinator")) return sendJson(res, 403, { ok: false, error: "No Coordinator access" });
+    try { return sendJson(res, 200, await sheet.send(me, await readJson(req))); }
+    catch (e) { log.error("[sheet] " + me.email + ": " + e.message); return sendJson(res, e.status || 400, { ok: false, error: e.message }); }
   }
   if (sub === "signups") {
     if (me.role === "user") return sendJson(res, 403, { ok: false, error: "Not allowed" });

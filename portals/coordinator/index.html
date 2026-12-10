@@ -370,16 +370,55 @@ var CORE = (function () {
         callType: d ? d.callType : "Interview", date: (d && d.date) || t.date, time: (d && d.time) || t.time, nextDay: d && d.time ? d.nextDay : t.nextDay,
         dur: d ? d.dur : null, round: d ? d.round : "", team: t.team, tdName: t.tdName, flags: union(t.flags, d ? d.flags : []),
         notes: [d && d.notes, t.notes].filter(Boolean).join(" · "), issues: issues, raw: [t.raw, d && d.raw].filter(Boolean).join("\n"),
-        altName: d && sq(d.name) !== sq(t.name) ? (full ? d.name : t.name) : "", conflictTeams: two.length > 1 ? two : null });
+        altName: d && sq(d.name) !== sq(t.name) ? (full ? d.name : t.name) : "", conflictTeams: two.length > 1 ? two : null, tLn: t.ln, dLn: d ? d.ln : null });
     });
     details.forEach(function (d, i) {
       if (used[i]) return;
       out.push({ name: d.name, country: d.country, client: d.client, role: d.role, callType: d.callType, date: d.date, time: d.time, nextDay: d.nextDay,
-        dur: d.dur, round: d.round, team: "", tdName: "", flags: d.flags, notes: d.notes, issues: tds.length ? ["not in the Tool Drive list"] : [], raw: d.raw, conflictTeams: null });
+        dur: d.dur, round: d.round, team: "", tdName: "", flags: d.flags, notes: d.notes, issues: tds.length ? ["not in the Tool Drive list"] : [], raw: d.raw, conflictTeams: null, tLn: null, dLn: d.ln });
     });
     return out;
   }
   function union(a, b) { var o = (a || []).slice(); (b || []).forEach(function (x) { if (o.indexOf(x) < 0) o.push(x); }); return o; }
+
+  /* Google Sheet "InterviewBot 2026": one block per list day, laid out as it has been kept by hand.
+     Heading row, column B: "12/7/2026 Monday". Then one row per line:
+       A: 1, 2, 3 …   B: each interview details line as pasted, in the pasted order (also lines the portal cannot read)
+       D: each line of the Pradeep Anna Tool Drive list as pasted, in its own order
+       E: the interview details line of that call   F: its Tool Drive person, as written in the list
+     Only the leading "1." numbering, headings and empty lines are left out. */
+  var SHEET_TEAM = /pradeep/i;
+  function sheetTitle(d) {
+    var x = new Date(String(d).slice(0, 10) + "T00:00:00Z");
+    return (x.getUTCMonth() + 1) + "/" + x.getUTCDate() + "/" + x.getUTCFullYear() + " " + x.toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long" });
+  }
+  function sheetBlock(detText, tdText, opt) {
+    var clean = function (raw) { return stripLead(String(raw || "").replace(/ /g, " ")).replace(/\s+$/, ""); };
+    var dLines = String(detText || "").split(/\r?\n/), D = parseDetails(detText, opt), T = parseToolDrive(tdText, opt);
+    var isCall = {}, skipped = D.skipped.slice(), B = [];
+    D.rows.forEach(function (r) { isCall[r.ln] = 1; });
+    dLines.forEach(function (raw, ln) {
+      var t = raw.trim(), k = skipped.indexOf(t);
+      if (isCall[ln]) B.push(clean(raw));
+      else if (t && k >= 0) { skipped.splice(k, 1); B.push(clean(raw)); }      // not understood by the portal: still in the sheet
+    });
+    var merged = mergeLists(D.rows, T.rows), byT = {};
+    merged.forEach(function (m) { if (m.tLn != null) byT[m.tLn] = m; });
+    var TD = T.rows.filter(function (r) { return !T.teams.length || SHEET_TEAM.test(r.team); });
+    var noMatch = 0, E = TD.map(function (t) { var m = byT[t.ln]; if (!m || m.dLn == null) { noMatch++; return ""; } return clean(dLines[m.dLn]); });
+    // the person as written in the list ("(Pradeep Anna)" stays "Pradeep Anna"; the portal's match drops "Anna")
+    var who = function (t) {
+      if (!t.tdName) return "";
+      var w = parens(t.raw).map(function (x) { return x.replace(/^\s*@\s*/, "").trim(); }).filter(function (x) { return tdClean(x) === t.tdName; })[0];
+      return w || t.tdName;
+    };
+    var rows = [];
+    for (var i = 0; i < Math.max(B.length, TD.length); i++) {
+      rows.push([i < B.length ? String(i + 1) : "", B[i] || "", "", TD[i] ? clean(TD[i].raw) : "", E[i] || "", TD[i] ? who(TD[i]) : ""]);
+    }
+    return { date: D.date, title: sheetTitle(D.date), rows: rows, details: B.length, toolDrive: TD.length, noMatch: noMatch,
+      team: T.teams.length ? (T.teams.filter(function (x) { return SHEET_TEAM.test(x); })[0] || "") : "(no team headings: whole list)" };
+  }
 
   /* "£51,680 per year", "$32.18 /Hr", "$86,299.20/annually.", "£32,000 per annum" */
   function parseSalary(raw) {
@@ -496,7 +535,7 @@ var CORE = (function () {
     monthLong: monthLong, monthShort: monthShort, listToday: listToday, time12: time12, fmtDate: fmtDate, afterMidnight: afterMidnight, roundOf: roundOf,
     countryKey: countryKey, countryOf: countryOf, nameScore: nameScore, parseTime: parseTime, durationOf: durationOf, headingDate: headingDate, monthHeading: monthHeading,
     parseDetails: parseDetails, parseToolDrive: parseToolDrive, mergeLists: mergeLists, parseSalary: parseSalary, splitClient: splitClient,
-    parseClosers: parseClosers, lev: lev, findCandidate: findCandidate, matchMember: matchMember, csv: csv, rankOf: rankOf, roundText: roundText, detailLine: detailLine, detailsText: detailsText };
+    parseClosers: parseClosers, lev: lev, findCandidate: findCandidate, matchMember: matchMember, csv: csv, rankOf: rankOf, sheetTitle: sheetTitle, sheetBlock: sheetBlock, roundText: roundText, detailLine: detailLine, detailsText: detailsText };
 })();
 /* core:end */
 </script>
@@ -1268,12 +1307,39 @@ var CORE = (function () {
     b.innerHTML = '<div class="card"><div class="cb"><div class="ctl" style="margin-bottom:10px"><label class="muted">List date</label><input type="date" id="p_date" value="' + esc(saved.date || ME.today) + '"><span class="muted" style="font-size:12px">A date heading in the text (for example “tomorrow (8th Dec)”) wins; check it in the preview.</span></div>' +
       '<div class="cmp"><div><label><b>Interview details</b></label><textarea id="p_det" rows="10" placeholder="Yasaswi Inaganti (Ireland) – Interview – Auralia - (Salesforce Marketing Analyst) – 2:30 PM IST – Duration: 30 Mins (1st Round)">' + esc(saved.det || "") + '</textarea></div>' +
       '<div><label><b>Tool Drive list</b></label><textarea id="p_td" rows="10" placeholder="HYD Team&#10;Candidate (UK) - 7:45 (Avinash)&#10;Candidate (UK) - 12:30 (*Candidate 1st Interview*)">' + esc(saved.td || "") + '</textarea></div></div>' +
-      '<div class="row" style="justify-content:flex-start;margin-top:10px"><button class="p" id="p_parse">Preview</button><button id="p_clear">Clear</button><span class="muted" style="font-size:12px">Nothing is saved until you confirm.</span></div></div></div><div id="p_prev"></div>';
+      '<div class="row" style="justify-content:flex-start;margin-top:10px"><button class="p" id="p_parse">Preview</button><button id="p_clear">Clear</button><span class="muted" style="font-size:12px">Nothing is saved until you confirm.</span><span style="flex:1"></span><button id="p_sheet" title="Write this day to the Google Sheet (InterviewBot 2026): the details lines as pasted, and the Pradeep Anna Tool Drive list">📤 Send to Google Sheet</button></div></div></div><div id="p_prev"></div>';
     var keep = function () { try { localStorage.setItem("co_import_draft", JSON.stringify({ date: $("#p_date").value, det: $("#p_det").value, td: $("#p_td").value })); } catch (e) {} };
     $("#p_det").oninput = keep; $("#p_td").oninput = keep; $("#p_date").onchange = keep;
     $("#p_clear").onclick = function () { try { localStorage.removeItem("co_import_draft"); } catch (e) {} IMP = null; ivImport(); };
     $("#p_parse").onclick = function () { parseImport(); };
+    $("#p_sheet").onclick = function () { sendToSheet(); };
     if (IMP) drawImport();
+  }
+  /* "Send to Google Sheet": the day's block in the InterviewBot 2026 tab, built from the two pasted lists as they are
+     (only when the button is pressed; a day already in the sheet is replaced, never added twice) */
+  function sendToSheet() {
+    var S = C.sheetBlock($("#p_det").value, $("#p_td").value, { today: ME.today, date: $("#p_date").value || ME.today });
+    if (!S.rows.length) return toast("Paste the interview details first");
+    var cell = function (v) { return '<td style="max-width:360px;white-space:normal">' + esc(v) + '</td>'; };
+    var d = modal('<h3>Send to Google Sheet?</h3>' +
+      '<p>Tab <b>InterviewBot 2026</b>, day <b>' + esc(S.title) + '</b>' + (S.date !== ($("#p_date").value || ME.today) ? ' <span class="pill w">date from the heading in the text</span>' : '') + '</p>' +
+      '<p>' + S.details + ' interview details line(s) in column B, in the order pasted. ' + S.toolDrive + ' Tool Drive line(s) of ' + esc(S.team || "Pradeep Anna Team (not found in the list)") + ' in columns D–F' +
+      (S.noMatch ? ', <b>' + S.noMatch + '</b> without a matching details line (column E left empty)' : '') + '.</p>' +
+      '<div class="note">If this day is already in the sheet, its block is replaced. Other days and other tabs are not touched.</div>' +
+      '<div class="scroll" style="max-height:260px"><table style="font-size:12px"><thead><tr><th>A</th><th>B</th><th>D</th><th>E</th><th>F</th></tr></thead><tbody>' +
+      '<tr><td></td>' + cell(S.title) + '<td></td><td></td><td></td></tr>' +
+      S.rows.slice(0, 8).map(function (r) { return '<tr><td>' + esc(r[0]) + '</td>' + cell(r[1]) + cell(r[3]) + cell(r[4]) + cell(r[5]) + '</tr>'; }).join("") +
+      (S.rows.length > 8 ? '<tr><td colspan="5" class="muted">… ' + (S.rows.length - 8) + ' more row(s)</td></tr>' : '') + '</tbody></table></div>' +
+      '<div class="row"><span style="flex:1"></span><button data-close>Cancel</button><button class="p" id="sh_go">Send</button></div>', "mid");
+    $("#sh_go", d).onclick = function () {
+      var btn = this;
+      busy(btn, fetch("/app/api/sheet", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: S.date, title: S.title, rows: S.rows }) })
+        .then(function (r) { return r.json().catch(function () { return { ok: false, error: "The server did not answer (" + r.status + ")" }; }); })
+        .then(function (x) { if (!x.ok) throw new Error(x.error || "Could not send"); return x; }))
+        .then(function (x) { d.close(); toast((x.replaced ? "Replaced " : "Added ") + S.title + " in the Google Sheet (row " + x.row + ", " + S.rows.length + " row(s))"); })
+        .catch(function (e) { toast(e.message); });
+    };
   }
   function parseImport() {
     var date = $("#p_date").value || ME.today;

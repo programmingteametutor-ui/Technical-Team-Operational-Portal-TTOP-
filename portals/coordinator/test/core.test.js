@@ -249,3 +249,29 @@ test('Copy calls: interview details format, a Date line per day, read back by Pa
     ['Omar Khan', 'Phone Interview', 'Globex Ltd', 'Data Engineer', '00:30', 45, 'Round 2', '2026-12-08']]);
   assert.deepEqual(back[1].flags, ['first_interview']);
 });
+
+/* ---------- Send to Google Sheet (InterviewBot 2026 block) ---------- */
+test('sheet block: details lines as pasted in B, the Pradeep Anna Tool Drive list in D, its call in E, the person in F', () => {
+  const det = [
+    "Call's for tomorrow (8th Dec)",
+    '',
+    '1.\tTara Singh (UK) – Interview – Auralia - Data Analyst – 2:45 PM IST – Duration: 20 Mins (1st Round)',
+    '2.\tOmar Khan – Interview – Globex - QA Lead – 8:30 PM IST – Duration: 30 Mins (2nd Round) (Rescheduled from dec 3)',
+    'Lena Ortiz (UK) -- Interview -- Initech -- Analyst -- waiting for invite',
+    'Zed Quinn – Interview – Hooli – 12:30 AM IST – Duration: 60 Mins (1st Round)',
+  ].join('\n');
+  const td = ['*HYD Team*', 'Tara Singh (UK) - 2:45 (Anil)', '', '*Pradeep Anna Team*', 'Zed Quinn - 12:30 (Bala)', 'Omar Khan - 8:30 (*Candidate 1st Interview*)', 'Nobody Here - 9:00 (Chitra)'].join('\n');
+  const S = CORE.sheetBlock(det, td, { today: '2026-12-07', date: '2026-12-07' });
+  assert.equal(S.date, '2026-12-08'); assert.equal(S.title, '12/8/2026 Tuesday');
+  assert.equal(S.details, 4); assert.equal(S.toolDrive, 3); assert.equal(S.noMatch, 1); assert.equal(S.team, 'Pradeep Anna');
+  assert.deepEqual(S.rows, [
+    ['1', 'Tara Singh (UK) – Interview – Auralia - Data Analyst – 2:45 PM IST – Duration: 20 Mins (1st Round)', '', 'Zed Quinn - 12:30 (Bala)', 'Zed Quinn – Interview – Hooli – 12:30 AM IST – Duration: 60 Mins (1st Round)', 'Bala'],
+    ['2', 'Omar Khan – Interview – Globex - QA Lead – 8:30 PM IST – Duration: 30 Mins (2nd Round) (Rescheduled from dec 3)', '', 'Omar Khan - 8:30 (*Candidate 1st Interview*)', 'Omar Khan – Interview – Globex - QA Lead – 8:30 PM IST – Duration: 30 Mins (2nd Round) (Rescheduled from dec 3)', ''],
+    ['3', 'Lena Ortiz (UK) -- Interview -- Initech -- Analyst -- waiting for invite', '', 'Nobody Here - 9:00 (Chitra)', '', 'Chitra'],
+    ['4', 'Zed Quinn – Interview – Hooli – 12:30 AM IST – Duration: 60 Mins (1st Round)', '', '', '', ''],
+  ]);
+  // a Tool Drive list without team headings goes in whole; more list lines than details lines get rows of their own
+  const S2 = CORE.sheetBlock('Tara Singh (UK) – Interview – Auralia – 2:45 PM IST – Duration: 20 Mins (1st Round)', 'Tara Singh - 2:45 (Anil)\nOmar Khan - 8:30 (Bala)', { today: '2026-12-07', date: '2026-12-09' });
+  assert.equal(S2.title, '12/9/2026 Wednesday');
+  assert.deepEqual(S2.rows.map(r => [r[0], r[3], r[5]]), [['1', 'Tara Singh - 2:45 (Anil)', 'Anil'], ['', 'Omar Khan - 8:30 (Bala)', 'Bala']]);
+});
