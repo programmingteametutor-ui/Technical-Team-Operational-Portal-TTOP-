@@ -228,28 +228,6 @@ test('Tool Drive person written another way', () => {
 });
 
 
-/* ---------- Copy calls (day list) ---------- */
-test('Copy calls: interview details format, a Date line per day, read back by Paste & Import', () => {
-  const rows = [
-    { candName: 'Omar Khan', loc: 'United Kingdom', callType: 'Phone Interview', clientName: 'Globex Ltd', role: 'Data Engineer', date: '2026-12-08', time: '00:30', dur: 45, round: 'Round 2', flags: ['first_interview'] },
-    { candName: 'Tara Singh', loc: 'Ireland', callType: 'Interview', clientName: 'Auralia', role: '', date: '2026-12-08', time: '14:30', dur: 30, round: 'Round 1', flags: [] },
-    { candName: 'Lena Ortiz', loc: 'United States', callType: 'Interview', clientName: 'Initech', role: 'QA Lead', date: '2026-12-09', time: '21:00', dur: 60, round: 'Final', flags: ['support_needed'] }
-  ];
-  assert.equal(CORE.detailsText(rows), [
-    'Date: Tue, 8 Dec 2026',
-    'Tara Singh (IR) – Interview – Auralia – 2:30 PM IST – Duration: 30 Mins (1st Round)',
-    'Omar Khan (UK) – Phone Interview – Globex Ltd - Data Engineer – 12:30 AM IST – Duration: 45 Mins (2nd Round) (Candidate first interview)',
-    '',
-    'Date: Wed, 9 Dec 2026',
-    'Lena Ortiz – Interview – Initech - QA Lead – 9:00 PM IST – Duration: 60 Mins (Final Round) (Support needed)'].join('\n'));
-  assert.deepEqual(['Round 1', 'Round 2', 'Round 3', 'Round 4', 'Round 11', 'Loop'].map(CORE.roundText), ['1st Round', '2nd Round', '3rd Round', '4th Round', '11th Round', 'Loop']);
-  const back = CORE.parseDetails(CORE.detailsText(rows.slice(0, 2)), { today: '2026-12-07' }).rows;
-  assert.deepEqual(back.map(r => [r.name, r.callType, r.client, r.role || '', r.time, r.dur, r.round, r.date]), [
-    ['Tara Singh', 'Interview', 'Auralia', '', '14:30', 30, 'Round 1', '2026-12-08'],
-    ['Omar Khan', 'Phone Interview', 'Globex Ltd', 'Data Engineer', '00:30', 45, 'Round 2', '2026-12-08']]);
-  assert.deepEqual(back[1].flags, ['first_interview']);
-});
-
 /* ---------- Send to Google Sheet (InterviewBot 2026 block) ---------- */
 test('sheet block: details lines as pasted in B, the Pradeep Anna Tool Drive list in D, its call in E, the person in F', () => {
   const det = [
@@ -274,4 +252,8 @@ test('sheet block: details lines as pasted in B, the Pradeep Anna Tool Drive lis
   const S2 = CORE.sheetBlock('Tara Singh (UK) – Interview – Auralia – 2:45 PM IST – Duration: 20 Mins (1st Round)', 'Tara Singh - 2:45 (Anil)\nOmar Khan - 8:30 (Bala)', { today: '2026-12-07', date: '2026-12-09' });
   assert.equal(S2.title, '12/9/2026 Wednesday');
   assert.deepEqual(S2.rows.map(r => [r[0], r[3], r[5]]), [['1', 'Tara Singh - 2:45 (Anil)', 'Anil'], ['', 'Omar Khan - 8:30 (Bala)', 'Bala']]);
+});
+
+test('no Copy calls button on the day list (removed)', () => {
+  assert.doesNotMatch(html, /id="d_copy"|Copy calls/);
 });
