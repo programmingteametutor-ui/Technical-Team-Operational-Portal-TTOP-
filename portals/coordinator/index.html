@@ -995,10 +995,29 @@ var CORE = (function () {
       '<td data-l="Type">' + esc(x.callType || "Interview") + (x.dur ? '<div class="muted" style="font-size:12px">' + x.dur + ' min</div>' : '') + '</td>' +
       '<td data-l="Round">' + esc(x.round) + (x.backfilled ? ' <span class="pill w">Backfilled</span>' : '') + (x.missing && x.missing.length ? '<div><span class="pill bad">missing ' + esc(x.missing.join(", ")) + '</span></div>' : '') + '</td>' +
       '<td data-l="Team">' + esc(x.team || "—") + '</td><td data-l="Tool Drive">' + td + '</td><td data-l="Flags">' + flagPills(x.flags) + '</td>' +
-      '<td data-l="Status"><span class="pill ' + (x.status === "Completed" ? "ok" : x.status === "Cancelled" ? "bad" : x.status === "Date Pending" ? "w" : x.status === "Rescheduled" ? "mute" : "") + '">' + esc(x.status) + '</span>' + (x.placement ? ' <span class="pill ok">' + esc(x.placement) + '</span>' : '') + '</td></tr>';
+      '<td data-l="Status"><span class="pill ' + (x.status === "Completed" ? "ok" : x.status === "Cancelled" ? "bad" : x.status === "Date Pending" ? "w" : x.status === "Rescheduled" ? "mute" : "") + '">' + esc(x.status) + '</span>' + (x.placement ? ' <span class="pill ok">' + esc(x.placement) + '</span>' : '') + '</td>' +
+      '<td data-l=""><button class="sm d" data-ivdel="' + x.id + '" title="Delete this interview" aria-label="Delete interview of ' + esc(x.candName) + '">🗑 Delete</button></td></tr>';
   }
-  var IVHEAD = '<thead><tr><th>Time (IST)</th><th>Candidate</th><th>Client / role</th><th>Type</th><th>Round</th><th>Team</th><th>Tool Drive</th><th>Flags</th><th>Status</th></tr></thead>';
-  function bindIvRows(list, reload) { $$("tr[data-iv]").forEach(function (tr) { tr.onclick = function () { editInterview(list.find(function (x) { return x.id == tr.dataset.iv; }), reload); }; }); }
+  var IVHEAD = '<thead><tr><th>Time (IST)</th><th>Candidate</th><th>Client / role</th><th>Type</th><th>Round</th><th>Team</th><th>Tool Drive</th><th>Flags</th><th>Status</th><th></th></tr></thead>';
+  function bindIvRows(list, reload) {
+    var get = function (id) { return list.find(function (x) { return x.id == id; }); };
+    $$("tr[data-iv]").forEach(function (tr) { tr.onclick = function () { editInterview(get(tr.dataset.iv), reload); }; });
+    $$("[data-ivdel]").forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); deleteInterview(get(b.dataset.ivdel), reload); }; });
+  }
+  /* delete an interview after a confirmation; unpaid incentives of the call go with it, paid ones stay */
+  function deleteInterview(x, after) {
+    if (!x) return;
+    var d = modal('<h3>Delete this interview?</h3><p><b>' + esc(x.candName) + '</b> · ' + esc(x.clientName) + ' · ' + esc(x.round) + ' · ' +
+      (x.date ? C.fmtDate(x.date) + (x.time ? " " + C.time12(x.time) : "") : "Date Pending") + ' · ' + esc(x.status) + '</p>' +
+      '<div class="warnbox">The call is removed from all three portals. Its unpaid incentives are removed too; paid ones stay. This cannot be undone.</div>' +
+      '<div class="row"><span style="flex:1"></span><button data-close>Cancel</button><button class="p" id="x_del" style="background:var(--bad);border-color:var(--bad)">Delete interview</button></div>', "mid");
+    $("#x_del", d).onclick = function () {
+      busy(this, rpc("co_delete_interview", { p_id: x.id })).then(function (r) {
+        d.close(); toast("Interview deleted" + (r && r.incentives ? " with " + r.incentives + " unpaid incentive(s)" : ""));
+        loadAlerts(false); if (after) after();
+      }).catch(function (e) { toast(e.message); });
+    };
+  }
   function ivDay() {
     var b = $("#i_body"), to = ST.ito || ST.idate;
     ST.idate = atLeast(ST.idate);
@@ -1178,8 +1197,9 @@ var CORE = (function () {
       '<label>Notes</label><input id="e_notes" value="' + esc(x.notes || "") + '">' +
       '<div class="note">Changing the Tool Drive person moves the incentive to the new person; the change is logged (old person, new person, who, when). In a closed month this is blocked until the month is reopened.</div>' +
       '<datalist id="dl_cl2">' + LK.clients.map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join("") + '</datalist>' +
-      '<div class="row"><button id="e_hist">History</button><span style="flex:1"></span><button data-close>Cancel</button><button class="p" id="e_save">Save</button></div>', "mid");
+      '<div class="row"><button id="e_hist">History</button><button class="d" id="e_del">Delete</button><span style="flex:1"></span><button data-close>Cancel</button><button class="p" id="e_save">Save</button></div>', "mid");
     $("#e_hist", d).onclick = function () { d.close(); showCandidate(x.cand); };
+    $("#e_del", d).onclick = function () { d.close(); deleteInterview(x, reload); };
     $("#e_save", d).onclick = function () {
       var flags = (x.flags || []).filter(function (f) { return f !== "first_interview"; }).concat($("#e_first", d).checked ? ["first_interview"] : []);
       var p = { client: $("#e_client", d).value.trim(), round: $("#e_round", d).value, role: $("#e_role", d).value.trim(), call_type: $("#e_type", d).value, duration: $("#e_dur", d).value,
