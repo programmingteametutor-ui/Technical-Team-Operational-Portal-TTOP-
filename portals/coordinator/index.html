@@ -460,12 +460,43 @@ var CORE = (function () {
     return rows.map(function (r) { return r.map(function (v) { var s = v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(","); }).join("\r\n");
   }
   function rankOf(r) { return r === "Final" ? 99 : r === "Loop" ? 0 : +(String(r || "").replace(/\D/g, "") || 0); }
+  /* Copy calls: the day list in the interview details format (Paste & Import reads it back), a "Date:" line per list day
+     Lekha Mounika Barry (UK) – Phone Interview – ASC Connections Ltd - Operations Coordinator – 2:45 PM IST – Duration: 30 Mins (1st Round) */
+  var COPY_FLAG = { first_interview: "Candidate first interview", candidate_own: "Candidate Own Side", support_needed: "Support needed" };
+  function roundText(r) {
+    if (r === "Final") return "Final Round";
+    if (r === "Loop" || !r) return r || "";
+    var n = +String(r).replace(/\D/g, ""); if (!n) return r;
+    return n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th") + " Round";
+  }
+  function detailLine(x) {
+    var k = countryOf(x.loc || "").k, cc = k === "uk" ? "UK" : k === "ie" ? "IR" : k === "us" || !x.loc ? "" : countryOf(x.loc).label;
+    var client = String(x.clientName || "").trim() + (x.role ? " - " + String(x.role).trim() : "");
+    var extra = (x.flags || []).map(function (f) { return COPY_FLAG[f]; }).filter(Boolean);
+    return String(x.candName || "").trim() + (cc ? " (" + cc + ")" : "") + " – " + (x.callType || "Interview") + " – " + client +
+      (x.time ? " – " + time12(x.time) + " IST" : "") + " – Duration: " + (x.dur || 60) + " Mins (" + roundText(x.round) + ")" +
+      (extra.length ? " (" + extra.join("; ") + ")" : "");
+  }
+  function detailsText(rows) {
+    var key = function (x) { return (x.date || "9999") + (afterMidnight(x.time) ? "1" : "0") + (x.time || ""); };
+    var L = (rows || []).slice().sort(function (a, b) { return key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0; }), out = [], day = null;
+    L.forEach(function (x) {
+      if (x.date !== day) {
+        if (out.length) out.push("");
+        day = x.date;
+        var d = new Date(String(x.date) + "T00:00:00Z");
+        out.push("Date: " + (x.date ? d.toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short" }) + ", " + d.getUTCDate() + " " + MONTHS[d.getUTCMonth()].slice(0, 3) + " " + d.getUTCFullYear() : "Date Pending"));
+      }
+      out.push(detailLine(x));
+    });
+    return out.join("\n");
+  }
 
   return { MONTHS: MONTHS, pad: pad, nm: nm, sq: sq, nameKey: nameKey, tcase: tcase, cleanName: cleanName, inr: inr, addDays: addDays, monthEnd: monthEnd,
     monthLong: monthLong, monthShort: monthShort, listToday: listToday, time12: time12, fmtDate: fmtDate, afterMidnight: afterMidnight, roundOf: roundOf,
     countryKey: countryKey, countryOf: countryOf, nameScore: nameScore, parseTime: parseTime, durationOf: durationOf, headingDate: headingDate, monthHeading: monthHeading,
     parseDetails: parseDetails, parseToolDrive: parseToolDrive, mergeLists: mergeLists, parseSalary: parseSalary, splitClient: splitClient,
-    parseClosers: parseClosers, lev: lev, findCandidate: findCandidate, matchMember: matchMember, csv: csv, rankOf: rankOf };
+    parseClosers: parseClosers, lev: lev, findCandidate: findCandidate, matchMember: matchMember, csv: csv, rankOf: rankOf, roundText: roundText, detailLine: detailLine, detailsText: detailsText };
 })();
 /* core:end */
 </script>
@@ -481,6 +512,11 @@ var CORE = (function () {
   var guard = function (fn) { var g = GEN; return function (x) { if (g === GEN) return fn(x); }; };
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  function copyText(t, done) {
+    var legacy = function () { var a = document.createElement("textarea"); a.value = t; a.style.position = "fixed"; a.style.opacity = "0"; document.body.appendChild(a); a.select();
+      try { document.execCommand("copy"); toast(done || "Copied"); } catch (e) { toast("Could not copy"); } a.remove(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast(done || "Copied"); }, legacy); else legacy();
+  }
   function toast(msg) { var t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 4000); }
   function rpc(fn, args) { return SB.rpc(fn, args || {}).then(function (r) { if (r.error) throw new Error(r.error.message); return r.data; }); }
   /* the portal shows data from this date onwards (co_start() in the database) */
@@ -1023,7 +1059,7 @@ var CORE = (function () {
     ST.idate = atLeast(ST.idate);
     b.innerHTML = '<div class="card"><div class="cb ctl"><label class="muted">From</label><input type="date" id="d_from" min="' + START() + '" value="' + ST.idate + '"><label class="muted">to</label><input type="date" id="d_to" min="' + START() + '" value="' + (ST.ito || "") + '" placeholder="same day">' +
       '<button class="sm" id="d_prev"' + (ST.idate <= START() ? " disabled" : "") + '>‹ Day</button><button class="sm" id="d_today">Today</button><button class="sm" id="d_next">Day ›</button>' +
-      '<select id="d_st">' + opts(["Scheduled", "Completed", "Cancelled", "Rescheduled"], ST.ist, "Status: all") + '</select><select id="d_td" aria-label="Tool Drive"><option value="">Tool Drive: all</option></select><input type="search" id="d_q" placeholder="Candidate, client, Tool Drive" value="' + esc(ST.iq) + '"></div></div><div class="card" id="d_list"><div class="empty">Loading…</div></div>';
+      '<select id="d_st">' + opts(["Scheduled", "Completed", "Cancelled", "Rescheduled"], ST.ist, "Status: all") + '</select><select id="d_td" aria-label="Tool Drive"><option value="">Tool Drive: all</option></select><input type="search" id="d_q" placeholder="Candidate, client, Tool Drive" value="' + esc(ST.iq) + '"><button class="sm" id="d_copy" title="Copy the calls shown, in the interview details format" disabled>📋 Copy calls</button></div></div><div class="card" id="d_list"><div class="empty">Loading…</div></div>';
     var go = function () { ivDay(); };
     $("#d_from").onchange = function () { ST.idate = atLeast(this.value || ME.today); go(); };
     $("#d_to").onchange = function () { ST.ito = this.value; go(); };
@@ -1045,6 +1081,11 @@ var CORE = (function () {
         $("#d_list").innerHTML = '<div class="ch"><div><b>' + (to > ST.idate ? C.fmtDate(ST.idate) + " – " + C.fmtDate(to) : C.fmtDate(ST.idate)) + '</b><small>' + R.length + ' call(s)' + (Object.keys(byTeam).length ? ' · ' + Object.keys(byTeam).map(function (t) { return esc(t) + " " + byTeam[t]; }).join(" · ") : '') + ' · unassigned ' + R.filter(function (x) { return !x.td; }).length + '</small></div></div>' +
           (R.length ? '<div class="scroll"><table class="resp">' + IVHEAD + '<tbody>' + R.map(function (x) { return ivRow(x, to > ST.idate); }).join("") + '</tbody></table></div>' : '<div class="empty">No calls. Use “+ Add interview” or Paste & Import.</div>');
         bindIvRows(R, ivDay);
+        // Copy calls: the calls shown (Cancelled / Rescheduled only when that status is picked)
+        var CP = R.filter(function (x) { return ST.ist || ["Cancelled", "Rescheduled"].indexOf(x.status) < 0; });
+        $("#d_copy").disabled = !CP.length;
+        $("#d_copy").textContent = "📋 Copy calls" + (CP.length ? " (" + CP.length + ")" : "");
+        $("#d_copy").onclick = function () { copyText(C.detailsText(CP), "Copied " + CP.length + " call(s)"); };
       };
       $("#d_q").oninput = function () { ST.iq = this.value; draw(); };
       draw();
