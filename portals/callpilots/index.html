@@ -1027,11 +1027,13 @@ var CORE = (function () {
     var member = ME.isAdmin ? (CF ? Number(CF) : null) : (ME.realAdmin ? ME.memberId : null);
     var maxMonth = pastMaxMonth();
     if (!PAST.month || PAST.month > maxMonth) PAST.month = maxMonth;
+    var useList = ME.isAdmin && !ME.isSuper;
     Promise.all([rpc("cp_my_calls", { p_member: member }), ME.isAdmin ? members() : Promise.resolve([]),
       CTAB === "past" ? rpc("cp_past_calls", { p_member: member, p_month: PAST.month + "-01" }) : Promise.resolve(null),
-      // the days' Tool Drive lists as pasted in the Coordinator: they fix the order of each day's calls
-      rpc("cp_td_lists", { p_from: C.addDays(C.listToday(), -30), p_to: C.addDays(C.listToday(), 6) }).catch(function () { return []; }),
-      CTAB === "past" ? rpc("cp_td_lists", { p_from: PAST.month + "-01", p_to: C.addDays(PAST.month + "-01", 31) }).catch(function () { return []; }) : Promise.resolve([])]).then(guard(function (r) {
+      // the days' Tool Drive lists as pasted in the Coordinator: they fix the order of each day's calls (team admins only;
+      // handlers and the super admin see the calls by time)
+      useList ? rpc("cp_td_lists", { p_from: C.addDays(C.listToday(), -30), p_to: C.addDays(C.listToday(), 6) }).catch(function () { return []; }) : Promise.resolve([]),
+      useList && CTAB === "past" ? rpc("cp_td_lists", { p_from: PAST.month + "-01", p_to: C.addDays(PAST.month + "-01", 31) }).catch(function () { return []; }) : Promise.resolve([])]).then(guard(function (r) {
       var d = r[0], lists = (r[3] || []).concat(r[4] || []);
       var inListOrder = function (L) { return C.listOrder(L, lists).map(function (o) { return o.x; }); };
       var calls = inListOrder(d.calls);

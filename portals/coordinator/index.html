@@ -1096,8 +1096,9 @@ var CORE = (function () {
     $("#d_st").onchange = function () { ST.ist = this.value; go(); };
     var pto = to < ST.idate ? ST.idate : to;
     Promise.all([rpc("co_interviews", { p_from: ST.idate, p_to: pto, p_status: ST.ist || null }),
-      rpc("co_td_lists", { p_from: ST.idate, p_to: pto }).catch(function () { return []; })]).then(guard(function (A) {
-      var L = A[0], TL = A[1] || [];
+      // the days' Tool Drive lists as pasted: coordinators only (the super admin sees the calls by time)
+      ME.isSuper ? Promise.resolve([]) : rpc("co_td_lists", { p_from: ST.idate, p_to: pto }).catch(function () { return []; })]).then(guard(function (A) {
+      var L = A[0], TL = A[1] || [], useList = !ME.isSuper;
       // Tool Drive filter: each person on the loaded calls, plus calls without a Tool Drive
       var tds = []; L.forEach(function (x) { var t = (x.td || "").trim(); if (t && tds.indexOf(t) < 0) tds.push(t); });
       tds.sort(function (a, b) { return a.localeCompare(b); });
@@ -1109,9 +1110,10 @@ var CORE = (function () {
         var q = C.nm(ST.iq), R = L.filter(function (x) { var t = (x.td || "").trim(); return (!ST.itd || (ST.itd === "__none" ? !t : t === ST.itd)) && (!q || C.nm([x.candName, x.clientName, x.td, x.role, x.team].join(" ")).indexOf(q) >= 0); });
         var byTeam = {}; R.forEach(function (x) { var t = x.team || "No team"; byTeam[t] = (byTeam[t] || 0) + 1; });
         $("#d_list").innerHTML = '<div class="ch"><div><b>' + (to > ST.idate ? C.fmtDate(ST.idate) + " – " + C.fmtDate(to) : C.fmtDate(ST.idate)) + '</b><small>' + R.length + ' call(s)' + (Object.keys(byTeam).length ? ' · ' + Object.keys(byTeam).map(function (t) { return esc(t) + " " + byTeam[t]; }).join(" · ") : '') + ' · unassigned ' + R.filter(function (x) { return !x.td; }).length + '</small></div></div>' +
-          (R.length || TL.length ? '<div class="scroll"><table class="resp">' + IVHEAD.replace("<thead><tr>", "<thead><tr><th>Tool Drive list</th>") + '<tbody>' +
+          (R.length || TL.length ? '<div class="scroll"><table class="resp">' + (useList ? IVHEAD.replace("<thead><tr>", "<thead><tr><th>Tool Drive list</th>") : IVHEAD) + '<tbody>' +
             // in the order of the day's Tool Drive list (as pasted); its lines with no call are shown too when nothing is filtered
-            C.listOrder(R, TL, !ST.itd && !ST.ist && !q).map(function (o) {
+            C.listOrder(R, TL, useList && !ST.itd && !ST.ist && !q).map(function (o) {
+              if (!useList) return ivRow(o.x, to > ST.idate);
               var cell = '<td data-l="Tool Drive list" class="tdl">' + (o.l ? '<small>' + o.l.n + (o.l.team ? ' · ' + esc(o.l.team) : '') + '</small>' + esc(o.l.text) : '<small>not on the list</small>') + '</td>';
               if (!o.x) return '<tr class="off nosno">' + cell + '<td colspan="10" class="muted" data-l="">' + (o.l.id ? 'Its call is not on this day any more' : 'No call saved for this line') + (to > ST.idate ? ' · ' + esc(C.fmtDate(o.day)) : '') + '</td></tr>';
               return ivRow(o.x, to > ST.idate).replace(/^(<tr[^>]*>)/, function (m) { return m + cell; });

@@ -301,3 +301,11 @@ test('the day follows its Tool Drive list as pasted (Coordinator and Call Pilots
   assert.match(cp, /rpc\("cp_td_lists"/);
   assert.match(cp, /<div class="call has-tdl"><div class="tdl"/);
 });
+
+test('the Tool Drive list format is for team admins and coordinators only, not handlers or the super admin', () => {
+  const cp = require('fs').readFileSync(require('path').join(__dirname, '../../callpilots/index.html'), 'utf8');
+  assert.match(cp, /var useList = ME\.isAdmin && !ME\.isSuper;/);
+  assert.match(cp, /useList \? rpc\("cp_td_lists"/);
+  assert.match(html, /ME\.isSuper \? Promise\.resolve\(\[\]\) : rpc\("co_td_lists"/);
+  assert.match(html, /if \(!useList\) return ivRow\(o\.x, to > ST\.idate\);/);
+});
