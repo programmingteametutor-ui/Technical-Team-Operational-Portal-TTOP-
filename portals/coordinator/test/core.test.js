@@ -299,7 +299,7 @@ test('the day follows its Tool Drive list as pasted (Coordinator and Call Pilots
   assert.match(html, /rpc\("co_save_td_list", \{ p_day: day, p_lines:/);
   assert.match(html, /rpc\("co_td_lists"/);
   assert.match(cp, /rpc\("cp_td_lists"/);
-  assert.match(cp, /<div class="call has-tdl"><div class="tdl"/);
+  assert.match(cp, /<div class="call has-tdl" /); assert.match(cp, /'\$1<div class="tdl"/);
 });
 
 test('the Tool Drive list format is for team admins and coordinators only, not handlers or the super admin', () => {
@@ -308,4 +308,11 @@ test('the Tool Drive list format is for team admins and coordinators only, not h
   assert.match(cp, /useList \? rpc\("cp_td_lists"/);
   assert.match(html, /ME\.isSuper \? Promise\.resolve\(\[\]\) : rpc\("co_td_lists"/);
   assert.match(html, /if \(!useList\) return ivRow\(o\.x, to > ST\.idate\);/);
+});
+
+test('Call Pilots Calls: search by candidate or client', () => {
+  const cp = require('fs').readFileSync(require('path').join(__dirname, '../../callpilots/index.html'), 'utf8');
+  assert.match(cp, /id="c_q" placeholder="Search candidate or client"/);
+  assert.match(cp, /data-s="' \+ esc\(C\.nm\(\[c\.candidate, c\.client\]\.join\(" "\)\)\)/);
+  assert.match(cp, /\.call\[hidden\],\.calls\[hidden\],\.grp\[hidden\]\{display:none\}/);
 });

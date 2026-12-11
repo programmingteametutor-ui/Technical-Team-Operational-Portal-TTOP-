@@ -134,6 +134,7 @@ th.sno,td.sno{width:1%;white-space:nowrap;color:var(--mute);text-align:right}
 .call .tdl{font-size:12px;color:#334155;white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc;border-radius:10px;padding:8px 10px;align-self:start}
 .call .tdl small{display:block;color:var(--mute);font-weight:700;margin-bottom:2px}
 @media (max-width:560px){.call.has-tdl{grid-template-columns:1fr}}
+.call[hidden],.calls[hidden],.grp[hidden]{display:none}
 </style>
 <script src="/api/config"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -1009,6 +1010,22 @@ var CORE = (function () {
      Add Interviews and Assign Interviews. */
   var CF = "";   // admin filter: "" = all, or a member id
   var CTAB = "today";   // Calls tab: "today" or "past"
+  var CQ = "";   // Calls search: candidate or client (kept while the page is open)
+  /* Calls search: shows only the cards whose candidate or client has the text; a day with no card left is hidden */
+  function callsSearch() {
+    var q = C.nm(CQ), shown = 0, box = main();
+    Array.prototype.forEach.call(box.querySelectorAll(".call[data-s]"), function (el) {
+      var ok = !q || el.getAttribute("data-s").indexOf(q) >= 0;
+      el.hidden = !ok; if (ok) shown++;
+    });
+    Array.prototype.forEach.call(box.querySelectorAll(".calls"), function (g) {
+      var any = Array.prototype.some.call(g.children, function (c) { return !c.hidden; });
+      g.hidden = !!q && !any;
+      var hd = g.previousElementSibling; if (hd && hd.classList.contains("grp")) hd.hidden = !!q && !any;
+    });
+    var n = box.querySelector("#c_qn");
+    if (n) n.textContent = q ? shown + (shown === 1 ? " call matches “" : " calls match “") + CQ.trim() + "”" : "";
+  }
   /* Past calls tab: List or Calendar (remembered on this device), month shown, day picked on the calendar */
   var PAST = { view: "list", month: "", day: "" };
   try { if (localStorage.getItem("cp_past_view") === "calendar") PAST.view = "calendar"; } catch (e) {}
@@ -1054,7 +1071,7 @@ var CORE = (function () {
           r[1].filter(function (m) { return m.isCallPilot && sel.indexOf(m.team) >= 0; }).map(function (m) { return '<option value="' + m.id + '"' + (String(m.id) === String(CF) ? " selected" : "") + '>' + esc(m.name) + (m.team ? " · " + esc(m.team) : "") + '</option>'; }).join("") + '</select>' +
           '<a class="btnlink p" href="#add">＋ Add Interviews</a><a class="btnlink" href="#assign">⇄ Assign Interviews</a>'
         : '';
-      var h = head(title, sub, ctl + '<button id="c_r">Refresh</button>');
+      var h = head(title, sub, '<input type="search" id="c_q" placeholder="Search candidate or client" aria-label="Search calls by candidate or client" value="' + esc(CQ) + '" style="min-width:220px">' + ctl + '<button id="c_r">Refresh</button>');
       if (!d.all && !d.memberId) h += '<div class="card"><div class="empty">' + (ME.isAdmin ? "This handler is not in your team." : "Your login is not linked to the Tool Drive list yet. Ask an admin to give you a Call Pilots team on People (home page).") + '</div></div>';
       else {
         var sec = function (key, label, hint) {
@@ -1071,6 +1088,10 @@ var CORE = (function () {
       }
       main().innerHTML = h;
       document.getElementById("c_r").onclick = pCalls;
+      var qi = document.getElementById("c_q");
+      qi.oninput = function () { CQ = qi.value; callsSearch(); };
+      var tabs = main().querySelector(".tabs"); if (tabs) tabs.insertAdjacentHTML("afterend", '<div id="c_qn" class="muted" style="font-size:12px;margin:6px 0"></div>');
+      callsSearch();
       var cm = document.getElementById("c_m"); if (cm) cm.onchange = function () { CF = cm.value; pCalls(); };
       var ct = document.getElementById("c_t"); if (ct) ct.onchange = function () { STATE.team = ct.value; CF = ""; pCalls(); };
       var each = function (q, fn) { Array.prototype.forEach.call(main().querySelectorAll(q), fn); };
@@ -1184,9 +1205,9 @@ var CORE = (function () {
   }
   /* a call with its line of the day's Tool Drive list (as pasted in the Coordinator) on the left */
   function callCard(c) {
-    var h = callCardBody(c);
+    var h = callCardBody(c).replace(/^<div class="call">/, '<div class="call" data-s="' + esc(C.nm([c.candidate, c.client].join(" "))) + '">');
     if (!c.list) return h;
-    return h.replace(/^<div class="call">/, '<div class="call has-tdl"><div class="tdl" title="Tool Drive list (as pasted in the Coordinator)"><small>' + c.list.n +
+    return h.replace(/^<div class="call" /, '<div class="call has-tdl" ').replace(/^(<div class="call has-tdl" data-s="[^"]*">)/, '$1<div class="tdl" title="Tool Drive list (as pasted in the Coordinator)"><small>' + c.list.n +
       (c.list.team ? ' · ' + esc(c.list.team) : '') + '</small>' + esc(c.list.text) + '</div><div class="cbody">') + '</div></div>';
   }
   function callCardBody(c) {
