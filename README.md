@@ -26,7 +26,7 @@ One app that hosts three portals with one Google sign-in, one Supabase database
 
 ```
  /             home: Google sign-in; super admin Dashboard and People
- /ttop/        TTOP Portal   (+ /api/config, /api/sync-doc, /api/interview-inbox…, /api/push-alerts, /sw.js, /manifest.json, /icons/…)
+ /ttop/        TTOP Portal   (+ /api/config, /api/interview-inbox…, /api/push-alerts, /sw.js, /manifest.json, /icons/…)
  /callpilots/  Call Pilots   (old /dhruva/ and /call-pilots/ links redirect here)
  /coordinator/ Coordinator Portal
 ```
@@ -78,7 +78,7 @@ Use **TTOP's existing Supabase project**. Do **not** run TTOP's
    URL is the Vercel address and `https://<address>/` is in Redirect URLs.
 4. **Deploy** to Vercel (Framework preset *Other*, no build command).
    `vercel.json` sends every request to `api/index.js` (Mumbai region).
-5. **TTOP's schedules** (doc sync, inbox, phone alerts) keep running unchanged.
+5. **TTOP's schedules** (inbox, phone alerts) keep running unchanged. The Google Doc and Coverage Desk syncs were removed on 2026-12-11: calls come in through Coordinator → Paste & Import.
 6. **After you sign off on the new Call Pilots portal:** run
    `supabase/migrations/20261126000001_callpilots_archive.sql`. It moves the old
    Apps Script data (`gs_*`) into the schema `archive_dhruva` (nothing deleted),

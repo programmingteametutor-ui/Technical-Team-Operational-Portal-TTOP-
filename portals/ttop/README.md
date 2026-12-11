@@ -8,23 +8,22 @@ An interview tracking hub for candidates, interviews, clients, closers and incen
 |---|---|
 | `index.html` | The whole app (no build step) |
 | `api/config.js` | Gives the page the public Supabase URL and anon key |
-| `api/sync-doc.js` | Google Doc sync: reads the Sirian Interview Tracker at 6 AM and 6 PM IST |
 | `api/interview-inbox/` | Interview Inbox: reads recruiter emails (MySQL, read only) every 4 hours |
 | `api/push-alerts.js` | Phone alarms, every 5 minutes: 10 minutes before a technical call (to the Tool Drive and the candidate's Technical POC), a call within the hour with no Tool Drive (to the POC), and due reminders. They repeat up to 3 times until Got it; Got it / Snooze use a signed token. A signed-in user can send a test alert or alarm |
 | `manifest.json`, `sw.js`, `icons/` | Install as a phone app (network first, so a deploy always shows) and show phone alerts |
 | `api/_lib/` | Shared server code: Interview Inbox (`inbox.js`, `extract.js` reads the emails) and phone alerts (`push.js`) |
 | `vercel.json` | Tells browsers to always check for a new `index.html`, so a deploy shows up without a hard refresh |
 | `supabase/` | SQL to run in Supabase > SQL Editor (not deployed) |
-| `docs/` | Setup guides: `DOC_SYNC_SETUP.md` and `INTERVIEW_INBOX_SETUP.md` |
-| `test/` | Tests for the Interview Inbox, the Doc sync parser, the page's core helpers (`core.test.js`), phone alarms (`push-alerts`) and the team update (`team-update`): `npm install && npm test` |
+| `docs/` | Setup guide: `INTERVIEW_INBOX_SETUP.md` |
+| `test/` | Tests for the Interview Inbox, the page's core helpers (`core.test.js`), phone alarms (`push-alerts`) and the team update (`team-update`): `npm install && npm test` |
 
 ## Vercel environment variables
 
 | Name | Used by |
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or `SUPABASE_URL`, `SUPABASE_ANON_KEY`) | the page |
-| `SUPABASE_SERVICE_ROLE_KEY` | Doc sync, Interview Inbox (server only) |
-| `CRON_SECRET` | the scheduled Doc sync, Inbox fetch and phone alerts |
+| `SUPABASE_SERVICE_ROLE_KEY` | Interview Inbox (server only) |
+| `CRON_SECRET` | the scheduled Inbox fetch and phone alerts |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Interview Inbox: the recruiter email database (use a SELECT-only login) |
 | `INTERVIEW_IMPORT_START_DATE` (e.g. `2026-10-27`), `INBOX_DB_TIMEZONE` (`UTC` or `+05:30`) | Interview Inbox |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`mailto:` + an admin email) | Phone alerts. Make the key pair once with `npx web-push generate-vapid-keys` |

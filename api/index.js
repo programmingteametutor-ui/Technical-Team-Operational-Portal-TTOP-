@@ -5,7 +5,6 @@ module.exports = require("../server/index.js").vercelHandler;
 // Never called: lets Vercel's bundler see TTOP's API functions and their packages.
 function __bundleHints() {
   require("../portals/ttop/api/config.js");
-  require("../portals/ttop/api/sync-doc.js");
   require("../portals/ttop/api/push-alerts.js");
   require("../portals/ttop/api/interview-inbox/index.js");
   require("../portals/ttop/api/interview-inbox/refresh.js");

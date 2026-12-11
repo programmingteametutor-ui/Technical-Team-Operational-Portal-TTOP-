@@ -200,7 +200,7 @@ test('no Import Review: every import adds directly and the interview card carrie
   assert.match(imp, /res := 'updated'/);                                       // a Date Pending interview gets its time
   const ttop = fs.readFileSync(path.join(__dirname, '..', 'portals', 'ttop', 'index.html'), 'utf8');
   assert.doesNotMatch(ttop, /\['rev','Review',2\]/);                            // no Review page in the menu
-  assert.match(ttop, /\['Interviews',\['int','add','sync'\]\]/);
+  assert.match(ttop, /\['Interviews',\['int','add'\]\]/);   // Auto Sync page removed with the syncs (2026-12-11)
   assert.match(ttop, /P\.rev=P\.revm=\(\)=>\{cur='int';return P\.int\(\)\}/);    // old links open Interviews
   assert.doesNotMatch(ttop, /\['chk','To check'/);                                // the "To check" tab was removed (2026-12-09)
   assert.match(ttop, /\$\{chkB\(i\)\}<div class="mu smt">POC/);                  // the check on the card

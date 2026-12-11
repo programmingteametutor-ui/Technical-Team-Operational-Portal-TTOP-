@@ -121,47 +121,6 @@ test('member lookup: exact name, unique first name, never a shared first name', 
   assert.equal(CORE.findMember('Someone Else', members), null);
 });
 
-test('matching the list to the day\'s interviews', () => {
-  const calls = [
-    { id: 11, candidate: 'Sri Charan S', client: 'Initrode', round: 'Round 1', time: '23:30', toolDrive: '', toolDriveMemberId: null },
-    { id: 12, candidate: 'Sakshi Goud', client: 'Globex', round: 'Round 2', time: '00:30', toolDrive: 'Naresh Kumar', toolDriveMemberId: 4 },
-    { id: 13, candidate: 'Ravi Kumar', client: 'Acme', round: 'Final', time: '01:30', toolDrive: '', toolDriveMemberId: null },
-    { id: 14, candidate: 'Meena Iyer', client: 'Umbrella', round: 'Round 1', time: '18:00', toolDrive: '', toolDriveMemberId: null },
-  ];
-  const r = CORE.matchToolDrive(CORE.parseToolDriveList(list), calls, members, { HYD: members[3] });
-  const by = id => r.find(x => x.call && x.call.id === id);
-  // heading -> team lead (Naresh), interview had no Tool Drive
-  assert.equal(by(11).ok, true); assert.equal(by(11).member.id, 4); assert.equal(by(11).fromTeam, true);
-  // named person replaces the previous one
-  assert.equal(by(12).ok, true); assert.equal(by(12).member.id, 2); assert.match(by(12).msg, /Replaces Naresh Kumar/);
-  // time differs: matched but not ticked by default in the page
-  assert.equal(by(13).ok, true); assert.match(by(13).msg, /Time differs/);
-  // shared first name: refused
-  assert.equal(by(14).ok, false); assert.match(by(14).msg, /not one team member/);
-});
-test('a team heading never replaces an existing Tool Drive', () => {
-  const calls = [{ id: 21, candidate: 'Sri Charan S', client: 'X', round: 'Round 1', time: '23:30', toolDrive: 'Gopi Krishna', toolDriveMemberId: 1 }];
-  const r = CORE.matchToolDrive(CORE.parseToolDriveList('*HYD Team*\nSri Charan S (UK) - 11:30'), calls, members, { HYD: members[3] });
-  assert.equal(r[0].ok, false); assert.match(r[0].msg, /team heading not applied/);
-});
-test('a heading that is itself a team row is used before the chosen lead', () => {
-  const m2 = members.concat([{ id: 9, name: 'HYD Team', team: 'HYD', isCallPilot: false }]);
-  const calls = [{ id: 31, candidate: 'Sri Charan S', client: 'X', round: 'Round 1', time: '23:30', toolDrive: '', toolDriveMemberId: null }];
-  const r = CORE.matchToolDrive(CORE.parseToolDriveList('*HYD Team*\nSri Charan S (UK) - 11:30'), calls, m2, { HYD: members[3] });
-  assert.equal(r[0].member.id, 9);
-});
-test('two interviews at the same time: not set until one is picked, then matched like a single one', () => {
-  const calls = [
-    { id: 41, candidate: 'Sri Charan S', client: 'Initrode', round: 'Round 2', time: '23:30', toolDrive: '', toolDriveMemberId: null },
-    { id: 42, candidate: 'Sri Charan S', client: 'Intervieew', round: 'Round 2', time: '23:30', toolDrive: '', toolDriveMemberId: null },
-  ];
-  const ent = CORE.parseToolDriveList('*HYD Team*\nSri Charan S (UK) - 11:30');
-  const r = CORE.matchToolDrive(ent, calls, members, { HYD: members[3] })[0];
-  assert.equal(r.ok, false); assert.equal(r.call, null);
-  assert.deepEqual(r.choices.map(c => c.id), [41, 42]); assert.match(r.msg, /Initrode, Intervieew\. Pick the interview/);
-  const p = CORE.matchToolDrive([r.e], [r.choices[0]], members, { HYD: members[3] })[0];   // what the page does on pick
-  assert.equal(p.ok, true); assert.equal(p.call.id, 41); assert.equal(p.member.id, 4);
-});
 /* ---------- auto assign (Call Tracker rules) ---------- */
 const crew = [
   { id: 1, name: 'Arun Test', team: 'Lead Team' }, { id: 2, name: 'Bala Test', team: 'Lead Team' },
@@ -214,29 +173,6 @@ test('auto assign: busy slots keep a person free of overlapping calls but do not
 });
 
 /* ---------- Copy all calls (Assign Interviews) ---------- */
-test('round labels in the daily list format', () => {
-  assert.equal(CORE.roundLabel('Round 1'), '1st Round');
-  assert.equal(CORE.roundLabel('Round 2'), '2nd Round');
-  assert.equal(CORE.roundLabel('Round 3'), '3rd Round');
-  assert.equal(CORE.roundLabel('Round 4'), '4th Round');
-  assert.equal(CORE.roundLabel('Round 11'), '11th Round');
-  assert.equal(CORE.roundLabel('Final'), 'Final Round');
-  assert.equal(CORE.roundLabel(''), '');
-});
-test('a call as one line of the daily list', () => {
-  assert.equal(CORE.callLine({ candidate: 'Arjun Testname', location: 'UK', client: 'Collins Aerospace', role: 'Test Engineer', time: '19:30', duration: 30, round: 'Round 1' }),
-    'Arjun Testname (UK) – Interview – Collins Aerospace - Test Engineer – 7:30 PM IST – Duration: 30 Mins (1st Round)');
-  assert.equal(CORE.callLine({ candidate: 'Divya A', client: 'AECOM', role: 'Risk Analyst', time: '20:00', duration: 30, round: 'Round 1' }),
-    'Divya A – Interview – AECOM - Risk Analyst – 8:00 PM IST – Duration: 30 Mins (1st Round)');                 // no location yet
-  assert.equal(CORE.callLine({ candidate: 'Anju M', client: 'TD Bank', role: '', time: '01:30', duration: 45, round: 'Round 3' }),
-    'Anju M – Interview – TD Bank – 1:30 AM IST – Duration: 45 Mins (3rd Round)');
-  assert.match(CORE.callLine({ candidate: 'X', client: 'Y', time: null, duration: null, round: 'Round 1' }), /– Time TBD – Duration: 30 Mins/);
-});
-test('copied calls paste as two columns (tab-separated text and an HTML table)', () => {
-  const t = CORE.copyTable([['A – Interview – B', 'Avinash'], ['C\tD – x', 'Naresh <HYD>']]);
-  assert.equal(t.text, 'A – Interview – B\tAvinash\nC D – x\tNaresh <HYD>');
-  assert.equal(t.html, '<table><tr><td>A – Interview – B</td><td>Avinash</td></tr><tr><td>C D – x</td><td>Naresh &lt;HYD&gt;</td></tr></table>');
-});
 test('cp_day_calls returns the candidate location and stays admin-only', () => {
   const last = SQL.lastIndexOf('function public.cp_day_calls(');
   const fn = SQL.slice(last, SQL.indexOf('end $$', last));
@@ -434,20 +370,6 @@ test('daily list: client and role after the client, multi-part and bracketed rol
   assert.deepEqual([at(10).role, at(10).notes], ['Linux Systems Administrator', 'Waiting For Invite']);
   assert.deepEqual([at(11).client, at(11).role, at(11).dur, at(11).round], ['EOS IT Solutions', 'Compliance Analyst', 30, 'Round 1']);
 });
-test('daily Tool Drive list: names written differently still match the right call and person', () => {
-  const calls = dayRows.filter(r => r.time).map((r, i) => ({ id: 100 + i, candidate: r.cand, client: r.client, round: r.round, time: r.time, toolDrive: '', toolDriveMemberId: null }));
-  const mem = ['Karthik Dhaniyala', 'Karthik Rao', 'Avinash Kumar', 'Naresh Kumar', 'HYD Lead'].map((n, i) => ({ id: i + 1, name: n, isCallPilot: true }));
-  const list = ['*HYD Team*', 'Meera Bhaskaran (UK) - 2:30', 'Rohan Varma Kota (UK) - 2:30 (*Karthik D*)', 'Latha Devi Kundurru - 8:00 (*Avinash*)',
-    'Tara Menon - 12:00', 'Someone Else - 1:30'].join('\n');
-  const r = CORE.matchToolDrive(CORE.parseToolDriveList(list), calls, mem, { HYD: mem[4] });
-  const by = n => r.find(x => x.e.name === n);
-  assert.equal(by('Meera Bhaskaran').call.candidate, 'Meera B');                 // initial
-  assert.equal(by('Meera Bhaskaran').member.name, 'HYD Lead');                    // team heading -> lead
-  assert.equal(by('Rohan Varma Kota').member.name, 'Karthik Dhaniyala');           // "Karthik D"
-  assert.equal(by('Latha Devi Kundurru').call.client, 'Hennepin Healthcare');      // spelling slip
-  assert.equal(by('Tara Menon').call.time, '00:00');                               // "12:00" after 8:00 PM = midnight
-  assert.equal(by('Someone Else').ok, false);
-});
 test('names: same person despite initials, short forms and small slips; different people stay apart', () => {
   for (const [a, b] of [['Meera B', 'Meera Bhaskaran'], ['Rahul Vernon D', 'Rahul Vernon Dsouza'], ['Latha devi kunduru', 'Latha Devi Kundurru'],
     ['Ammita Rao', 'Amita Rao'], ['Vikram Reddy', 'Vikram Reddy Choudary'], ['Sita Ram', 'Ram Sita']]) assert.ok(CORE.sameName(a, b), a + ' = ' + b);
@@ -466,8 +388,6 @@ test('a new role is only flagged, never held (decision 25 Nov 2026)', () => {
   assert.doesNotMatch(R, /kind := 'newrole'/);
   assert.match(R, /'newRole', v_newrole/);
   assert.doesNotMatch(html, /review_new_role/);
-  const sync = fs.readFileSync(path.join(__dirname, '..', '..', 'ttop', 'api', 'sync-doc.js'), 'utf8');
-  assert.doesNotMatch(sync, /'newrole'/);
 });
 test('Tool Drive list copied with WhatsApp prefixes keeps headings and (*Name*) tags', () => {
   const plain = ['*HYD Team*', 'Asha Kiran Rao (UK) - 2:30', 'Meera Bhaskaran (UK) - 7:00 (*Karthik D*)', '', '*Pradeep Anna Team*', 'Tara Menon - 12:00'].join('\n');
@@ -583,28 +503,4 @@ test('assign page: free people only, Support needed option, Reassign button; SQL
   // the placeholder stays in the team's "to assign" list
   assert.equal(CORE.teamOf('HYD Team · Support needed', ['Pradeep Anna', 'HYD']), 'HYD');
   assert.equal(CORE.teamOf('Pradeep Anna Team · Support needed', ['Pradeep Anna', 'HYD']), 'Pradeep Anna');
-});
-
-test('Copy Tool Drive list: the pasted order is kept, every call gets its Tool Drive now, left-out calls follow', () => {
-  const mem = [{ id: 1, name: 'Arun', team: 'HYD', isCallPilot: true }, { id: 2, name: 'Bala', team: 'HYD', isCallPilot: true }];
-  const calls = [
-    { id: 11, candidate: 'Zara Sample', location: 'UK', time: '19:45', status: 'Scheduled', toolDriveMemberId: 1 },
-    { id: 12, candidate: 'Amit Example', time: '20:00', status: 'Scheduled', toolDriveMemberId: 2 },
-    { id: 13, candidate: 'Mona Test', time: '00:30', status: 'Scheduled', toolDriveMemberId: null, toolDrive: 'HYD Team · Support needed' },
-    { id: 14, candidate: 'Late Person', time: '21:15', status: 'Scheduled', toolDriveMemberId: 2 },
-  ];
-  const tdOf = c => c.toolDriveMemberId ? mem.find(m => m.id === c.toolDriveMemberId).name : c.toolDrive ? 'Support needed' : '';
-  const txt = 'Zara Sample (UK) - 7:45 (Bala)\nMona Test - 12:30 (1st interview)\nAmit Example - 8:00\nNot A Call - 9:00';
-  const r = CORE.tdListCopy(txt, calls, mem, tdOf);
-  assert.deepEqual(r.lines, [
-    'Zara Sample (UK) - 7:45 (Arun)',                     // the old tag is replaced by the Tool Drive now
-    'Mona Test - 12:30 (1st interview) (Support needed)', // order of the list kept, not by time
-    'Amit Example - 8:00 (Bala)',
-    'Not A Call - 9:00',                                  // no call: left as it was
-  ]);
-  assert.deepEqual(Object.keys(r.used).sort(), ['11', '12', '13']);
-  assert.equal(CORE.tdLine(calls[3], 'Bala'), 'Late Person - 9:15 (Bala)');
-  assert.equal(CORE.tdLine(calls[0], 'Arun'), 'Zara Sample (UK) - 7:45 (Arun)');
-  // the "Copy all calls" and "Copy Tool Drive list" buttons were removed from Assign Interviews
-  assert.doesNotMatch(html, /id="s_tdcopy"|id="s_copy"/);
 });
