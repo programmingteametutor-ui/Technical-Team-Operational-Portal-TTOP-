@@ -1097,8 +1097,8 @@ var CORE = (function () {
     var pto = to < ST.idate ? ST.idate : to;
     Promise.all([rpc("co_interviews", { p_from: ST.idate, p_to: pto, p_status: ST.ist || null }),
       // the days' Tool Drive lists as pasted: coordinators only (the super admin sees the calls by time)
-      ME.isSuper ? Promise.resolve([]) : rpc("co_td_lists", { p_from: ST.idate, p_to: pto }).catch(function () { return []; })]).then(guard(function (A) {
-      var L = A[0], TL = A[1] || [], useList = !ME.isSuper;
+      ME.isSuper ? Promise.resolve([]) : rpc("co_td_lists", { p_from: ST.idate, p_to: pto }).catch(function (e) { return { error: e.message }; })]).then(guard(function (A) {
+      var L = A[0], TL = Array.isArray(A[1]) ? A[1] : [], tlErr = A[1] && A[1].error, useList = !ME.isSuper;
       // Tool Drive filter: each person on the loaded calls, plus calls without a Tool Drive
       var tds = []; L.forEach(function (x) { var t = (x.td || "").trim(); if (t && tds.indexOf(t) < 0) tds.push(t); });
       tds.sort(function (a, b) { return a.localeCompare(b); });
@@ -1110,6 +1110,8 @@ var CORE = (function () {
         var q = C.nm(ST.iq), R = L.filter(function (x) { var t = (x.td || "").trim(); return (!ST.itd || (ST.itd === "__none" ? !t : t === ST.itd)) && (!q || C.nm([x.candName, x.clientName, x.td, x.role, x.team].join(" ")).indexOf(q) >= 0); });
         var byTeam = {}; R.forEach(function (x) { var t = x.team || "No team"; byTeam[t] = (byTeam[t] || 0) + 1; });
         $("#d_list").innerHTML = '<div class="ch"><div><b>' + (to > ST.idate ? C.fmtDate(ST.idate) + " – " + C.fmtDate(to) : C.fmtDate(ST.idate)) + '</b><small>' + R.length + ' call(s)' + (Object.keys(byTeam).length ? ' · ' + Object.keys(byTeam).map(function (t) { return esc(t) + " " + byTeam[t]; }).join(" · ") : '') + ' · unassigned ' + R.filter(function (x) { return !x.td; }).length + '</small></div></div>' +
+          (tlErr ? '<div class="cb warnbox">The Tool Drive lists could not be loaded (' + esc(tlErr) + '). Run supabase/migrations/20261209000013_coordinator_td_list.sql in Supabase.</div>' :
+            useList && R.length && !TL.some(function (t) { return t.lines && t.lines.length; }) && !ST.ito ? '<div class="cb note">No Tool Drive list saved for this day yet: save the day in Paste &amp; Import to show it here, in its order.</div>' : '') +
           (R.length || TL.length ? '<div class="scroll"><table class="resp">' + (useList ? IVHEAD.replace("<thead><tr>", "<thead><tr><th>Tool Drive list</th>") : IVHEAD) + '<tbody>' +
             // in the order of the day's Tool Drive list (as pasted); its lines with no call are shown too when nothing is filtered
             C.listOrder(R, TL, useList && !ST.itd && !ST.ist && !q).map(function (o) {
