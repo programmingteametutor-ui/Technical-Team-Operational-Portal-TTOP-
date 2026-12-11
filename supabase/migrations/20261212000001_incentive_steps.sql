@@ -15,10 +15,15 @@
 -- 3. Placement incentives (Rs 2,000 / Rs 2,000 / Rs 4,000) are dated in the month of the closer list once
 --    the candidate is on it: the closure date when it is in that month, else the month's last day.
 --    (Was: the interview date until a closure moved it, and a different date in TTOP and the Coordinator.)
--- 4. Everything is recalculated with these rules.
+-- 4. Placement never pays twice: when the Tool Drive person is also the Technical POC, the Rs 4,000 row is made
+--    only if no separate Rs 2,000 row is kept (paid, waiting for approval or edited by an admin); otherwise the
+--    two Rs 2,000 rows stay. A kept Rs 4,000 row is not joined by Rs 2,000 rows either.
+-- 5. Everything is recalculated with these rules. Unpaid rows an admin edited that break the rules
+--    (for example "Round 1 → Round 3", or Round 1 → Round 2 not Rs 100) are listed as "needs a look":
+--    they are not changed automatically; correct them on the Incentives page.
 --
--- PREVIEW FIRST: as it is, step 4 changes nothing - it lists what WOULD change. Look at the result, then
--- change false to true on the line that starts with  apply_changes  and run again. Steps 1-3 (the rules)
+-- PREVIEW FIRST: as it is, step 5 changes nothing - it lists what WOULD change. Look at the result, then
+-- change false to true on the line that starts with  apply_changes  and run again. Steps 1-4 (the rules)
 -- are saved in both runs.
 -- Paid incentives, edits waiting for approval, incentives an admin reviewed and incentives of a closed
 -- month are never changed (a closed month is listed as "skipped").
@@ -220,6 +225,24 @@ begin
     same := false;
   end if;
 
+  -- NEW: never paid twice. A separate Rs 2,000 row that cannot be removed (paid, waiting for approval, edited by an
+  -- admin) keeps the two Rs 2,000 rows; a Rs 4,000 row that cannot be removed is not joined by Rs 2,000 rows.
+  if same and exists (select 1 from incentives
+                       where candidate_id = p_cand and client_id = p_client and round_label = 'Final'
+                         and incentive_type in ('Final + Placed (Tool Drive)', 'Final + Placed (Candidate POC)')
+                         and (status <> 'Pending' or approval_status = 'Pending Approval' or reviewed_by is not null)) then
+    same := false;
+  end if;
+  if not same and exists (select 1 from incentives
+                           where candidate_id = p_cand and client_id = p_client and round_label = 'Final'
+                             and incentive_type = 'Final + Placed (Tool Drive & Candidate POC)'
+                             and (status <> 'Pending' or approval_status = 'Pending Approval' or reviewed_by is not null)) then
+    update incentives set event_date = p_date
+     where candidate_id = p_cand and client_id = p_client and round_label = 'Final' and status = 'Pending'
+       and incentive_type = 'Final + Placed (Tool Drive & Candidate POC)' and p_move_date and event_date is distinct from p_date;
+    return;
+  end if;
+
   -- remove unpaid rows that no longer fit
   delete from incentives
    where candidate_id = p_cand and client_id = p_client and round_label = 'Final'
@@ -259,7 +282,7 @@ begin
 end $$;
 revoke all on function public._placement_incentives(bigint, bigint, text, date, bigint, boolean) from public, anon, authenticated;
 
--- ---------- 4. Recalculate everything (preview unless apply_changes = true) ----------
+-- ---------- 5. Recalculate everything (preview unless apply_changes = true) ----------
 create temp table if not exists inc_steps_out (change text, candidate text, client text, incentive text, recipient text,
                                                amount numeric, event_date date, before text);
 truncate inc_steps_out;
@@ -306,6 +329,16 @@ begin
        where s.recipient_name is distinct from n.recipient_name or s.event_date is distinct from n.event_date
           or s.amount is distinct from n.amount
       union all
+      -- unpaid rows an admin edited that break the rules: listed, not changed
+      select 'needs a look (edited by an admin, not changed)', n.candidate_id, n.client_id, n.round_label || ' · ' || n.incentive_type,
+             n.recipient_name, n.amount, n.event_date,
+             case when m[2]::int <> m[1]::int + 1 then 'not one round step: should be one row per step'
+                  else 'amount should be ' || (case when m[2] = '2' then 100 else 500 end) end
+        from incentives n, regexp_match(n.round_label, '^Round ([0-9]+) → Round ([0-9]+)$') m
+       where n.incentive_type = 'Round progression (previous Tool Drive)' and n.status = 'Pending'
+         and (n.reviewed_by is not null or n.approval_status = 'Pending Approval')
+         and (m[2]::int <> m[1]::int + 1 or n.amount <> (case when m[2] = '2' then 100 else 500 end))
+      union all
       select 'skipped (month closed)', (e ->> 'candidate_id')::bigint, (e ->> 'client_id')::bigint, e ->> 'why', null, null, null, null
         from (select distinct e from jsonb_array_elements(skipped) e) q) d;
 
@@ -317,7 +350,7 @@ begin
   end;
 
   insert into inc_steps_out
-  select (case when apply_changes or e->>'change' like 'skipped%' then '' else 'WOULD BE ' end) || (e->>'change'), cd.name, cl.name, e->>'inc', e->>'who',
+  select (case when apply_changes or e->>'change' like 'skipped%' or e->>'change' like 'needs a look%' then '' else 'WOULD BE ' end) || (e->>'change'), cd.name, cl.name, e->>'inc', e->>'who',
          (e->>'amount')::numeric, (e->>'event_date')::date, e->>'before'
     from jsonb_array_elements(res) e
     left join candidates cd on cd.id = (e->>'candidate_id')::bigint
