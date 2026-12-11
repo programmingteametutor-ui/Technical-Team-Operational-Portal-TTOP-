@@ -227,3 +227,15 @@ test('Call Pilots: handlers cannot change the fixed call details; a new role is 
   assert.ok(!cp.includes('put("date"'));
   assert.ok(cp.includes('s.roleLeftEmpty'));
 });
+
+test('incentive steps (2026-12-12): any call status, one step per round with "Record missing", placement in the closer month', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261212000001_incentive_steps.sql'), 'utf8');
+  const gen = sql.slice(sql.indexOf('create or replace function public.generate_incentives'), sql.indexOf('create or replace function public.trg_interview_incentives'));
+  assert.doesNotMatch(gen, /interview_status in \('Cancelled','Date Pending'\) or i\.round = 'Loop'\s+or i\.interview_date is null then return/);
+  assert.match(gen, /d := coalesce\(i\.interview_date, \(i\.created_at at time zone 'Asia\/Kolkata'\)::date\);/);
+  assert.match(gen, /lbl := 'Round ' \|\| k \|\| ' → Round ' \|\| \(k \+ 1\);/);
+  assert.match(gen, /amt := case when k \+ 1 = 2 then 100 else 500 end;/);
+  assert.match(gen, /who := case when k = p\.round_rank then ptd else 'Record missing' end;/);
+  assert.match(sql, /p_date := case when kd is not null and date_trunc\('month', kd\)::date = km then kd\s+else \(km \+ interval '1 month' - interval '1 day'\)::date end;/);
+  assert.match(sql, /apply_changes constant boolean := false;/);   // preview first
+});
