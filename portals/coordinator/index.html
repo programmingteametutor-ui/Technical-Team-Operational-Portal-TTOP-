@@ -86,6 +86,7 @@ label.ck{display:flex;gap:8px;align-items:center;font-weight:400;font-size:13px}
 }
 /* S.No: first column of every table with a header (added by the S.No script) */
 th.sno,td.sno{width:1%;white-space:nowrap;color:var(--mute);text-align:right}
+td.tdl{max-width:230px;min-width:150px;font-size:12px;color:#334155;white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc}td.tdl small{display:block;color:var(--mute);font-weight:700}
 </style>
 <script src="/api/config"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -497,12 +498,33 @@ var CORE = (function () {
     return nm(x).replace(/[^a-z ]/g, "").replace(/th/g, "t").replace(/dh/g, "d").replace(/bh/g, "b").replace(/kh/g, "k").replace(/ph/g, "f")
       .replace(/ee/g, "i").replace(/oo/g, "u").replace(/(.)\1+/g, "$1").replace(/([a-z])[ah]\b/g, "$1").replace(/\s+/g, " ").trim();
   }
+  /* The day's Tool Drive list, as pasted in the Coordinator (Paste & Import), is fixed: the calls of a day follow it.
+     calls: [{ id, date, … }] (days in their order); lists: [{ day, lines: [{ n, team, text, id }] }].
+     Returns [{ x: call, l: its list line, day }] — each call gets x.list (its line, or null); calls not on the list come
+     after the list's calls, in their own order. showFree: also { l, day } for list lines with no call (no x). */
+  function listOrder(calls, lists, showFree) {
+    var days = [], by = {}, L = {}, out = [];
+    (lists || []).forEach(function (d) { L[String(d.day).slice(0, 10)] = d.lines || []; });
+    (calls || []).forEach(function (x) { var d = x.date || ""; if (!by[d]) { by[d] = []; days.push(d); } by[d].push(x); });
+    if (showFree) { Object.keys(L).forEach(function (d) { if (!by[d]) { by[d] = []; days.push(d); } }); days.sort(); }
+    days.forEach(function (d) {
+      var ids = {}, used = {};
+      by[d].forEach(function (x) { ids[x.id] = x; });
+      (L[d] || []).forEach(function (l) {
+        var x = l.id != null ? ids[l.id] : null;
+        if (x && !used[x.id]) { used[x.id] = 1; x.list = l; out.push({ x: x, l: l, day: d }); }
+        else if (showFree && !x) out.push({ l: l, day: d });
+      });
+      by[d].forEach(function (x) { if (!used[x.id]) { x.list = null; out.push({ x: x, day: d }); } });
+    });
+    return out;
+  }
   function csv(rows) {
     return rows.map(function (r) { return r.map(function (v) { var s = v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(","); }).join("\r\n");
   }
   function rankOf(r) { return r === "Final" ? 99 : r === "Loop" ? 0 : +(String(r || "").replace(/\D/g, "") || 0); }
 
-  return { MONTHS: MONTHS, pad: pad, nm: nm, sq: sq, nameKey: nameKey, tcase: tcase, cleanName: cleanName, inr: inr, addDays: addDays, monthEnd: monthEnd,
+  return { listOrder: listOrder, MONTHS: MONTHS, pad: pad, nm: nm, sq: sq, nameKey: nameKey, tcase: tcase, cleanName: cleanName, inr: inr, addDays: addDays, monthEnd: monthEnd,
     monthLong: monthLong, monthShort: monthShort, listToday: listToday, time12: time12, fmtDate: fmtDate, afterMidnight: afterMidnight, roundOf: roundOf,
     countryKey: countryKey, countryOf: countryOf, nameScore: nameScore, parseTime: parseTime, durationOf: durationOf, headingDate: headingDate, monthHeading: monthHeading,
     parseDetails: parseDetails, parseToolDrive: parseToolDrive, mergeLists: mergeLists, parseSalary: parseSalary, splitClient: splitClient,
@@ -1072,7 +1094,10 @@ var CORE = (function () {
     $("#d_next").onclick = function () { ST.idate = C.addDays(ST.idate, 1); ST.ito = ""; go(); };
     $("#d_today").onclick = function () { ST.idate = ME.today; ST.ito = ""; go(); };
     $("#d_st").onchange = function () { ST.ist = this.value; go(); };
-    rpc("co_interviews", { p_from: ST.idate, p_to: to < ST.idate ? ST.idate : to, p_status: ST.ist || null }).then(guard(function (L) {
+    var pto = to < ST.idate ? ST.idate : to;
+    Promise.all([rpc("co_interviews", { p_from: ST.idate, p_to: pto, p_status: ST.ist || null }),
+      rpc("co_td_lists", { p_from: ST.idate, p_to: pto }).catch(function () { return []; })]).then(guard(function (A) {
+      var L = A[0], TL = A[1] || [];
       // Tool Drive filter: each person on the loaded calls, plus calls without a Tool Drive
       var tds = []; L.forEach(function (x) { var t = (x.td || "").trim(); if (t && tds.indexOf(t) < 0) tds.push(t); });
       tds.sort(function (a, b) { return a.localeCompare(b); });
@@ -1084,7 +1109,13 @@ var CORE = (function () {
         var q = C.nm(ST.iq), R = L.filter(function (x) { var t = (x.td || "").trim(); return (!ST.itd || (ST.itd === "__none" ? !t : t === ST.itd)) && (!q || C.nm([x.candName, x.clientName, x.td, x.role, x.team].join(" ")).indexOf(q) >= 0); });
         var byTeam = {}; R.forEach(function (x) { var t = x.team || "No team"; byTeam[t] = (byTeam[t] || 0) + 1; });
         $("#d_list").innerHTML = '<div class="ch"><div><b>' + (to > ST.idate ? C.fmtDate(ST.idate) + " – " + C.fmtDate(to) : C.fmtDate(ST.idate)) + '</b><small>' + R.length + ' call(s)' + (Object.keys(byTeam).length ? ' · ' + Object.keys(byTeam).map(function (t) { return esc(t) + " " + byTeam[t]; }).join(" · ") : '') + ' · unassigned ' + R.filter(function (x) { return !x.td; }).length + '</small></div></div>' +
-          (R.length ? '<div class="scroll"><table class="resp">' + IVHEAD + '<tbody>' + R.map(function (x) { return ivRow(x, to > ST.idate); }).join("") + '</tbody></table></div>' : '<div class="empty">No calls. Use “+ Add interview” or Paste & Import.</div>');
+          (R.length || TL.length ? '<div class="scroll"><table class="resp">' + IVHEAD.replace("<thead><tr>", "<thead><tr><th>Tool Drive list</th>") + '<tbody>' +
+            // in the order of the day's Tool Drive list (as pasted); its lines with no call are shown too when nothing is filtered
+            C.listOrder(R, TL, !ST.itd && !ST.ist && !q).map(function (o) {
+              var cell = '<td data-l="Tool Drive list" class="tdl">' + (o.l ? '<small>' + o.l.n + (o.l.team ? ' · ' + esc(o.l.team) : '') + '</small>' + esc(o.l.text) : '<small>not on the list</small>') + '</td>';
+              if (!o.x) return '<tr class="off nosno">' + cell + '<td colspan="10" class="muted" data-l="">' + (o.l.id ? 'Its call is not on this day any more' : 'No call saved for this line') + (to > ST.idate ? ' · ' + esc(C.fmtDate(o.day)) : '') + '</td></tr>';
+              return ivRow(o.x, to > ST.idate).replace(/^(<tr[^>]*>)/, function (m) { return m + cell; });
+            }).join("") + '</tbody></table></div>' : '<div class="empty">No calls. Use “+ Add interview” or Paste & Import.</div>');
         bindIvRows(R, ivDay);
       };
       $("#d_q").oninput = function () { ST.iq = this.value; draw(); };
@@ -1306,7 +1337,8 @@ var CORE = (function () {
     var date = $("#p_date").value || ME.today;
     var D = C.parseDetails($("#p_det").value, { today: ME.today, date: date }), T = C.parseToolDrive($("#p_td").value, { today: ME.today, date: date });
     var rows = C.mergeLists(D.rows, T.rows);
-    IMP = { skipped: D.skipped, rows: rows.map(function (r, i) {
+    // the Tool Drive list as pasted (its order is kept for the day): line → the call it is saved as (tdIds)
+    IMP = { skipped: D.skipped, td: T.rows.map(function (t) { return { ln: t.ln, team: t.team, text: t.raw }; }), tdIds: {}, rows: rows.map(function (r, i) {
       var f = C.findCandidate(r.name, r.country, CANDS), m = r.tdName ? C.matchMember(r.tdName, LK.members) : null;
       var x = Object.assign({}, r, { k: i, cand: f.exact ? f.exact.id : "", probable: f.probable, tdId: m ? m.id : "", sel: true });
       if (r.tdName && !m) x.issues = x.issues.concat(["Tool Drive “" + r.tdName + "” not found"]);
@@ -1374,7 +1406,12 @@ var CORE = (function () {
       // Only when the whole list was saved; otherwise they are shown, to move by hand.
       var keep = res.filter(function (x) { return x.ok && x.id; }).map(function (x) { return x.id; });
       var whole = !rest.length && !res.some(function (x) { return !x.ok; });
-      return rpc("co_keep_list_day", { p_date: day, p_keep: keep, p_apply: whole }).then(function (o) { return [res, o, keep]; }, function (e) { return [res, { error: e.message }, keep]; });
+      // the day's Tool Drive list, in the pasted order, each line with its call
+      var imp = IMP, byK = {};
+      imp.rows.forEach(function (r) { byK[r.k] = r; });
+      res.forEach(function (x) { var r = byK[x.key]; if (x.ok && x.id && r && r.tLn != null) imp.tdIds[r.tLn] = x.id; });
+      var tdl = (imp.td || []).length ? rpc("co_save_td_list", { p_day: day, p_lines: imp.td.map(function (t) { return { team: t.team, text: t.text, id: imp.tdIds[t.ln] || null }; }) }).catch(function (e) { toast("Tool Drive list not kept: " + e.message); }) : Promise.resolve();
+      return tdl.then(function () { return rpc("co_keep_list_day", { p_date: day, p_keep: keep, p_apply: whole }); }).then(function (o) { return [res, o, keep]; }, function (e) { return [res, { error: e.message }, keep]; });
     })).then(function (a) {
       var res = a[0], off = a[1] || {}, bad = res.filter(function (x) { return !x.ok; }), gaps = res.filter(function (x) { return x.ok && x.missing && x.missing.length; });
       var offList = (off.calls || []).map(function (c) { return esc(C.time12(c.time) + " " + c.name + " · " + c.client + " · " + c.round + (c.td ? " (" + c.td + ")" : "")); }).join("<br>");

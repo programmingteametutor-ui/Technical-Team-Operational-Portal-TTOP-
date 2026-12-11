@@ -282,3 +282,22 @@ test('S.No column on every table, in the Coordinator and Call Pilots pages', () 
   assert.match(html, /<table class="nosno" style="font-size:12px"><thead><tr><th>A<\/th>/);   // the sheet preview keeps its own A numbers
   assert.match(cp, /<table class="resp nosno"><thead><tr><th>#<\/th>/);
 });
+
+test('the day follows its Tool Drive list as pasted (Coordinator and Call Pilots)', () => {
+  const cp = require('fs').readFileSync(require('path').join(__dirname, '../../callpilots/index.html'), 'utf8');
+  const CP = new Function(cp.slice(cp.indexOf('/* core:start */'), cp.indexOf('/* core:end */')) + '\nreturn CORE;')();
+  const lists = [{ day: '2026-12-11', lines: [{ n: 1, team: 'Hyd', text: 'Zed Quinn - 9:00 (Bala)', id: 3 }, { n: 2, team: 'Hyd', text: 'Nobody Saved - 8:00 (Anil)', id: null }, { n: 3, team: 'Pradeep Anna', text: 'Tara Singh - 7:00 (Chitra)', id: 1 }] }];
+  const calls = () => [{ id: 1, date: '2026-12-11', time: '19:00' }, { id: 2, date: '2026-12-11', time: '20:00' }, { id: 3, date: '2026-12-11', time: '21:00' }, { id: 4, date: '2026-12-12', time: '19:00' }];
+  for (const C of [CORE, CP]) {
+    const o = C.listOrder(calls(), lists);
+    assert.deepEqual(o.map(z => z.x.id), [3, 1, 2, 4]);   // list order first, then the calls not on the list, days kept apart
+    assert.equal(o[0].x.list.text, 'Zed Quinn - 9:00 (Bala)'); assert.equal(o[2].x.list, null);
+    const f = C.listOrder(calls(), lists, true);
+    assert.deepEqual(f.map(z => z.x ? z.x.id : 'line ' + z.l.n), [3, 'line 2', 1, 2, 4]);
+    assert.deepEqual(C.listOrder([], lists, true).map(z => z.l.n), [1, 2, 3]);   // a day with only its list
+  }
+  assert.match(html, /rpc\("co_save_td_list", \{ p_day: day, p_lines:/);
+  assert.match(html, /rpc\("co_td_lists"/);
+  assert.match(cp, /rpc\("cp_td_lists"/);
+  assert.match(cp, /<div class="call has-tdl"><div class="tdl"/);
+});

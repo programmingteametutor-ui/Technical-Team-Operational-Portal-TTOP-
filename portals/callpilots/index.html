@@ -130,6 +130,10 @@ dialog.fbk{max-width:min(560px,96vw);max-height:94vh;overflow:auto;padding:22px 
 }
 /* S.No: first column of every table with a header (added by the S.No script) */
 th.sno,td.sno{width:1%;white-space:nowrap;color:var(--mute);text-align:right}
+.call.has-tdl{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:12px}
+.call .tdl{font-size:12px;color:#334155;white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafc;border-radius:10px;padding:8px 10px;align-self:start}
+.call .tdl small{display:block;color:var(--mute);font-weight:700;margin-bottom:2px}
+@media (max-width:560px){.call.has-tdl{grid-template-columns:1fr}}
 </style>
 <script src="/api/config"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -585,6 +589,27 @@ var CORE = (function () {
     return out;
   }
   /* Calls grouped by day, newest day first; a day keeps the list order (after-midnight calls last) */
+  /* The day's Tool Drive list, as pasted in the Coordinator (Paste & Import), is fixed: the calls of a day follow it.
+     calls: [{ id, date, … }] (days in their order); lists: [{ day, lines: [{ n, team, text, id }] }].
+     Returns [{ x: call, l: its list line, day }] — each call gets x.list (its line, or null); calls not on the list come
+     after the list's calls, in their own order. showFree: also { l, day } for list lines with no call (no x). */
+  function listOrder(calls, lists, showFree) {
+    var days = [], by = {}, L = {}, out = [];
+    (lists || []).forEach(function (d) { L[String(d.day).slice(0, 10)] = d.lines || []; });
+    (calls || []).forEach(function (x) { var d = x.date || ""; if (!by[d]) { by[d] = []; days.push(d); } by[d].push(x); });
+    if (showFree) { Object.keys(L).forEach(function (d) { if (!by[d]) { by[d] = []; days.push(d); } }); days.sort(); }
+    days.forEach(function (d) {
+      var ids = {}, used = {};
+      by[d].forEach(function (x) { ids[x.id] = x; });
+      (L[d] || []).forEach(function (l) {
+        var x = l.id != null ? ids[l.id] : null;
+        if (x && !used[x.id]) { used[x.id] = 1; x.list = l; out.push({ x: x, l: l, day: d }); }
+        else if (showFree && !x) out.push({ l: l, day: d });
+      });
+      by[d].forEach(function (x) { if (!used[x.id]) { x.list = null; out.push({ x: x, day: d }); } });
+    });
+    return out;
+  }
   function callsByDay(calls) {
     var by = {}, days = [];
     (calls || []).forEach(function (c) { if (!by[c.date]) { by[c.date] = []; days.push(c.date); } by[c.date].push(c); });
@@ -704,7 +729,7 @@ var CORE = (function () {
     }).slice(0, 3);
   }
 
-  return { autoPlan: autoPlan, reassignPlan: reassignPlan, tdListCopy: tdListCopy, tdLine: tdLine, isNightTime: isNightTime, lineMin: lineMin, candSuggest: candSuggest, clientSuggest: clientSuggest, looseName: looseName, tdListMatch: tdListMatch,
+  return { listOrder: listOrder, autoPlan: autoPlan, reassignPlan: reassignPlan, tdListCopy: tdListCopy, tdLine: tdLine, isNightTime: isNightTime, lineMin: lineMin, candSuggest: candSuggest, clientSuggest: clientSuggest, looseName: looseName, tdListMatch: tdListMatch,
     pad: pad, nm: nm, nameKey: nameKey, tcase: tcase, inr: inr, monthLabel: monthLabel, monthLong: monthLong, addDays: addDays,
     listToday: listToday, time12: time12, parseDocList: parseDocList, whatsappToDoc: whatsappToDoc, parseToolDriveList: parseToolDriveList,
     tdRes: tdRes, findMember: findMember, sameName: sameName, headingDate: headingDate, teamOf: teamOf, matchToolDrive: matchToolDrive, groupCalls: groupCalls,
@@ -1003,8 +1028,13 @@ var CORE = (function () {
     var maxMonth = pastMaxMonth();
     if (!PAST.month || PAST.month > maxMonth) PAST.month = maxMonth;
     Promise.all([rpc("cp_my_calls", { p_member: member }), ME.isAdmin ? members() : Promise.resolve([]),
-      CTAB === "past" ? rpc("cp_past_calls", { p_member: member, p_month: PAST.month + "-01" }) : Promise.resolve(null)]).then(guard(function (r) {
-      var d = r[0], calls = d.calls;
+      CTAB === "past" ? rpc("cp_past_calls", { p_member: member, p_month: PAST.month + "-01" }) : Promise.resolve(null),
+      // the days' Tool Drive lists as pasted in the Coordinator: they fix the order of each day's calls
+      rpc("cp_td_lists", { p_from: C.addDays(C.listToday(), -30), p_to: C.addDays(C.listToday(), 6) }).catch(function () { return []; }),
+      CTAB === "past" ? rpc("cp_td_lists", { p_from: PAST.month + "-01", p_to: C.addDays(PAST.month + "-01", 31) }).catch(function () { return []; }) : Promise.resolve([])]).then(guard(function (r) {
+      var d = r[0], lists = (r[3] || []).concat(r[4] || []);
+      var inListOrder = function (L) { return C.listOrder(L, lists).map(function (o) { return o.x; }); };
+      var calls = inListOrder(d.calls);
       // a call's team: its Tool Drive person's team, or the team named as Tool Drive ("HYD Team")
       var teamOfCall = function (c) { return c.team || (/\bteam\b/i.test(c.toolDrive || "") ? C.teamOf(c.toolDrive, ME.teams || []) : ""); };
       // calls with no Tool Drive yet belong to no team: not shown; admins see only their team(s)
@@ -1013,7 +1043,7 @@ var CORE = (function () {
         return ME.isAdmin ? L.filter(function (c) { return sel.indexOf(teamOfCall(c)) >= 0; }) : L;
       };
       calls = visible(calls);
-      var past = r[2] ? visible(r[2].calls) : [];
+      var past = r[2] ? inListOrder(visible(r[2].calls)) : [];
       var g = C.groupCalls(calls);
       var ctl = ME.isAdmin
         ? ((ME.teams || []).length > 1 ? '<select id="c_t" aria-label="Team"><option value="">' + esc(ME.teams.join(" + ")) + '</option>' +
@@ -1150,7 +1180,14 @@ var CORE = (function () {
       : '<div class="empty">No past calls in ' + esc(C.monthLong(ym)) + '.</div>';
     return h;
   }
+  /* a call with its line of the day's Tool Drive list (as pasted in the Coordinator) on the left */
   function callCard(c) {
+    var h = callCardBody(c);
+    if (!c.list) return h;
+    return h.replace(/^<div class="call">/, '<div class="call has-tdl"><div class="tdl" title="Tool Drive list (as pasted in the Coordinator)"><small>' + c.list.n +
+      (c.list.team ? ' · ' + esc(c.list.team) : '') + '</small>' + esc(c.list.text) + '</div><div class="cbody">') + '</div></div>';
+  }
+  function callCardBody(c) {
     var mine = c.myPart === "Tool Drive" || ME.isAdmin, open = c.status === "Scheduled" || c.status === "Date Pending", past = c.date <= C.listToday();
     var who = c.myPart === "All"
       ? (c.toolDrive ? 'Tool Drive: <b>' + esc(c.toolDrive) + '</b>' + (c.team && isCpTeam(c.team) ? ' · ' + esc(c.team) : '') : '')
