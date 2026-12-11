@@ -84,6 +84,8 @@ label.ck{display:flex;gap:8px;align-items:center;font-weight:400;font-size:13px}
  table.resp td::before{content:attr(data-l);color:var(--mute);font-size:12px;font-weight:600}
  .ctl{width:100%}.ctl>*{flex:1 1 140px}
 }
+/* S.No: first column of every table with a header (added by the S.No script) */
+th.sno,td.sno{width:1%;white-space:nowrap;color:var(--mute);text-align:right}
 </style>
 <script src="/api/config"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -1285,7 +1287,7 @@ var CORE = (function () {
       '<p>' + S.details + ' interview details line(s) in column B, in the order pasted. ' + S.toolDrive + ' Tool Drive line(s) of ' + esc(S.team || "Pradeep Anna Team (not found in the list)") + ' in columns D–F' +
       (S.noMatch ? ', <b>' + S.noMatch + '</b> without a matching details line (column E left empty)' : '') + '.</p>' +
       '<div class="note">If this day is already in the sheet, its block is replaced. Other days and other tabs are not touched.</div>' +
-      '<div class="scroll" style="max-height:260px"><table style="font-size:12px"><thead><tr><th>A</th><th>B</th><th>D</th><th>E</th><th>F</th></tr></thead><tbody>' +
+      '<div class="scroll" style="max-height:260px"><table class="nosno" style="font-size:12px"><thead><tr><th>A</th><th>B</th><th>D</th><th>E</th><th>F</th></tr></thead><tbody>' +
       '<tr><td></td>' + cell(S.title) + '<td></td><td></td><td></td></tr>' +
       S.rows.slice(0, 8).map(function (r) { return '<tr><td>' + esc(r[0]) + '</td>' + cell(r[1]) + cell(r[3]) + cell(r[4]) + cell(r[5]) + '</tr>'; }).join("") +
       (S.rows.length > 8 ? '<tr><td colspan="5" class="muted">… ' + (S.rows.length - 8) + ' more row(s)</td></tr>' : '') + '</tbody></table></div>' +
@@ -1673,6 +1675,40 @@ var CORE = (function () {
   }
 
   boot();
+})();
+</script>
+<script>
+/* S.No on every page: each table with a header gets a first column numbering its rows (1, 2, 3 … of the rows shown).
+   Tables marked "nosno" keep their own numbering. A row that is one wide cell ("No calls") gets no number. */
+(function () {
+  function sno() {
+    document.querySelectorAll("table").forEach(function (t) {
+      if (t.classList.contains("nosno") || !t.tHead || !t.tHead.rows[0]) return;
+      var hr = t.tHead.rows[0];
+      if (!hr.querySelector("th.sno")) { var th = document.createElement("th"); th.className = "sno"; th.textContent = "S.No"; hr.insertBefore(th, hr.firstChild); t.classList.add("snoT"); }
+      Array.prototype.forEach.call(t.tBodies, function (b) {
+        Array.prototype.forEach.call(b.rows, function (r) {
+          if (r.getAttribute("data-sno")) return;
+          r.setAttribute("data-sno", "1");
+          var c0 = r.cells[0];
+          if (r.cells.length === 1 && c0 && c0.colSpan > 1) { c0.colSpan += 1; r.classList.add("nosno"); return; }
+          if (r.classList.contains("tot")) r.classList.add("nosno");
+          var td = document.createElement("td"); td.className = "sno"; td.setAttribute("data-l", "S.No");
+          r.insertBefore(td, r.firstChild);
+        });
+        // the numbers, as text (copied with the table); rows hidden by a filter are not counted
+        var n = 0;
+        Array.prototype.forEach.call(b.rows, function (r) {
+          var c = r.cells[0];
+          if (!c || !c.classList.contains("sno")) return;
+          var v = r.classList.contains("nosno") || r.hidden || r.style.display === "none" ? "" : String(++n);
+          if (c.textContent !== v) c.textContent = v;
+        });
+      });
+    });
+  }
+  new MutationObserver(sno).observe(document.documentElement, { childList: true, subtree: true });
+  sno();
 })();
 </script>
 </body>

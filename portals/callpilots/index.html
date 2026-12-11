@@ -128,6 +128,8 @@ dialog.fbk{max-width:min(560px,96vw);max-height:94vh;overflow:auto;padding:22px 
  table.resp td::before{content:attr(data-l);color:var(--mute);font-size:12px;font-weight:600}table.resp td.num{text-align:right}
  .ctl{width:100%}.ctl>*{flex:1 1 140px}
 }
+/* S.No: first column of every table with a header (added by the S.No script) */
+th.sno,td.sno{width:1%;white-space:nowrap;color:var(--mute);text-align:right}
 </style>
 <script src="/api/config"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -1579,7 +1581,7 @@ var CORE = (function () {
         var tw = r.e.ampm === false ? C.time12(r.e.time).replace(/ [AP]M$/, "") : C.time12(r.e.time);   // "12:30" as written, no AM/PM guessed
         return '<div style="margin-top:6px;font-size:13px"><b>' + esc(r.e.name) + '</b> · ' + tw + ' <span class="muted">(' + esc(String(r.e.grp || "").replace(/[*_]/g, "")) + (r.e.tool ? ' · ' + esc(r.e.tool) : '') + ')</span> — <span class="' + (r.choices ? '' : 'err') + '">' + esc(r.msg) + '</span>' + pick + '</div>';
       }).join("") + '</div>' : '') +
-      '<div class="cb scroll"><table class="resp"><thead><tr><th>#</th><th>Time</th><th>Candidate</th><th>Interview</th><th>Round</th><th>Duration</th><th>Notes</th><th>Interview list</th><th>Tool Drive now</th><th>New Tool Drive</th></tr></thead><tbody>' +
+      '<div class="cb scroll"><table class="resp nosno"><thead><tr><th>#</th><th>Time</th><th>Candidate</th><th>Interview</th><th>Round</th><th>Duration</th><th>Notes</th><th>Interview list</th><th>Tool Drive now</th><th>New Tool Drive</th></tr></thead><tbody>' +
       lines.map(function (L) {
         var x = L.x, c = L.call, s = L.s || {}, td = c ? tdOf[String(c.id)] : null;
         var t = x ? x.time : c.time, R = x ? (RES[s.result] || [s.result || "", "mute"]) : null;
@@ -1917,6 +1919,40 @@ var CORE = (function () {
     });
   }
   boot();
+})();
+</script>
+<script>
+/* S.No on every page: each table with a header gets a first column numbering its rows (1, 2, 3 … of the rows shown).
+   Tables marked "nosno" keep their own numbering. A row that is one wide cell ("No calls") gets no number. */
+(function () {
+  function sno() {
+    document.querySelectorAll("table").forEach(function (t) {
+      if (t.classList.contains("nosno") || !t.tHead || !t.tHead.rows[0]) return;
+      var hr = t.tHead.rows[0];
+      if (!hr.querySelector("th.sno")) { var th = document.createElement("th"); th.className = "sno"; th.textContent = "S.No"; hr.insertBefore(th, hr.firstChild); t.classList.add("snoT"); }
+      Array.prototype.forEach.call(t.tBodies, function (b) {
+        Array.prototype.forEach.call(b.rows, function (r) {
+          if (r.getAttribute("data-sno")) return;
+          r.setAttribute("data-sno", "1");
+          var c0 = r.cells[0];
+          if (r.cells.length === 1 && c0 && c0.colSpan > 1) { c0.colSpan += 1; r.classList.add("nosno"); return; }
+          if (r.classList.contains("tot")) r.classList.add("nosno");
+          var td = document.createElement("td"); td.className = "sno"; td.setAttribute("data-l", "S.No");
+          r.insertBefore(td, r.firstChild);
+        });
+        // the numbers, as text (copied with the table); rows hidden by a filter are not counted
+        var n = 0;
+        Array.prototype.forEach.call(b.rows, function (r) {
+          var c = r.cells[0];
+          if (!c || !c.classList.contains("sno")) return;
+          var v = r.classList.contains("nosno") || r.hidden || r.style.display === "none" ? "" : String(++n);
+          if (c.textContent !== v) c.textContent = v;
+        });
+      });
+    });
+  }
+  new MutationObserver(sno).observe(document.documentElement, { childList: true, subtree: true });
+  sno();
 })();
 </script>
 </body>
