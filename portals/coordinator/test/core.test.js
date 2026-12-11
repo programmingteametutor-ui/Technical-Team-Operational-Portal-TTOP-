@@ -257,3 +257,18 @@ test('sheet block: details lines as pasted in B, the Pradeep Anna Tool Drive lis
 test('no Copy calls button on the day list (removed)', () => {
   assert.doesNotMatch(html, /id="d_copy"|Copy calls/);
 });
+
+test('saving a list makes it the day: the other calls of that date go to Date Pending', () => {
+  assert.match(html, /rpc\("co_keep_list_day", \{ p_date: day, p_keep: keep, p_apply: whole \}\)/);
+  assert.match(html, /id="o_move"/);
+  const sql = require('fs').readFileSync(require('path').join(__dirname, '../../../supabase/migrations/20261209000012_coordinator_list_day.sql'), 'utf8');
+  assert.match(sql, /perform public\.co_require\(\)/);
+  assert.match(sql, /interview_status = 'Date Pending', interview_date = null, interview_time = null/);
+  assert.match(sql, /x\.interview_status = 'Scheduled'/);
+});
+
+test('every script of the page parses', () => {
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  assert.ok(scripts.length >= 1);
+  scripts.forEach(s => assert.doesNotThrow(() => new Function(s)));
+});

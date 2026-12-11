@@ -1357,23 +1357,39 @@ var CORE = (function () {
     var R = IMP.rows, complete = function (r) { return r.client && r.round && r.time && r.date && !r.conflictTeams; };
     var go = R.filter(function (r) { return r.sel && complete(r); }), rest = R.filter(function (r) { return !(r.sel && complete(r)); });
     if (!go.length) return;
-    if (!confirm("Save " + go.length + " call(s)?" + (rest.length ? " " + rest.length + " row(s) not ticked or not complete are not saved." : ""))) return;
+    // the list's day: the date most of its calls carry (calls after midnight stay on the list's date)
+    var cnt = {}, day = "";
+    go.forEach(function (r) { cnt[r.date] = (cnt[r.date] || 0) + 1; if (!day || cnt[r.date] > cnt[day]) day = r.date; });
+    if (!confirm("Save " + go.length + " call(s)?" + (rest.length ? " " + rest.length + " row(s) not ticked or not complete are not saved." :
+      " This list becomes the day: other Scheduled calls of " + C.fmtDate(day) + " that are not on it (Coverage Desk / TTOP copies) are moved to Date Pending."))) return;
     var rows = go.map(function (r) {
       return Object.assign({ key: r.k, client: r.client, role: r.role, round: r.round, call_type: r.callType, duration: r.dur || 60, date: r.date, time: r.time, team: r.team,
         td_member_id: r.tdId || null, td_name: r.tdId ? null : r.tdName || null, flags: r.flags, notes: r.notes },
         r.cand ? { candidate_id: r.cand } : { new_candidate: { name: r.name, location: r.country } });
     });
     busy(btn, (rows.length ? rpc("co_save_interviews", { p_rows: rows }) : Promise.resolve([])).then(function (res) {
-      return [res, 0];
+      // the list is the day: the other Scheduled calls of that date (Coverage Desk, TTOP) go to Date Pending.
+      // Only when the whole list was saved; otherwise they are shown, to move by hand.
+      var keep = res.filter(function (x) { return x.ok && x.id; }).map(function (x) { return x.id; });
+      var whole = !rest.length && !res.some(function (x) { return !x.ok; });
+      return rpc("co_keep_list_day", { p_date: day, p_keep: keep, p_apply: whole }).then(function (o) { return [res, o, keep]; }, function (e) { return [res, { error: e.message }, keep]; });
     })).then(function (a) {
-      var res = a[0], bad = res.filter(function (x) { return !x.ok; }), gaps = res.filter(function (x) { return x.ok && x.missing && x.missing.length; });
+      var res = a[0], off = a[1] || {}, bad = res.filter(function (x) { return !x.ok; }), gaps = res.filter(function (x) { return x.ok && x.missing && x.missing.length; });
+      var offList = (off.calls || []).map(function (c) { return esc(C.time12(c.time) + " " + c.name + " · " + c.client + " · " + c.round + (c.td ? " (" + c.td + ")" : "")); }).join("<br>");
       var added = res.filter(function (x) { return x.ok && x.action !== "exists" && x.action !== "filled"; }).length, ex = res.filter(function (x) { return x.action === "exists"; }).length,
         filled = res.filter(function (x) { return x.action === "filled"; }).length;
       var d = modal('<h3>Import done</h3><p>' + added + ' call(s) saved' + (filled ? ', ' + filled + ' already recorded and filled in (team, Tool Drive…)' : '') + (ex ? ', ' + ex + ' already recorded' : '') + (rest.length ? ', ' + rest.length + ' row(s) not saved' : '') + '.</p>' +
         (bad.length ? '<div class="badbox">' + bad.map(function (x) { var r = R[x.key]; return esc(r ? r.name : "") + ': ' + esc(x.error); }).join("<br>") + '</div>' : '') +
         (gaps.length ? '<div class="warnbox">' + gaps.length + ' call(s) have earlier rounds not on record. Add them under “Missing earlier rounds” (Backfilled, no incentive).</div>' : '') +
+        (off.error ? '<div class="badbox">Other calls of ' + esc(C.fmtDate(day)) + ' were not checked: ' + esc(off.error) + '</div>' :
+          off.moved ? '<div class="warnbox"><b>' + off.moved + ' other call(s) of ' + esc(C.fmtDate(day)) + ' were not on this list and were moved to Date Pending</b> (Coverage Desk / TTOP copies):<br>' + offList + '</div>' :
+          (off.calls || []).length ? '<div class="warnbox"><b>' + off.calls.length + ' other call(s) of ' + esc(C.fmtDate(day)) + ' are not on the saved calls.</b> Some rows of the list were not saved, so they were not moved yet:<br>' + offList +
+            '<div class="row"><button id="o_move">Move these to Date Pending</button></div></div>' : '') +
         '<div class="row"><button class="p" data-close>OK</button></div>');
-      void d;
+      var mv = $("#o_move", d);
+      if (mv) mv.onclick = function () {
+        busy(mv, rpc("co_keep_list_day", { p_date: day, p_keep: a[2], p_apply: true })).then(function (o) { toast(o.moved + " call(s) moved to Date Pending"); mv.closest(".warnbox").remove(); pgInterviews(); }).catch(function (e) { toast(e.message); });
+      };
       if (!bad.length && !rest.length) { IMP = null; try { localStorage.removeItem("co_import_draft"); } catch (e) {} }
       else if (IMP) { var done = {}; res.forEach(function (x) { if (x.ok) done[x.key] = 1; }); IMP.rows = IMP.rows.filter(function (r) { return !done[r.k]; }); }
       loadCands(true); loadAlerts(false); pgInterviews();

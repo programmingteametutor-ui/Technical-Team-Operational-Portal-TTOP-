@@ -122,3 +122,20 @@ test('merge_clients SQL: preview, duplicate calls cancelled not deleted, aliases
   assert.match(sql, /interview_status = 'Cancelled'/);
   assert.doesNotMatch(sql, /delete from interviews/);
 });
+
+test('a day saved from the Coordinator list is left as it is (no copies added, nothing changed)', async () => {
+  const db = {
+    team_members: [{ id: 1, name: 'Gopi Krishna' }], clients: [{ id: 10, name: 'Acme Corp' }],
+    candidates: [{ id: 100, name: 'Cand Alpha', technical_poc_id: 1 }],
+    interviews: [{ id: 500, candidate_id: 100, client_id: 10, role: '', round: 'Round 1', interview_date: D, interview_time: '14:00:00', duration_minutes: 60, interview_status: 'Scheduled', tool_drive: null }],
+    coverage_sync_links: [], co_list_days: [{ day: D }]
+  };
+  const calls = fakeDb(db);
+  const { S } = await runCoverageSync({ readCalls: async () => [
+    { id: 'k1', d: D, time: '3:00 PM', candidate: 'Cand Alpha', company: 'Acme Corp', round: '1st', driving_person: 'Gopi', status: '' },
+    { id: 'k2', d: D, time: '5:00 PM', candidate: 'Cand Omega Fullname', company: 'Acme Corp', round: '1st', driving_person: 'Gopi', status: '' }
+  ] });
+  assert.equal(S.coordinator, 2); assert.equal(S.added, 0); assert.equal(S.updated, 0);
+  assert.equal(calls.filter(c => c.table == 'interviews' || c.table == 'candidates').length, 0);
+  assert.equal(db.interviews[0].interview_time, '14:00:00');
+});

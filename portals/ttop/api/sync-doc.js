@@ -36,6 +36,14 @@ async function all(table, select) {
   for (;;) { const d = await rest(`${table}?select=${select}&order=id&offset=${from}&limit=1000`); out = out.concat(d); if (d.length < 1000) return out; from += 1000 }
 }
 
+// days whose calls the Coordinator's list decides (Coordinator Portal > Paste & Import saves a day): the syncs
+// do not add or change calls of these dates, so Coverage Desk / Google Doc copies do not come back.
+// Before migration 20261209000012 the table is missing: no such day.
+async function listDays(from) {
+  try { return new Set((await rest(`co_list_days?select=day&day=gte.${from}&limit=1000`)).map(x => String(x.day).slice(0, 10))) }
+  catch (e) { return new Set() }
+}
+
 /* ---------- Same helpers as the portal ---------- */
 const pad = n => String(n).padStart(2, '0');
 const nm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -162,10 +170,10 @@ async function runSync(dry) {
   const text = (await r.text()).replace(/^﻿/, '');
   if (!r.ok || /<html/i.test(text.slice(0, 1000))) throw new Error('Could not read the Google Doc. In the doc, click Share > General access > "Anyone with the link" (Viewer).');
 
-  const [team, cls, cands, ivs, seenRows] = await Promise.all([
+  const [team, cls, cands, ivs, seenRows, coDays] = await Promise.all([
     all('team_members', 'id,name'), clientsAll(), all('candidates', 'id,name,technical_poc_id'),
     all('interviews', 'id,candidate_id,client_id,role,round,interview_date,interview_time,interview_status'),
-    rest('doc_sync_lines?select=key&limit=100000')
+    rest('doc_sync_lines?select=key&limit=100000'), listDays(today)
   ]);
   const tName = id => (team.find(t => t.id == id) || {}).name || '';
   const C = cands.map(c => ({ ...c, pocName: tName(c.technical_poc_id) })), CL = cls.slice(), I = ivs.map(x => ({ ...x, interview_time: (x.interview_time || '').slice(0, 5) }));
@@ -181,6 +189,8 @@ async function runSync(dry) {
   for (const row of rows) {
     // only interviews from today onwards: older lines in the doc are never imported or sent to review
     if (row.date && row.date < today) { S.old++; continue }
+    // a day saved from the Coordinator's list: its calls come from that list only (the line is not marked as seen)
+    if (row.date && coDays.has(row.date)) { S.coordinator = (S.coordinator || 0) + 1; continue }
     // 1st rounds that are not technical, or shorter than 60 minutes, are not imported (not marked as
     // seen either, so the line is imported once the doc says "technical" and 60 min)
     if (!row.keep) { S.r1++; continue }
@@ -328,4 +338,4 @@ module.exports.parseDoc = parseDoc;
 module.exports.config = { maxDuration: 60 };
 module.exports.runSync = runSync;   // for tests
 // shared with the Coverage Desk sync (api/sync-coverage.js)
-module.exports.h = { rest, all, allowed, candFind, clientCanon, clientsAll, nm, nk, ckey, strip, clean, tcase, istDate, istStamp, pad };
+module.exports.h = { rest, all, listDays, allowed, candFind, clientCanon, clientsAll, nm, nk, ckey, strip, clean, tcase, istDate, istStamp, pad };

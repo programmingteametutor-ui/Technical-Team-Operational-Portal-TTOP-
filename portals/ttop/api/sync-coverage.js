@@ -20,7 +20,7 @@
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET   already used by the doc sync
 'use strict';
 const { h } = require('./sync-doc');
-const { rest, all, allowed, candFind, clientCanon, clientsAll, nm, clean, tcase, istDate, istStamp, pad } = h;
+const { rest, all, listDays, allowed, candFind, clientCanon, clientsAll, nm, clean, tcase, istDate, istStamp, pad } = h;
 
 /* ---------- Coverage Desk values -> TTOP values ---------- */
 const WORDS = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5 };
@@ -89,10 +89,10 @@ const FIELDS = ['interview_date', 'interview_time', 'duration_minutes', 'tool_dr
 async function runCoverageSync({ dry = false, readCalls = readCallsMysql, from, to } = {}) {
   const today = istDate(Date.now() - 6 * 3600e3), sheetDate = istDate(Date.now()), now = new Date();
   from = from || addDays(today, -7); to = to || addDays(today, 60);
-  const [calls, team, cls, cands, ivs, links] = await Promise.all([
+  const [calls, team, cls, cands, ivs, links, coDays] = await Promise.all([
     readCalls(from, to), all('team_members', 'id,name'), clientsAll(), all('candidates', 'id,name,technical_poc_id'),
     all('interviews', 'id,candidate_id,client_id,role,round,interview_date,interview_time,duration_minutes,interview_status,tool_drive'),
-    all('coverage_sync_links', 'id,call_id,interview_id,last')
+    all('coverage_sync_links', 'id,call_id,interview_id,last'), listDays(from)
   ]);
   const tName = id => (team.find(t => t.id == id) || {}).name || '';
   const C = cands.map(c => ({ ...c, pocName: tName(c.technical_poc_id) })), CL = cls.slice();
@@ -107,10 +107,13 @@ async function runCoverageSync({ dry = false, readCalls = readCallsMysql, from, 
     const cand = tcase(String(call.candidate || '')), comp = String(call.company || '').replace(/\s+/g, ' ').trim(), round = cdRound(call.round);
     if (!cand || !comp || !call.d) { S.skipped++; S.notes.push(`Not synced: ${cand || '?'} · ${comp || '?'}: ${!comp ? 'company' : !cand ? 'candidate' : 'date'} missing in Coverage Desk`); continue }
     if (!round) { S.skipped++; S.notes.push(`Not synced: ${label(cand, comp, call.round, call.d)}: round "${call.round}" is not a TTOP round`); continue }
+    // a day saved from the Coordinator's list: its calls come from that list only, Coverage Desk does not add or change them
+    if (coDays.has(String(call.d).slice(0, 10))) { S.coordinator = (S.coordinator || 0) + 1; continue }
     const time = cdTime(call.time), st = cdStatus(call.status), td = tdName(call.driving_person, team);
     const want = { interview_date: call.d, interview_time: time || null, duration_minutes: cdDur(call.duration), tool_drive: td || null, interview_status: st || null };
     const link = linkBy.get(String(call.id));
     let x = link && link.interview_id ? byId.get(link.interview_id) : null;
+    if (x && x.interview_date && coDays.has(String(x.interview_date).slice(0, 10))) { S.coordinator = (S.coordinator || 0) + 1; continue }   // its call is on a Coordinator day
     const pocM = member(call.technical_poc, team);
     let c = null, cl = null;
     if (!x) {
@@ -210,7 +213,7 @@ async function runCoverageSync({ dry = false, readCalls = readCallsMysql, from, 
 const summary = (S, when) => [
   `Coverage Desk sync at ${when} (calls ${S.from} to ${S.to})`,
   `Interviews updated: ${S.updated} · Added: ${S.added} · Already up to date: ${S.unchanged}`,
-  `New candidates: ${S.newCands} · New clients: ${S.newClients}${S.skipped ? ` · Not synced: ${S.skipped}` : ''}${S.roundDiffers ? ` · Round differs: ${S.roundDiffers}` : ''}${S.failed ? ` · Failed: ${S.failed}` : ''}`
+  `New candidates: ${S.newCands} · New clients: ${S.newClients}${S.skipped ? ` · Not synced: ${S.skipped}` : ''}${S.coordinator ? ` · Coordinator days, left as they are: ${S.coordinator}` : ''}${S.roundDiffers ? ` · Round differs: ${S.roundDiffers}` : ''}${S.failed ? ` · Failed: ${S.failed}` : ''}`
 ].join('\n');
 
 module.exports = async (req, res) => {
