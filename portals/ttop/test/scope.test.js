@@ -31,11 +31,11 @@ test('an Admin\'s Dashboard and agenda cards also show only our team (other team
   assert.match(html, /return isA\(\)\?own\.filter\(ourI\):own\.concat\(OT\.filter\(i=>myTD\(i\)/);
 });
 
-test('unassigned candidates: upcoming calls on Interviews with an Assign to me button; never in reports', () => {
+test('unassigned candidates: upcoming calls on Interviews (the Technical POC is set in the Coordinator portal); never in reports', () => {
   assert.match(html, /unaRec=i=>!poc\(i\)&&UNA\.find\(c=>c\.active!==false&&nm\(c\.name\)==nm\(i\.cand\)\)/);
   assert.match(html, /filter\(i=>unaI\(i\)&&\(F\.poc=='Unassigned'\|\|unaUp\(i\)\)\)/);          // both scopes; full history via the filter
   assert.match(html, /unaUp=i=>\(!i\.date\|\|i\.date>=TODAY\)&&i\.status!='Cancelled'/);
-  assert.match(html, /onclick="unaC\(\$\{c\.id\}\)">Assign to me<\/button>/);
+  assert.doesNotMatch(html, /Assign to me/);
   assert.match(html, /concat\(\['Unassigned'\]/);
   assert.match(html, /const un=uniqI\(I\.concat\(OT\)\)\.filter\(i=>unaI\(i\)&&unaUp\(i\)&&r1ok\(i\)\)/);   // Today / Upcoming tabs too
   assert.match(html, /A_=uniqI\(allI\(\)\.filter\(meC\)\.concat\(uniqI\(I\.concat\(OT\)\)\.filter\(i=>unaI\(i\)&&unaUp\(i\)\)\)\)/);   // My calls too

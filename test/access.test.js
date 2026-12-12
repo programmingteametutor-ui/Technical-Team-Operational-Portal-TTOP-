@@ -181,9 +181,11 @@ test('Call Pilots edit and delete: admins edit everything and delete, handlers e
   assert.match(mc, /else i\.tool_drive_member_id = me or i\.call_support_1 = me or i\.call_support_2 = me end/);
   const page = fs.readFileSync(path.join(__dirname, '..', 'portals', 'callpilots', 'index.html'), 'utf8');
   assert.match(page, /ME\.isAdmin \|\| c\.myPart === "Tool Drive" \? '<button class="sm" data-a="edit"/);
-  assert.match(page, /ME\.isAdmin \? '<button class="sm d" data-a="delete"/);
+  assert.doesNotMatch(page, /data-a="delete"/);                                 // calls are deleted only in the Coordinator portal (2026-12-12)
+  assert.doesNotMatch(page, /rpc\("cp_delete_call"/);
   assert.match(page, /rpc\("cp_edit_call"/);
-  assert.match(page, /rpc\("cp_delete_call"/);
+  assert.doesNotMatch(page, /put\("candidate"/);                                  // the candidate and round are fixed in Call Pilots
+  assert.match(page, /id="e_cand" value="' \+ esc\(c\.candidate\) \+ '" disabled/);
 });
 
 test('no Import Review: every import adds directly and the interview card carries the check', () => {
@@ -197,13 +199,13 @@ test('no Import Review: every import adds directly and the interview card carrie
   assert.match(imp, /res := 'updated'/);                                       // a Date Pending interview gets its time
   const ttop = fs.readFileSync(path.join(__dirname, '..', 'portals', 'ttop', 'index.html'), 'utf8');
   assert.doesNotMatch(ttop, /\['rev','Review',2\]/);                            // no Review page in the menu
-  assert.match(ttop, /\['Interviews',\['int'\]\]/);   // Auto Sync (2026-12-11) and Add Interview (2026-12-12) pages removed
+  assert.match(ttop, /\['Interviews',\['int','sync'\]\]/);   // Add Interview removed; the Doc Sync page (admin) is back (2026-12-12)
   assert.match(ttop, /P\.rev=P\.revm=P\.add=P\.inbx=\(\)=>\{cur='int';return P\.int\(\)\}/);    // old links open Interviews
   assert.doesNotMatch(ttop, /\['chk','To check'/);                                // the "To check" tab was removed (2026-12-09)
   assert.match(ttop, /\$\{chkB\(i\)\}<div class="mu smt">POC/);                  // the check on the card
   assert.match(ttop, /chk:x\.import_check\|\|null/);                            // loaded ...
   assert.match(ttop, /\.\.\.\(CHKDB\?\{import_check:/);                         // ... and saved
-  for (const f of ['ckOff', 'ckUse', 'ckRs', 'ckCd', 'prClearOld']) assert.ok(ttop.includes('function ' + f + '('), f);
+  for (const f of ['ckOff', 'ckUse', 'ckRs', 'prClearOld']) assert.ok(ttop.includes('function ' + f + '('), f);   // no ckCd: candidates are edited in the Coordinator portal
   const cp = fs.readFileSync(path.join(__dirname, '..', 'portals', 'callpilots', 'index.html'), 'utf8');
   assert.doesNotMatch(cp, /Import Review/);
 });

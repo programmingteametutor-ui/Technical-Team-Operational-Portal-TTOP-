@@ -524,11 +524,63 @@ var CORE = (function () {
   }
   function rankOf(r) { return r === "Final" ? 99 : r === "Loop" ? 0 : +(String(r || "").replace(/\D/g, "") || 0); }
 
+  /* Candidates from an Excel sheet (rows as read by SheetJS, header -> text). Column names as in the TTOP sheet,
+     plus "Technical POC" and "Recruiter POC" (matched to team members). Blank / N/A cells change nothing;
+     a row repeated in the file (same name, email or phone) is left out. */
+  var XCOL = { name: ["candidatename", "name", "fullname"], email: ["emailid", "email", "emailaddress"], phone: ["phonenumber", "phone", "mobile", "mobilenumber", "contact"],
+    location: ["location", "country"], experience: ["experience", "yearsofexperience", "exp"], assigned_domains: ["assigneddomains", "domains", "domain"],
+    marketing_poc: ["assignedto", "marketingpoc", "marketing"], technical_poc: ["technicalpoc", "techpoc"], recruiter_poc: ["recruiterpoc", "recruiter"],
+    active: ["activestatus", "status", "active"], date_of_joining: ["dateofjoining", "joiningdate", "doj"],
+    first_client_name: ["firstclientname", "firstclient"], first_client_sector: ["firstclientsector"], second_client_name: ["secondclientname", "secondclient"],
+    second_client_sector: ["secondclientsector"], visa_type: ["visatype", "visa"], visa_start_date: ["visastartdate", "visastart"], visa_end_date: ["visaenddate", "visaend"] };
+  var XDATES = ["date_of_joining", "visa_start_date", "visa_end_date"];
+  function xlDate(v) {
+    v = String(v == null ? "" : v).trim(); var m;
+    if (!v) return "";
+    if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(v))) return m[1] + "-" + pad(+m[2]) + "-" + pad(+m[3]);
+    if ((m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/.exec(v))) { var y = +m[3], a = +m[1], b = +m[2]; if (y < 100) y += 2000; if (a > 12) { var t = a; a = b; b = t; } return a > 12 || b > 31 ? null : y + "-" + pad(a) + "-" + pad(b); }
+    if (/^\d{5}$/.test(v)) { var d = new Date(Math.round((+v - 25569) * 864e5)); return d.toISOString().slice(0, 10); }
+    var p = Date.parse(v + " UTC"); return isNaN(p) ? null : new Date(p).toISOString().slice(0, 10);
+  }
+  function candRows(objs, members, recruiters) {
+    var hk = function (t) { return String(t || "").toLowerCase().replace(/[^a-z0-9]/g, ""); };
+    var na = function (v) { v = String(v == null ? "" : v).replace(/\s+/g, " ").trim(); return /^(n\/?a|-|—|nil|none|null)$/i.test(v) ? "" : v; };
+    var keys = objs.length ? Object.keys(objs[0]) : [], col = {};
+    objs.forEach(function (o) { Object.keys(o).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); });
+    Object.keys(XCOL).forEach(function (f) { col[f] = keys.filter(function (h) { return XCOL[f].indexOf(hk(h)) >= 0; })[0]; });
+    if (!col.name) return { error: 'Could not find a "Candidate Name" (or "Name") column in the first row of the sheet.' };
+    var seen = {}, out = [];
+    objs.forEach(function (o, ix) {
+      var g = function (f) { return col[f] ? na(o[col[f]]) : ""; }, send = {}, notes = [], line = ix + 2;
+      var name = cleanName(g("name"));
+      if (!name && !Object.keys(col).some(function (f) { return g(f); })) return;            // an empty row
+      if (!name) { out.push({ line: line, skip: "No name" }); return; }
+      send.name = name;
+      ["email", "phone", "location", "experience", "assigned_domains", "marketing_poc", "first_client_name", "first_client_sector",
+       "second_client_name", "second_client_sector", "visa_type"].forEach(function (f) { var v = g(f); if (v) send[f] = v; });
+      if (send.email) send.email = send.email.toLowerCase();
+      if (send.experience && /^\d+(\.\d+)?$/.test(send.experience)) send.experience = String(parseFloat(send.experience));
+      XDATES.forEach(function (f) { var raw = g(f); if (!raw) return; var d = xlDate(raw); if (d) send[f] = d; else notes.push(f.replace(/_/g, " ") + ' "' + raw + '" is not a date (left as is)'); });
+      var act = g("active");
+      if (act) { if (/^(inactive|no|false|0|n|disabled|left)$/i.test(act)) send.active = "false"; else if (/^(active|yes|true|1|y)$/i.test(act)) send.active = "true"; }
+      var tp = g("technical_poc");
+      if (tp) { var m = matchMember(tp, (members || []).filter(function (x) { return x.poc; })); if (m) send.technical_poc_id = String(m.id); else notes.push('Technical POC "' + tp + '" not found (left as is)'); }
+      var rp = g("recruiter_poc");
+      if (rp) { var r = matchMember(rp, recruiters || []); if (r) send.recruiter_poc_id = String(r.id); else notes.push('Recruiter POC "' + rp + '" is not in the HYD or Pradeep Anna Team (left as is)'); }
+      var ks = ["n:" + nameKey(name)].concat(send.email ? ["e:" + send.email] : [], String(send.phone || "").replace(/\D/g, "").length >= 7 ? ["p:" + String(send.phone).replace(/\D/g, "").slice(-10)] : []);
+      var rep = ks.map(function (k) { return seen[k]; }).filter(Boolean)[0];
+      if (rep) { out.push({ line: line, name: name, skip: "Repeated in the file (row " + rep + ")" }); return; }
+      ks.forEach(function (k) { seen[k] = line; });
+      out.push({ line: line, name: name, send: send, notes: notes });
+    });
+    return { rows: out, columns: col };
+  }
+
   return { listOrder: listOrder, MONTHS: MONTHS, pad: pad, nm: nm, sq: sq, nameKey: nameKey, tcase: tcase, cleanName: cleanName, inr: inr, addDays: addDays, monthEnd: monthEnd,
     monthLong: monthLong, monthShort: monthShort, listToday: listToday, time12: time12, fmtDate: fmtDate, afterMidnight: afterMidnight, roundOf: roundOf,
     countryKey: countryKey, countryOf: countryOf, nameScore: nameScore, parseTime: parseTime, durationOf: durationOf, headingDate: headingDate, monthHeading: monthHeading,
     parseDetails: parseDetails, parseToolDrive: parseToolDrive, mergeLists: mergeLists, parseSalary: parseSalary, splitClient: splitClient,
-    parseClosers: parseClosers, lev: lev, findCandidate: findCandidate, matchMember: matchMember, csv: csv, rankOf: rankOf, sheetTitle: sheetTitle, sheetBlock: sheetBlock };
+    parseClosers: parseClosers, lev: lev, findCandidate: findCandidate, matchMember: matchMember, csv: csv, rankOf: rankOf, sheetTitle: sheetTitle, sheetBlock: sheetBlock, xlDate: xlDate, candRows: candRows, XCOL: XCOL };
 })();
 /* core:end */
 </script>
@@ -538,7 +590,7 @@ var CORE = (function () {
   var C = CORE, $root = document.getElementById("root");
   var SB, ME = null, APP = null, LK = { members: [], clients: [], recruiters: [], locked: [] }, CANDS = null, CANDS_P = null, ALERTS = null, GEN = 0;
   var ST = { kinc: false, cq: "", cst: "active", cpoc: "", cteam: "", crec: "", cloc: "", ccl: "", cdup: false, cpage: 0, sel: {},
-             itab: "day", idate: "", ito: "", ist: "", iq: "", month: "", ifrom: "", ito2: "", iview: "lines", iperson: "", iclient: "", iqc: "" };
+             aq: "", ast: "", aty: "", acl: "", apoc: "", apage: 0, itab: "day", idate: "", ito: "", ist: "", iq: "", month: "", ifrom: "", ito2: "", iview: "lines", iperson: "", iclient: "", iqc: "" };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var nf = function (n) { return Number(n || 0).toLocaleString("en-IN"); };
   var guard = function (fn) { var g = GEN; return function (x) { if (g === GEN) return fn(x); }; };
@@ -621,7 +673,7 @@ var CORE = (function () {
   function message(title, text) {
     $root.innerHTML = '<div class="center"><div class="card"><h2 style="margin-top:0">' + esc(title) + '</h2><p class="muted">' + esc(text) + '</p><p><a href="/">Back to the home page</a></p></div></div>';
   }
-  var PAGES = [["candidates", "👤", "Candidates"], ["interviews", "☎", "Interviews"], ["closures", "🏁", "Closures"], ["incentives", "₹", "Incentives"]];
+  var PAGES = [["candidates", "👤", "Candidates"], ["assessments", "📝", "Assessments"], ["interviews", "☎", "Interviews"], ["closures", "🏁", "Closures"], ["incentives", "₹", "Incentives"]];
   function page() { var h = location.hash.replace("#", "").split("/")[0]; return PAGES.some(function (p) { return p[0] === h; }) ? h : "candidates"; }
   function route() {
     GEN++;
@@ -635,7 +687,7 @@ var CORE = (function () {
     $root.innerHTML = '<div class="app">' + nav + '<div class="col"><div id="topbar"></div><main id="main"></main></div></div>';
     topbar(); badges();
     $("#nav_alerts").onclick = function (e) { e.preventDefault(); loadAlerts(true, true); };
-    ({ candidates: pgCandidates, interviews: pgInterviews, closures: pgClosures, incentives: pgIncentives })[cur]();
+    ({ candidates: pgCandidates, assessments: pgAssessments, interviews: pgInterviews, closures: pgClosures, incentives: pgIncentives })[cur]();
   }
   function main() { return $("#main"); }
   function topbar() {
@@ -746,7 +798,7 @@ var CORE = (function () {
     var locs = {}, noLoc = false; CANDS.forEach(function (c) { if (c.merged || !c.active) return; var o = C.countryOf(c.loc); if (o.k) locs[o.k] = locs[o.k] || o.label; else noLoc = true; });
     var dupN = ALERTS ? ALERTS.duplicates : CANDS.filter(function (c) { return c.dup && !c.merged; }).length;     // pairs
     m.innerHTML = '<div class="head"><div><h1>Candidates</h1><p>' + nf(L.length) + ' shown · ' + nf(CANDS.filter(function (c) { return !c.merged; }).length) + ' in total</p></div>' +
-      '<div class="ctl"><button id="c_dups">Duplicates' + (dupN ? ' <span class="pill bad">' + dupN + '</span>' : '') + '</button><button id="c_merges">Recent merges</button><button class="p" id="c_add">+ Add candidate</button></div></div>' +
+      '<div class="ctl"><button id="c_dups">Duplicates' + (dupN ? ' <span class="pill bad">' + dupN + '</span>' : '') + '</button><button id="c_merges">Recent merges</button><button id="c_imp">⬆ Import Excel</button><button class="p" id="c_add">+ Add candidate</button></div></div>' +
       '<div class="card"><div class="cb ctl">' +
       '<input id="c_q" type="search" placeholder="Search name, email or phone" value="' + esc(ST.cq) + '" style="flex:2 1 220px">' +
       '<select id="c_st">' + opts([["active", "Active"], ["inactive", "Inactive"], ["all", "Active + inactive"], ["archived", "Archived (merged)"]], ST.cst) + '</select>' +
@@ -782,6 +834,7 @@ var CORE = (function () {
     $$(".c_ck").forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); if (b.checked) ST.sel[b.dataset.id] = 1; else delete ST.sel[b.dataset.id]; redraw(); }; });
     $$("tr.click").forEach(function (tr) { tr.onclick = function (e) { if (e.target.closest("input")) return; showCandidate(+tr.dataset.id); }; });
     $("#c_add").onclick = function () { addCandidate(); };
+    $("#c_imp").onclick = function () { importCandidates(); };
     $("#c_dups").onclick = function () { showDuplicates("cand"); };
     $("#c_merges").onclick = showMerges;
     if (selN) {
@@ -814,10 +867,18 @@ var CORE = (function () {
       '<div><label>Technical POC</label><select id="f_poc">' + pocOpts(c.technical_poc_id || c.poc || "") + '</select></div>' +
       '<div><label>Recruiter POC (HYD / Pradeep Anna Team)</label><select id="f_team">' + recOpts(c.recruiter_poc_id || c.recPoc || "", "— not set —") + '</select></div>' +
       '<div><label>Marketing POC</label><input id="f_rec" list="dl_rec" value="' + esc(c.marketing_poc || c.rec || "") + '"></div></div>' +
+      '<details style="margin-top:10px"' + (c.experience || c.assigned_domains || c.date_of_joining || c.first_client_name || c.visa_type ? " open" : "") + '><summary><b>More details</b> <span class="muted">(experience, domains, joining date, clients, visa)</span></summary><div class="g2">' +
+      [["f_exp", "Experience", "experience"], ["f_dom", "Assigned domains", "assigned_domains"], ["f_doj", "Date of joining", "date_of_joining", "date"], ["f_vt", "Visa type", "visa_type"],
+       ["f_c1n", "First client", "first_client_name"], ["f_c1s", "First client sector", "first_client_sector"], ["f_c2n", "Second client", "second_client_name"], ["f_c2s", "Second client sector", "second_client_sector"],
+       ["f_vs", "Visa start", "visa_start_date", "date"], ["f_ve", "Visa end", "visa_end_date", "date"]].map(function (x) {
+        return '<div><label>' + x[1] + '</label><input id="' + x[0] + '"' + (x[3] ? ' type="date"' : '') + ' value="' + esc(x[3] ? String(c[x[2]] || "").slice(0, 10) : c[x[2]] || "") + '"></div>'; }).join("") + '</div></details>' +
       '<datalist id="dl_loc"><option>UK</option><option>Ireland</option><option>USA</option><option>Canada</option><option>Australia</option><option>UAE</option></datalist>' +
       '<datalist id="dl_rec">' + LK.recruiters.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join("") + '</datalist>';
   }
-  var readCand = function (d) { return { name: $("#f_name", d).value.trim(), location: $("#f_loc", d).value.trim(), phone: $("#f_phone", d).value.trim(), email: $("#f_email", d).value.trim(), technical_poc_id: $("#f_poc", d).value, recruiter_poc_id: $("#f_team", d).value, marketing_poc: $("#f_rec", d).value.trim() }; };
+  var readCand = function (d) { return { name: $("#f_name", d).value.trim(), location: $("#f_loc", d).value.trim(), phone: $("#f_phone", d).value.trim(), email: $("#f_email", d).value.trim(), technical_poc_id: $("#f_poc", d).value, recruiter_poc_id: $("#f_team", d).value, marketing_poc: $("#f_rec", d).value.trim(),
+    experience: $("#f_exp", d).value.trim(), assigned_domains: $("#f_dom", d).value.trim(), date_of_joining: $("#f_doj", d).value, visa_type: $("#f_vt", d).value.trim(),
+    first_client_name: $("#f_c1n", d).value.trim(), first_client_sector: $("#f_c1s", d).value.trim(), second_client_name: $("#f_c2n", d).value.trim(), second_client_sector: $("#f_c2s", d).value.trim(),
+    visa_start_date: $("#f_vs", d).value, visa_end_date: $("#f_ve", d).value }; };
   function dupCheckBox(d, then) {
     var box = $("#f_chk", d), v = readCand(d);
     if (!v.name) { box.innerHTML = ""; return Promise.resolve(null); }
@@ -845,10 +906,159 @@ var CORE = (function () {
     };
   }
 
-  var ENT = { candidates: "Candidate", interviews: "Interview", closers: "Closure", incentives: "Incentive" };
+  /* ---------- Candidates from Excel: a preview first, then the new ones are added and the ones already here updated ---------- */
+  var XL_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+  function loadXL() {
+    return window.XLSX ? Promise.resolve() : new Promise(function (ok, no) {
+      var s = document.createElement("script"); s.src = XL_URL; s.onload = ok;
+      s.onerror = function () { no(new Error("Could not load the Excel reader. Check your internet connection and try again.")); };
+      document.head.appendChild(s);
+    });
+  }
+  var XFLD = { email: "Email", phone: "Phone", location: "Country", experience: "Experience", assigned_domains: "Domains", marketing_poc: "Marketing POC",
+    technical_poc_id: "Technical POC", recruiter_poc_id: "Recruiter POC", active: "Status", date_of_joining: "Date of joining", first_client_name: "First client",
+    first_client_sector: "First client sector", second_client_name: "Second client", second_client_sector: "Second client sector", visa_type: "Visa",
+    visa_start_date: "Visa start", visa_end_date: "Visa end" };
+  var xVal = function (k, v) { return k === "technical_poc_id" || k === "recruiter_poc_id" ? memberName(v) || "#" + v : k === "active" ? (v === "true" ? "Active" : "Inactive") : v; };
+  function importCandidates() {
+    var d = modal('<h3>Import candidates from Excel</h3>' +
+      '<p class="muted" style="margin-top:0">The first sheet is read (.xlsx, .xls or .csv). Columns: <b>Candidate Name</b>, Email ID, Phone Number, Location, Experience, Assigned Domains, ' +
+      'Assigned To (Marketing POC), Technical POC, Recruiter POC, Active Status, Date of Joining, First / Second Client Name and Sector, Visa Type, Visa Start / End Date. Other columns are ignored.</p>' +
+      '<div class="note">A candidate already in the portal (same email, phone or name) gets the details from the sheet. Everyone else is added. Blank or N/A cells change nothing, and an existing candidate\'s name is kept. Nothing is saved until you press Apply.</div>' +
+      '<div class="row" style="justify-content:flex-start"><input type="file" id="x_f" accept=".xlsx,.xls,.csv"><button id="x_t">Download blank template</button></div>' +
+      '<div id="x_w"></div><div class="row"><button data-close>Close</button><button class="p" id="x_go" hidden>Apply</button></div>', "wide");
+    var X = { list: [], f: "all" };
+    $("#x_t", d).onclick = function () {
+      loadXL().then(function () {
+        var wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Candidate Name", "Email ID", "Phone Number", "Location", "Experience", "Assigned Domains", "Assigned To", "Technical POC", "Recruiter POC", "Active Status", "Date of Joining", "First Client Name", "First Client Sector", "Second Client Name", "Second Client Sector", "Visa Type", "Visa Start Date", "Visa End Date"],
+          ["Jane Doe", "jane@example.com", "+15551234567", "United States", "3", "Data Analyst", "Marketing person", "Technical POC name", "Recruiter name", "Active", "2026-07-18", "Acme", "Retail", "", "", "Graduate visa", "2026-03-04", "2028-03-04"]]), "Candidates");
+        XLSX.writeFile(wb, "candidate_import_template.xlsx");
+      }).catch(function (e) { toast(e.message); });
+    };
+    var res = function (r) { return r.skip ? "skip" : r.res ? r.res.act : "skip"; };
+    var LBL = { add: ["New", "ok"], update: ["Will be updated", "w"], same: ["Nothing new", "mute"], bad: ["Not imported", "bad"], skip: ["Left out", "mute"] };
+    function draw() {
+      var n = function (k) { return X.list.filter(function (r) { return res(r) === k; }).length; };
+      var L = X.list.filter(function (r) { return X.f === "all" || res(r) === X.f || (X.f === "bad" && res(r) === "skip"); });
+      var sel = X.list.filter(function (r) { return r.on; }).length;
+      $("#x_w", d).innerHTML = '<p><b>' + nf(X.list.length) + '</b> rows: <span class="ok">' + n("add") + ' new</span> · ' + n("update") + ' to update · ' + n("same") + ' nothing new · ' + (n("bad") + n("skip")) + ' not imported</p>' +
+        '<div class="seg" style="margin-bottom:8px">' + [["all", "All"], ["add", "New"], ["update", "To update"], ["same", "Nothing new"], ["bad", "Not imported"]].map(function (t) {
+          return '<button data-xf="' + t[0] + '" aria-pressed="' + (X.f === t[0]) + '">' + t[1] + '</button>'; }).join("") + '</div>' +
+        tbl(["", "Row", "Name", "Result", "What changes"], L.map(function (r) {
+          var k = res(r), x = r.res || {}, can = k === "add" || k === "update";
+          var what = k === "update" ? (x.fields || []).map(function (f) { return esc(XFLD[f] || f) + ' → <b>' + esc(xVal(f, r.send[f])) + '</b>'; }).join("<br>") +
+              (x.nameInFile ? '<div class="muted" style="font-size:12px">Name in the sheet: ' + esc(x.nameInFile) + ' (kept as ' + esc(x.name) + ')</div>' : '')
+            : k === "add" ? Object.keys(r.send).filter(function (f) { return f !== "name"; }).map(function (f) { return esc(XFLD[f] || f) + ': ' + esc(xVal(f, r.send[f])); }).join(" · ") +
+              ((x.probable || []).length ? '<div class="warnbox" style="margin:4px 0 0">Maybe the same person as ' + x.probable.map(function (p) { return esc(p.name) + ' #' + p.id + ' (' + esc(p.why) + ')'; }).join(", ") + '. Not added unless you tick it.</div>' : '')
+            : k === "same" ? '<span class="muted">Already in the portal (#' + x.id + ', matched by ' + esc(x.how) + ')</span>'
+            : '<span class="err">' + esc(r.skip || x.error || "") + '</span>';
+          what += (r.notes || []).length ? '<div class="muted" style="font-size:12px">' + r.notes.map(esc).join("<br>") + '</div>' : '';
+          return ['<input type="checkbox" class="x_ck" data-i="' + X.list.indexOf(r) + '"' + (r.on ? " checked" : "") + (can ? "" : " disabled") + '>', r.line, esc(r.name || "—") + (x.id && k !== "add" ? ' <span class="muted">#' + x.id + '</span>' : ''),
+            '<span class="pill ' + LBL[k][1] + '">' + LBL[k][0] + '</span>', what || '—'];
+        }));
+      $$("[data-xf]", d).forEach(function (b) { b.onclick = function () { X.f = b.dataset.xf; draw(); }; });
+      $$(".x_ck", d).forEach(function (b) { b.onchange = function () { X.list[+b.dataset.i].on = b.checked; draw(); }; });
+      var go = $("#x_go", d); go.hidden = !X.list.length; go.disabled = !sel; go.textContent = "Apply " + sel + " row" + (sel === 1 ? "" : "s");
+    }
+    $("#x_f", d).onchange = function () {
+      var file = this.files[0]; if (!file) return;
+      $("#x_w", d).innerHTML = '<div class="empty">Reading the sheet…</div>'; $("#x_go", d).hidden = true;
+      loadXL().then(function () { return file.arrayBuffer(); }).then(function (buf) {
+        var wb = XLSX.read(buf, { type: "array" }), objs = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "", raw: false });
+        if (!objs.length) throw new Error("The first sheet has no rows.");
+        var p = C.candRows(objs, LK.members, RECS());
+        if (p.error) throw new Error(p.error);
+        X.list = p.rows; var send = X.list.filter(function (r) { return r.send; });
+        if (!send.length) { draw(); return; }
+        return rpc("co_import_candidates", { p_rows: send.map(function (r) { return r.send; }), p_dry: true }).then(function (j) {
+          send.forEach(function (r, i) { r.res = j.rows[i]; r.on = (r.res.act === "update") || (r.res.act === "add" && !(r.res.probable || []).length); });
+          draw();
+        });
+      }).catch(function (e) { $("#x_w", d).innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
+    };
+    $("#x_go", d).onclick = function () {
+      var pick = X.list.filter(function (r) { return r.on; });
+      if (!pick.length) return;
+      busy(this, rpc("co_import_candidates", { p_rows: pick.map(function (r) { return r.send; }), p_dry: false })).then(function (j) {
+        var bad = j.rows.filter(function (x) { return x.act === "bad"; });
+        toast(j.added + " added, " + j.updated + " updated" + (bad.length ? ", " + bad.length + " not imported" : ""));
+        if (bad.length) $("#x_w", d).innerHTML = '<div class="badbox"><b>Not imported:</b><br>' + bad.map(function (x) { return esc(x.name || "row") + ': ' + esc(x.error); }).join("<br>") + '</div>';
+        else d.close();
+        $("#x_go", d).hidden = true;
+        return loadCands(true).then(function () { if (page() === "candidates") drawCandidates(); });
+      }).catch(function (e) { toast(e.message); });
+    };
+  }
+
+  /* ---------- Assessments (added and edited only here; TTOP shows them) ---------- */
+  var ASSESS = null, ATYPES = ["Aptitude", "Coding", "Take Home"], ASTAT = ["Pending", "In Progress", "Completed"];
+  function pgAssessments() {
+    var m = main(); m.innerHTML = '<div class="empty">Loading assessments…</div>';
+    Promise.all([rpc("co_assessments"), loadCands()]).then(guard(function (r) { ASSESS = r[0]; drawAssessments(); }))
+      .catch(guard(function (e) { m.innerHTML = '<div class="badbox">' + esc(/co_assessments|function .* does not exist/i.test(e.message) ? "Run supabase/migrations/20261209000015_coordinator_import_assessments.sql in the Supabase SQL Editor." : e.message) + '</div>'; }));
+  }
+  function drawAssessments() {
+    var m = main(), q = C.nm(ST.aq), per = 50;
+    var L = ASSESS.filter(function (a) {
+      return (!ST.ast || a.status === ST.ast) && (!ST.aty || a.type === ST.aty) && (!ST.acl || String(a.client || "") === ST.acl) && (!ST.apoc || String(a.poc || "") === ST.apoc) &&
+        (!q || C.nm([a.cand, a.type, a.tech, clientName(a.client)].join(" ")).indexOf(q) >= 0);
+    });
+    var pages = Math.max(1, Math.ceil(L.length / per)); if (ST.apage >= pages) ST.apage = 0;
+    var n = function (s) { return L.filter(function (a) { return a.status === s; }).length; };
+    var types = ATYPES.concat(ASSESS.map(function (a) { return a.type; }).filter(function (t, i, all) { return ATYPES.indexOf(t) < 0 && all.indexOf(t) === i; }));
+    m.innerHTML = '<div class="head"><div><h1>Assessments</h1><p>' + nf(L.length) + ' shown · ' + nf(ASSESS.length) + ' in total · ' + ASTAT.map(function (s) { return nf(n(s)) + ' ' + s; }).join(" · ") + '</p></div>' +
+      '<div class="ctl"><button class="p" id="a_add">+ Add assessment</button></div></div>' +
+      '<div class="card"><div class="cb ctl"><input id="a_q" type="search" placeholder="Search candidate, type, role or client" value="' + esc(ST.aq) + '" style="flex:2 1 220px">' +
+      '<select id="a_st">' + opts(ASTAT.map(function (s) { return [s, s]; }), ST.ast, "Status: all") + '</select>' +
+      '<select id="a_ty">' + opts(types.map(function (s) { return [s, s]; }), ST.aty, "Type: all") + '</select>' +
+      '<select id="a_cl">' + opts(LK.clients.map(function (x) { return [x.id, x.name]; }), ST.acl, "Client: all") + '</select>' +
+      '<select id="a_poc">' + opts(LK.members.filter(function (x) { return x.poc; }).map(function (x) { return [x.id, x.name]; }), ST.apoc, "Technical POC: all") + '</select></div></div>' +
+      '<div class="card"><div class="scroll"><table class="resp"><thead><tr><th>Date</th><th>Candidate</th><th>Type</th><th>Tech / Role</th><th>Client</th><th>Technical POC</th><th>Status</th><th>Files</th></tr></thead><tbody>' +
+      (L.length ? L.slice(ST.apage * per, ST.apage * per + per).map(function (a) {
+        return '<tr class="click" data-id="' + a.id + '"><td data-l="Date">' + C.fmtDate(a.date) + '</td><td data-l="Candidate"><b>' + esc(a.cand) + '</b><div class="muted" style="font-size:12px">#' + a.id + (a.linked ? ' · linked to ' + a.linked + ' interview' + (a.linked > 1 ? 's' : '') : '') + '</div></td>' +
+          '<td data-l="Type">' + esc(a.type) + '</td><td data-l="Tech / Role">' + esc(a.tech) + '</td><td data-l="Client">' + esc(clientName(a.client) || "—") + '</td><td data-l="Technical POC">' + esc(memberName(a.poc) || "—") + '</td>' +
+          '<td data-l="Status"><span class="pill ' + (a.status === "Completed" ? "ok" : a.status === "In Progress" ? "w" : "mute") + '">' + esc(a.status) + '</span></td><td data-l="Files">' + esc((a.files || []).join(", ") || "—") + '</td></tr>';
+      }).join("") : '<tr><td colspan="8" class="empty">No assessments match.</td></tr>') + '</tbody></table></div>' +
+      (pages > 1 ? '<div class="pager"><button class="sm" id="pg_p"' + (ST.apage ? "" : " disabled") + '>‹ Previous</button><span class="muted">Page ' + (ST.apage + 1) + ' of ' + pages + '</span><button class="sm" id="pg_n"' + (ST.apage < pages - 1 ? "" : " disabled") + '>Next ›</button></div>' : '') + '</div>';
+    $("#a_q").oninput = function () { ST.aq = this.value; ST.apage = 0; var p = this.selectionStart; drawAssessments(); var x = $("#a_q"); x.focus(); try { x.setSelectionRange(p, p); } catch (e) {} };
+    [["a_st", "ast"], ["a_ty", "aty"], ["a_cl", "acl"], ["a_poc", "apoc"]].forEach(function (x) { $("#" + x[0]).onchange = function () { ST[x[1]] = this.value; ST.apage = 0; drawAssessments(); }; });
+    if ($("#pg_p")) { $("#pg_p").onclick = function () { ST.apage--; drawAssessments(); }; $("#pg_n").onclick = function () { ST.apage++; drawAssessments(); }; }
+    $("#a_add").onclick = function () { editAssessment(null); };
+    $$("tr.click").forEach(function (tr) { tr.onclick = function () { editAssessment(ASSESS.find(function (a) { return a.id == tr.dataset.id; })); }; });
+  }
+  function editAssessment(a) {
+    var cands = (CANDS || []).filter(function (c) { return !c.merged && (c.active || (a && c.id == a.cid)); });
+    var cv = a ? a.cand + " #" + a.cid : "", types = a && ATYPES.indexOf(a.type) < 0 ? ATYPES.concat([a.type]) : ATYPES;
+    var d = modal('<h3>' + (a ? "Edit assessment #" + a.id : "Add assessment") + '</h3><div class="g2">' +
+      '<div><label>Candidate</label><input id="as_c" list="dl_as_c" value="' + esc(cv) + '" placeholder="Type a name"><datalist id="dl_as_c">' + cands.map(function (c) { return '<option value="' + esc(c.name + " #" + c.id) + '">'; }).join("") + '</datalist></div>' +
+      '<div><label>Assessment type</label><select id="as_t">' + opts(types.map(function (t) { return [t, t]; }), a ? a.type : "Coding") + '</select></div>' +
+      '<div><label>Tech / Role</label><input id="as_r" value="' + esc(a ? a.tech : "") + '"></div>' +
+      '<div><label>Client</label><select id="as_cl">' + opts(LK.clients.map(function (x) { return [x.id, x.name]; }), a ? String(a.client || "") : "", "— none —") + '</select></div>' +
+      '<div><label>Status</label><select id="as_s">' + opts(ASTAT.map(function (s) { return [s, s]; }), a ? a.status : "Pending") + '</select></div>' +
+      '<div><label>Date</label><input type="date" id="as_d" value="' + esc(a ? String(a.date).slice(0, 10) : LK.today || C.listToday()) + '"></div></div>' +
+      (a && (a.files || []).length ? '<p class="muted">Files: ' + esc(a.files.join(", ")) + '</p>' : '') +
+      '<div class="row">' + (a ? '<button class="d" id="as_del"' + (a.linked ? ' disabled title="Linked to an interview"' : '') + '>Delete</button><span class="grow"></span>' : '') + '<button data-close>Cancel</button><button class="p" id="as_save">' + (a ? "Save changes" : "Add assessment") + '</button></div>', "mid");
+    $("#as_save", d).onclick = function () {
+      var t = $("#as_c", d).value.trim(), id = (/#(\d+)\s*$/.exec(t) || [])[1];
+      if (!id) { var hit = cands.filter(function (c) { return C.nm(c.name) === C.nm(t); }); if (hit.length === 1) id = hit[0].id; }
+      if (!id) return toast("Choose the candidate from the list");
+      var p = { candidate_id: String(id), type: $("#as_t", d).value, tech_role: $("#as_r", d).value.trim(), client_id: $("#as_cl", d).value, status: $("#as_s", d).value, assessment_date: $("#as_d", d).value };
+      if (!p.tech_role) return toast("Enter the Tech / Role");
+      busy(this, rpc("co_save_assessment", { p_id: a ? a.id : null, p: p })).then(function () { d.close(); toast(a ? "Saved" : "Assessment added"); pgAssessments(); }).catch(function (e) { toast(e.message); });
+    };
+    if (a) $("#as_del", d).onclick = function () {
+      if (!confirm("Delete this assessment of " + a.cand + "?")) return;
+      busy(this, rpc("co_delete_assessment", { p_id: a.id })).then(function () { d.close(); toast("Deleted"); pgAssessments(); }).catch(function (e) { toast(e.message); });
+    };
+  }
+
+  var ENT = { assessments: "Assessment", candidates: "Candidate", interviews: "Interview", closers: "Closure", incentives: "Incentive" };
   var FIELD = { name: "name", location: "country", phone: "phone", email: "email", technical_poc_id: "Technical POC", marketing_poc: "Marketing POC", recruiter_poc_id: "Recruiter POC", active: "active",
     tool_drive: "Tool Drive", tool_drive_member_id: "Tool Drive person", interview_status: "status", interview_date: "date", interview_time: "time", round: "round", client_id: "client",
-    recipient_name: "person", amount: "amount", event_date: "date", status: "status", candidate_id: "candidate", placement_status: "placement", backfilled: "backfilled", merged_into: "merged into" };
+    recipient_name: "person", amount: "amount", event_date: "date", status: "status", candidate_id: "candidate", placement_status: "placement", backfilled: "backfilled", merged_into: "merged into",
+    experience: "experience", assigned_domains: "domains", date_of_joining: "date of joining", first_client_name: "first client", first_client_sector: "first client sector",
+    second_client_name: "second client", second_client_sector: "second client sector", visa_type: "visa", visa_start_date: "visa start", visa_end_date: "visa end" };
   function fmtVal(k, v) {
     if (v == null || v === "") return "—";
     if (k === "technical_poc_id" || k === "tool_drive_member_id" || k === "recipient_member_id" || k === "recruiter_poc_id") return memberName(v) || "#" + v;

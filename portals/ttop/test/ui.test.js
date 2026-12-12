@@ -7,7 +7,8 @@ test('Interviews: Show all 1st rounds stays; the rest is in More ▾; no Add Int
   const m = /return `<div class="top"><h2>Interviews<\/h2><div class="row">(.*?)<\/div><\/div>\$\{i1note\(\)\}/.exec(html);
   assert.ok(m, 'Interviews header');
   assert.doesNotMatch(m[1], /Add Interview/); assert.match(m[1], /i1btn\(\)/);
-  ['Tool Drive list', 'Check against group list', 'End-of-day message', 'Find duplicates', 'Export CSV / Excel'].forEach(x => assert.ok(m[1].includes("['" + x + "'"), x));
+  ['Tool Drive list', 'Check against group list', 'End-of-day message', 'Export CSV / Excel'].forEach(x => assert.ok(m[1].includes("['" + x + "'"), x));
+  assert.ok(!m[1].includes('Find duplicates'));                                  // duplicates are merged in the Coordinator portal
   assert.match(html, /role="menu"/); assert.match(html, /role="menuitem"/);
 });
 

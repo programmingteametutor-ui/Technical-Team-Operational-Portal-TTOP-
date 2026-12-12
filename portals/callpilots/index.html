@@ -1012,7 +1012,7 @@ var CORE = (function () {
       (c.status === "Completed" ? (c.feedback ? '<button class="sm" data-a="copy_feedback" data-id="' + c.id + '">📋 Copy feedback</button>' : '')
         : '<button class="sm" data-a="feedback" data-id="' + c.id + '">Add feedback</button>') +   // Completed: the feedback was given when it was marked
       (ME.isAdmin || c.myPart === "Tool Drive" ? '<button class="sm" data-a="edit" data-id="' + c.id + '">✎ Edit</button>' : '') +
-      (ME.isAdmin ? '<button class="sm d" data-a="delete" data-id="' + c.id + '">Delete</button>' : '') + '</div></div>';
+      '</div></div>';
   }
   /* "Check this import": same check as the TTOP interview card. Everyone sees it with the suggested
      names; admins and the call's Tool Drive can answer (the answer is the same in TTOP). */
@@ -1025,7 +1025,7 @@ var CORE = (function () {
     var mean = function (list, act) {
       return list.length ? ' Did you mean ' + (can ? list.map(function (n) { return b('Use ' + esc(n), act, n); }).join(" ") : '<b>' + list.map(esc).join('</b> / <b>') + '</b>?') : '';
     };
-    if (k.newCandidate) it.push('<div>New candidate <b>' + esc(c.candidate) + '</b>, added with the name only.' + mean(C.candSuggest(c.candidate, s.cands), "cand") + '</div>');
+    if (k.newCandidate) it.push('<div>New candidate <b>' + esc(c.candidate) + '</b>, added with the name only. Add the details (or merge) in the Coordinator portal.</div>');
     if (k.newClient) it.push('<div>New client <b>' + esc(c.client) + '</b>.' + mean(C.clientSuggest(c.client, s.clients), "client") + '</div>');
     if (k.newRole || k.role) it.push(k.role && C.nm(k.role) !== C.nm(c.role || "")
       ? '<div>Role <b>' + esc(c.role || "") + '</b> looks like <b>' + esc(k.role) + '</b>. ' + b('Use ' + esc(k.role), "role", k.role) + '</div>'
@@ -1180,7 +1180,6 @@ var CORE = (function () {
     if (action === "complete" && c) return feedbackForm(c, "complete");
     if (action === "copy_feedback") return c && copyFeedback(c);
     if (action === "edit") return editCall(c);
-    if (action === "delete") return deleteCall(c);
     var L = { complete: ["Mark as Completed", "Feedback (optional)", false], cancel: ["Mark as Cancelled", "Reason (optional)", false],
       reschedule: ["Mark as Rescheduled", "New date / time or reason (optional)", false],
       request_reschedule: ["Request a reschedule", "New date / time or reason", true], clear_reschedule: ["Clear the reschedule request", "", false],
@@ -1203,7 +1202,7 @@ var CORE = (function () {
 
   /* Edit a call. Admin: everything (candidate, client, Tool Drive, Call Support too).
      Handler: their own calls (role, status, notes, feedback). Date, time, duration, round and type are
-     fixed for everyone: they come from the interview list (change them in TTOP). */
+     fixed for everyone: they come from the interview list (change them in the Coordinator portal). */
   var TYPES = ["Recruiter","Technical","Hiring Manager","Leadership","Director","Coding","System Design","Assessment","Presentation","Cultural Fit","Onsite"];
   var ROUNDS = ["Round 1","Round 2","Round 3","Round 4","Round 5","Final","Loop"];
   var STATUSES = ["Scheduled","Completed","Cancelled","Date Pending"];
@@ -1215,12 +1214,12 @@ var CORE = (function () {
         return '<select id="' + id + '"><option value="">' + label + '</option>' + mem.map(function (m) {
           return '<option value="' + m.id + '"' + (String(m.id) === String(v) ? " selected" : "") + '>' + esc(m.name) + (m.team ? " · " + esc(m.team) : "") + '</option>'; }).join("") + '</select>';
       };
-      var fx = ' disabled title="Fixed from the interview list. Change it in TTOP if it is wrong."';   // Date, Time, Duration, Round, Type: fixed for everyone
+      var fx = ' disabled title="Fixed from the interview list. Change it in the Coordinator portal if it is wrong."';   // Date, Time, Duration, Round, Type: fixed for everyone
       var rounds = ROUNDS.indexOf(c.round) >= 0 ? ROUNDS : ROUNDS.concat([c.round]);
       var sts = STATUSES.indexOf(c.status) >= 0 ? STATUSES : [c.status].concat(STATUSES);
       var d = document.createElement("dialog"); d.className = "wide";
       d.innerHTML = '<h3>Edit call</h3><p class="muted" style="margin:0">' + esc(c.candidate + " · " + c.client + " · " + c.round) + '</p>' +
-        (ME.isAdmin ? '<div class="g2"><div><label for="e_cand">Candidate</label><input id="e_cand" maxlength="120" value="' + esc(c.candidate) + '"></div>' +
+        (ME.isAdmin ? '<div class="g2"><div><label for="e_cand">Candidate</label><input id="e_cand" value="' + esc(c.candidate) + '" disabled title="Fixed here. Change it in the Coordinator portal."></div>' +
           '<div><label for="e_client">Client</label><input id="e_client" maxlength="120" value="' + esc(c.client) + '"></div></div>' : '') +
         '<div class="g2"><div><label for="e_date">Date</label><input type="date" id="e_date" value="' + esc(c.date || "") + '"' + fx + '></div>' +
         '<div><label for="e_time">Time (IST)</label><input type="time" id="e_time" value="' + esc(c.time || "") + '"' + fx + '></div>' +
@@ -1245,7 +1244,7 @@ var CORE = (function () {
         put("status", v("e_status"), c.status);
         put("role", v("e_role"), c.role); put("notes", v("e_notes"), c.notes); put("feedback", d.querySelector("#e_fb").value.replace(/\s+$/, ""), c.feedback);
         if (ME.isAdmin) {
-          put("candidate", v("e_cand"), c.candidate); put("client", v("e_client"), c.client);
+          put("client", v("e_client"), c.client);   // the candidate and round are fixed here (Coordinator portal)
           put("toolDriveMemberId", v("e_td"), c.toolDriveMemberId); put("support1", v("e_s1"), c.support1); put("support2", v("e_s2"), c.support2);
         }
         if (!Object.keys(f).length) { close(); return; }
@@ -1261,22 +1260,6 @@ var CORE = (function () {
           .catch(function (e) { b.disabled = false; d.querySelector("#d_e").textContent = e.message; });
       };
     }).catch(guard(fail));
-  }
-  function deleteCall(c) {
-    if (!c) return;
-    var d = document.createElement("dialog");
-    d.innerHTML = '<h3>Delete this call?</h3><p style="margin:0"><b>' + esc(c.candidate) + '</b> · ' + esc(c.client) + ' · ' + esc(c.round) + '<br><span class="muted">' + esc(c.date || "No date") + ' · ' + C.time12(c.time) + ' · ' + esc(c.status) + '</span></p>' +
-      '<p class="muted" style="font-size:13px">The interview is removed from TTOP and Call Pilots. Unpaid incentives of this call are removed too. This cannot be undone (the activity log keeps a record).</p>' +
-      '<label for="d_n">Reason (optional)</label><input id="d_n" maxlength="200"><p class="err" id="d_e"></p>' +
-      '<div class="row"><button id="d_c">Keep it</button><button class="d" id="d_s">Delete call</button></div>';
-    document.body.appendChild(d); d.showModal();
-    var close = function () { d.close(); d.remove(); };
-    d.querySelector("#d_c").onclick = close;
-    d.querySelector("#d_s").onclick = function () {
-      var b = this; b.disabled = true;
-      rpc("cp_delete_call", { p_id: c.id, p_reason: d.querySelector("#d_n").value.trim() || null }).then(function () { close(); toast("Call deleted"); pCalls(); })
-        .catch(function (e) { b.disabled = false; d.querySelector("#d_e").textContent = e.message; });
-    };
   }
 
   /* ---------------- 4. Assign Interviews (admin) ----------------

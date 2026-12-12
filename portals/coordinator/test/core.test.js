@@ -323,3 +323,52 @@ test('list day (2026-12-12): the same call already in TTOP that day is updated, 
   assert.equal((sql.match(/where u <> 'off_list'/g) || []).length, 2);               // named again: the off_list flag goes
   assert.equal((sql.match(/not \('off_list' = any\(coalesce\(x\.co_flags, '\{\}'::text\[\]\)\)\)/g) || []).length, 2);   // Date Pending list and alerts
 });
+
+/* ---------- 2026-12-12: candidates from Excel, Assessments page (adding and updating only here) ---------- */
+test('Excel candidates: TTOP sheet columns, POCs matched, dates read, repeats and blanks left out', () => {
+  const members = [{ id: 1, name: 'Gopi Krishna', poc: true }, { id: 2, name: 'Hari Rec', team: 'HYD' }, { id: 3, name: 'Not Poc' }];
+  const r = CORE.candRows([
+    { 'Candidate Name': 'JANE DOE', 'Email ID': 'Jane@Example.com', 'Phone Number': '+1 555 123 4567', Location: 'United States', Experience: '3.0', 'Assigned To': 'Kranthi', 'Technical POC': 'gopi', 'Recruiter POC': 'Hari Rec', 'Active Status': 'Inactive', 'Date of Joining': '7/18/2026', 'Visa End Date': 'N/A', 'Priority Student': 'Yes' },
+    { 'Candidate Name': 'Doe Jane', 'Email ID': '' },                      // same name, any word order: repeated
+    { 'Candidate Name': 'Sam Roe', 'Technical POC': 'Not Poc', 'Date of Joining': 'soon' },
+    { 'Candidate Name': '', 'Email ID': 'x@y.com' },
+    { 'Candidate Name': '', 'Email ID': '' }], members, members.filter(m => m.team));
+  assert.equal(r.rows.length, 4);                                            // the empty row is dropped
+  assert.deepEqual(r.rows[0].send, { name: 'Jane Doe', email: 'jane@example.com', phone: '+1 555 123 4567', location: 'United States', experience: '3',
+    marketing_poc: 'Kranthi', date_of_joining: '2026-07-18', active: 'false', technical_poc_id: '1', recruiter_poc_id: '2' });
+  assert.match(r.rows[1].skip, /Repeated in the file \(row 2\)/);
+  assert.deepEqual(r.rows[2].send, { name: 'Sam Roe' });
+  assert.equal(r.rows[2].notes.length, 2);                                   // a POC who is not a Technical POC, a date that is not a date
+  assert.equal(r.rows[3].skip, 'No name');
+  assert.match(CORE.candRows([{ Email: 'a@b.c' }], [], []).error, /Candidate Name/);
+  assert.equal(CORE.xlDate('2026-03-04'), '2026-03-04'); assert.equal(CORE.xlDate('18/7/26'), '2026-07-18'); assert.equal(CORE.xlDate('46000'), '2025-12-09');
+});
+test('Excel import and Assessments: preview first, never a duplicate, Coordinator access only', () => {
+  const sql = fs.readFileSync(path.join(MIG, '20261209000015_coordinator_import_assessments.sql'), 'utf8');
+  const fn = n => { const i = sql.indexOf('function public.' + n + '('); assert.ok(i >= 0, n); return sql.slice(i, sql.indexOf('end $$', i)); };
+  const imp = fn('co_import_candidates');
+  assert.match(imp, /perform public\.co_require\(\)/);
+  assert.match(imp, /lower\(btrim\(m\.email\)\) = lower\(v ->> 'email'\)/);                   // the same person: email,
+  assert.match(imp, /public\.phone_key\(m\.phone\) = public\.phone_key\(v ->> 'phone'\)/);       // phone
+  assert.match(imp, /public\.name_key\(m\.name\) = public\.name_key\(nm\)/);                     // or name (any word order)
+  assert.match(imp, /Fits more than one candidate/);                                             // never guessed
+  assert.match(imp, /if k <> 'name' and v \? k/);                                                // the name of a record is never changed
+  assert.match(imp, /if not p_dry then/);                                                        // the preview saves nothing
+  assert.match(fn('co_save_assessment'), /This assessment is already in the portal/);
+  assert.match(fn('co_delete_assessment'), /is linked to this assessment/);
+  assert.match(html, /<button id="c_imp">⬆ Import Excel<\/button>/);
+  assert.match(html, /\["assessments", "📝", "Assessments"\]/);
+  assert.match(html, /rpc\("co_import_candidates", \{ p_rows: send\.map\(function \(r\) \{ return r\.send; \}\), p_dry: true \}\)/);
+  assert.match(html, /r\.on = \(r\.res\.act === "update"\) \|\| \(r\.res\.act === "add" && !\(r\.res\.probable \|\| \[\]\)\.length\)/);  // a maybe-duplicate is not added unless ticked
+});
+test('TTOP and Call Pilots: no adding or editing of candidates and assessments; interviews keep their candidate and round', () => {
+  const ttop = fs.readFileSync(path.join(__dirname, '..', '..', 'ttop', 'index.html'), 'utf8');
+  const cp = fs.readFileSync(path.join(__dirname, '..', '..', 'callpilots', 'index.html'), 'utf8');
+  ['+ Add Candidate', 'Edit candidate', 'Import from Excel', '+ Add Assessment', 'Import (Text / Excel)', 'Assign to me', 'Merge with…', 'Upload file', 'Delete selected', "['Find duplicates'"].forEach(x => assert.ok(!ttop.includes(x), x));
+  assert.match(ttop, /<select id="e_round" disabled/);                                          // round fixed in Edit interview
+  assert.ok(!/onclick="idl\(/.test(ttop));                                                       // no Delete interview
+  assert.match(ttop, /const CO_ONLY=\['candidates','assessments','interviews'\]/);              // left out of "Upload Excel to database"
+  assert.ok(!cp.includes('data-a="delete"') && !cp.includes('put("candidate"'));
+  assert.match(ttop, /\['sync','Doc Sync',1\]/);                                                 // the Doc sync page for admins
+  assert.match(ttop, /fetch\('\/api\/sync-doc'\+\(dry\?'\?dry=1':''\)/);
+});
