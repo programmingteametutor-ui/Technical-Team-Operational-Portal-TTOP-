@@ -71,6 +71,11 @@ function readBody(req) {
   });
 }
 async function readJson(req) { const t = await readBody(req); return t ? JSON.parse(t) : {}; }
+function assetLinks(env) {
+  const pkg = String(env.ANDROID_PACKAGE || "").trim(), fp = String(env.ANDROID_SHA256 || "").split(",").map(s => s.trim().toUpperCase()).filter(s => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(s));
+  if (!pkg || !fp.length) return [];
+  return [{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: pkg, sha256_cert_fingerprints: fp } }];
+}
 function sendJson(res, code, obj) { const s = JSON.stringify(obj); res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(s); }
 function sendHtml(res, code, html) { res.writeHead(code, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }); res.end(html); }
 function redirect(res, to, code) { res.writeHead(code || 302, { Location: to, "Cache-Control": "no-store" }); res.end(); }
@@ -204,6 +209,9 @@ async function handle(req, res) {
   const q = req.url.includes("?") ? "?" + req.url.split("?").slice(1).join("?") : "";
   try {
     if (p === "/healthz") return sendJson(res, 200, { ok: true });
+    // Android app (Trusted Web Activity): proves the APK belongs to this site, so it opens full screen.
+    // ANDROID_PACKAGE = the app's package id, ANDROID_SHA256 = its signing key fingerprint(s), comma separated.
+    if (p === "/.well-known/assetlinks.json") return sendJson(res, 200, assetLinks(process.env));
     if (p === "/" && req.method === "GET") return sendHtml(res, 200, fs.readFileSync(path.join(ROOT, "public", "app.html"), "utf8"));
     let m = /^\/app\/api\/([\w-]+)$/.exec(p);
     if (m) return await appApi(req, res, m[1]);
@@ -260,4 +268,4 @@ async function vercelHandler(req, res) {
   return handle(req, res);
 }
 
-module.exports = { server, main, ready, handle, vercelHandler, get auth() { return auth; } };
+module.exports = { server, main, assetLinks, ready, handle, vercelHandler, get auth() { return auth; } };

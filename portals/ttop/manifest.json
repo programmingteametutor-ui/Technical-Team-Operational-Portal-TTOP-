@@ -3,7 +3,7 @@
   "short_name": "TTOP",
   "description": "Technical Team Operational Portal: interviews, candidates, technical calls and alerts.",
   "id": "/",
-  "start_url": "/",
+  "start_url": "/ttop/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#4F46E5",

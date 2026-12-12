@@ -5,3 +5,10 @@ data/
 
 # real interview lists (candidate names) stay on this machine
 portals/callpilots/test/samples/
+
+# Android app signing key (docs/ANDROID_APP.md): never commit
+*.keystore
+*.jks
+signing-key-info.txt
+*.apk
+*.aab

@@ -246,3 +246,15 @@ test('TTOP Assign Calls (2026-12-13): admin page, other-team Tool Drive fixed an
   const m = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261213000002_team_whatsapp_name.sql'), 'utf8');
   assert.match(m, /add column if not exists whatsapp_name text/);
 });
+
+test('Android app (2026-12-13): starts at TTOP; /.well-known/assetlinks.json from ANDROID_PACKAGE + ANDROID_SHA256', () => {
+  const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'portals', 'ttop', 'manifest.json'), 'utf8'));
+  assert.equal(man.start_url, '/ttop/'); assert.equal(man.scope, '/');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server', 'index.js'), 'utf8');
+  assert.ok(src.indexOf('/.well-known/assetlinks.json') < src.indexOf('pageGate(req, res, "callpilots")'));   // public, before any sign-in gate
+  const { assetLinks } = require('../server/index.js');
+  assert.deepEqual(assetLinks({}), []);
+  const fp = Array.from({ length: 32 }, (_, i) => (i + 10).toString(16).toUpperCase().padStart(2, '0')).join(':');
+  const r = assetLinks({ ANDROID_PACKAGE: 'app.example.portal', ANDROID_SHA256: fp.toLowerCase() + ', not-a-key' });
+  assert.deepEqual(r, [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: 'app.example.portal', sha256_cert_fingerprints: [fp] } }]);
+});
