@@ -1017,7 +1017,7 @@ dSel=()=>{document.querySelectorAll('[data-open].sel').forEach(e=>e.classList.re
 dNav=d=>{const i=dPos();if(i<0)return;const j=i+d;if(j<0||j>=DL.length)return;if(DIRTY&&!confirm('Discard the changes you have made?'))return;runO(DL[j])},
 dCopy=()=>{const u=location.href;(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Link copied. Anyone signed in to the portal can open it.')).catch(()=>prompt('Copy this link',u))},
 dOpen=el=>{if(!el.closest('.mod')){const m=$('#mn')||document;DL=[...new Set([...m.querySelectorAll('[data-open]')].map(e=>e.dataset.open))]}runO(el.dataset.open)},
-openHash=()=>{const m=/^#([ica])(\d+)$/.exec(location.hash||'');if(!m||!me)return;const n=+m[2];DL=[];
+openHash=()=>{if(location.hash=='#prep'&&me){prepO();return}const m=/^#([ica])(\d+)$/.exec(location.hash||'');if(!m||!me)return;const n=+m[2];DL=[];
  if(m[1]=='i'&&I.concat(OT).some(x=>x.id==n))vi(n);else if(m[1]=='c'){const c=C.find(x=>x.id==n);if(c)showC(c)}else if(m[1]=='a'&&A.some(x=>x.id=='A'+n))va('A'+n)};
 document.addEventListener('click',e=>{const t=e.target;if(!t.closest||t.closest('button,a,input,select,textarea,label,summary,option,[contenteditable],.bkc'))return;const el=t.closest('[data-open]');if(!el)return;const sl=window.getSelection&&String(getSelection());if(sl&&sl.length>2)return;dOpen(el)});
 document.addEventListener('keydown',e=>{const t=e.target,typing=/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable;
@@ -1609,6 +1609,18 @@ function almShow(d){ALM.d=d;clearInterval(ALM.t);ALM.prev=document.activeElement
 function almClose(tok){if(tok&&ALM.d&&ALM.d.tok&&ALM.d.tok!=tok)return;clearInterval(ALM.t);ALM.t=null;const el=$('#alm');if(el)el.classList.remove('open');if(ALM.prev&&ALM.prev.focus)try{ALM.prev.focus()}catch(e){}ALM.d=null}
 async function almAct(a){const d=ALM.d;almClose();if(!d)return;if(d.tok)try{await fetch('/api/push-alerts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ack:d.tok,action:a=='snooze'?'snooze':'ack'})})}catch(e){}
  if(a=='open'&&d.url){try{const u=new URL(d.url,location.origin);if(u.hash){location.hash=u.hash;openHash()}}catch(e){}}toast(a=='snooze'?'Snoozed for 5 minutes':'Alarm stopped')}
+/* Candidate preparation (2026-12-13): the phone alert opens /ttop/#prep. A card per upcoming technical call of my
+   candidates whose prep is not Done, with the prep status to change right there. */
+let PRP=[];
+const prepL=()=>{const m=myT();if(!m)return[];const mine=new Set(C.filter(c=>nm(c.poc)==nm(m.name)).map(c=>nm(c.name)));
+ return I.filter(i=>i.status=='Scheduled'&&isTech(i)&&i.prep!='Done'&&i.date&&i.date>=TODAY&&mine.has(nm(i.cand))).sort(CORE.byDate)},
+prepO=()=>{PRP=prepL().map(i=>i.id);prepDraw()},
+prepDraw=()=>{const L=PRP.map(id=>I.find(x=>x.id==id)).filter(Boolean),left=L.filter(i=>i.prep!='Done').length;
+ mdl(`<h3>📋 Candidate preparation</h3><p class="mu">${L.length?`Your candidates&#39; upcoming technical calls. Change the prep status here: Pending is reminded every 12 hours, In Progress every 6 hours, Done stops the reminders.${left?'':' <b>All done ✓</b>'}`:'No upcoming technical calls of your candidates need preparation. ✓'}</p>
+ <div class="prc">${L.map(i=>`<div class="card prcd"><div><b>${esc(i.cand)}</b> · ${esc(i.client)} · ${esc(i.round)}</div><div class="mu">${fD(i.date)} · ${tm(i.time)}${parseInt(i.dur)?' · '+parseInt(i.dur)+' min':''}${i.role?' · '+esc(i.role):''}</div>
+ <div class="row" role="group" aria-label="Prep status of ${esc(i.cand)}">${['Pending','In Progress','Done'].map(p=>`<button type="button" class="${i.prep==p?'p':''}" aria-pressed="${i.prep==p}" onclick="prepPick(${i.id},'${p}')">${p=='Done'?'✓ ':''}${p}</button>`).join('')}</div></div>`).join('')}</div>
+ <div class="row"><button onclick="cm_()">Close</button></div>`)},
+prepPick=(id,p)=>{const i=I.find(x=>x.id==id);if(!i||i.prep==p)return;prepSet(id,p);prepDraw()};
 function pwaO(){mdl(`<h3>Phone app &amp; alerts</h3>${pwaCard()}<div class="row"><button onclick="cm_()">Close</button></div>`)}
 {const _my=P.my;P.my=()=>_my()+pwaCard()}
 const pwaPhone=()=>/android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);

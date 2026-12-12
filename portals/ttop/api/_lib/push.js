@@ -82,6 +82,68 @@ function due({ now, interviews, cands, team, profiles, reminders }) {
   return out;
 }
 
+// ---- candidate preparation (2026-12-13) ----
+// For each Technical POC, their candidates' upcoming technical calls (Scheduled, not started yet):
+//   prep Pending      -> due now, then every 12 hours while it stays Pending
+//   prep In Progress  -> due 6 hours after the change (prep_changed_at), then every 6 hours
+//   prep Done         -> nothing
+// One notification per POC for all their calls that are due; push_sends keeps one row per call and status
+// (kind 'prep', ref '<interview id>|<status>'). Pure: returns [{user, calls:[{i, cand, st}]}]
+const PREP_GAP = { Pending: 12 * 3600e3, 'In Progress': 6 * 3600e3 };
+function prepDue({ now, interviews, cands, team, profiles, sends }) {
+  const uidByEmail = {}, memberById = {}, candById = {}, S = new Map((sends || []).map(x => [x.ref + '|' + x.user_id, x])), by = new Map();
+  profiles.forEach(p => { if (p.approved && !p.removed && p.email) uidByEmail[String(p.email).toLowerCase()] = p.id });
+  team.forEach(t => { memberById[t.id] = t });
+  cands.forEach(c => { candById[c.id] = c });
+  interviews.forEach(i => {
+    const gap = PREP_GAP[i.prep_status];
+    if (!gap || i.interview_status != 'Scheduled' || !isTech(i)) return;
+    if (!(startMs(i.interview_date, i.interview_time) > now)) return;
+    const c = candById[i.candidate_id] || {}, m = memberById[c.technical_poc_id], u = m && m.email ? uidByEmail[String(m.email).toLowerCase()] : null;
+    if (!u) return;
+    const ref = i.id + '|' + i.prep_status, last = S.get(ref + '|' + u), lastAt = last ? Date.parse(last.last_at) : NaN;
+    // Pending: right away, then every 12 h. In Progress: 6 h after the change, then every 6 h.
+    const base = i.prep_status == 'Pending' ? lastAt : Math.max(Date.parse(i.prep_changed_at) || now, Number.isNaN(lastAt) ? 0 : lastAt);
+    if (!Number.isNaN(base) && now - base < gap) return;
+    if (!by.has(u)) by.set(u, []);
+    by.get(u).push({ i, cand: c.name || '', st: i.prep_status, ref, n: last ? (+last.n || 0) + 1 : 1 });
+  });
+  return [...by].map(([user, calls]) => ({ user, calls: calls.sort((a, b) => startMs(a.i.interview_date, a.i.interview_time) - startMs(b.i.interview_date, b.i.interview_time)) }));
+}
+const dShort = d => { const x = new Date(d + 'T00:00:00Z'); return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][x.getUTCDay()] + ' ' + x.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][x.getUTCMonth()] };
+function prepPayload(calls) {
+  const p = calls.filter(x => x.st == 'Pending'), q = calls.filter(x => x.st != 'Pending');
+  const line = x => `${x.cand} · ${x.i.client || ''} · ${x.i.round} · ${dShort(x.i.interview_date)} ${tm12(x.i.interview_time)}`;
+  const L = [...p.map(x => '▶ Start preparing: ' + line(x)), ...q.map(x => '✔ Check the preparation: ' + line(x))];
+  const title = p.length && q.length ? `📋 ${calls.length} candidates: interview preparation` : p.length ? (p.length == 1 ? '📋 Your candidate has an interview: start preparing' : `📋 ${p.length} candidates have interviews: start preparing`)
+    : (q.length == 1 ? '📋 Check your candidate\'s preparation' : `📋 Check the preparation of ${q.length} candidates`);
+  return { title, body: L.slice(0, 4).join('\n') + (L.length > 4 ? `\n+${L.length - 4} more` : ''), tag: 'prep', url: '/ttop/#prep', requireInteraction: true, vibrate: [200, 100, 200] };
+}
+async function runPrep(D) {
+  const now = D.now(), from = istDate(now - 864e5);
+  const interviews = await D.sbAll('interviews', 'id,candidate_id,interview_date,interview_time,round,is_technical,interview_status,prep_status,prep_changed_at,client:clients(name)',
+    `interview_date=gte.${from}&interview_status=eq.Scheduled&prep_status=in.(Pending,%22In%20Progress%22)`);
+  interviews.forEach(i => { i.client = i.client && i.client.name || '' });
+  if (!interviews.length) return { prep: 0 };
+  const cids = [...new Set(interviews.map(i => i.candidate_id))];
+  const cands = [];
+  for (let k = 0; k < cids.length; k += 200) cands.push(...(await D.sb(`candidates?select=id,name,technical_poc_id&id=${inList(cids.slice(k, k + 200))}`) || []));
+  const team = await D.sbAll('team_members', 'id,name,email,is_technical_poc');
+  const profiles = await D.sbAll('profiles', 'id,email,approved,removed');
+  const sends = await D.sb(`push_sends?select=ref,user_id,n,last_at&kind=eq.prep&last_at=gte.${encodeURIComponent(new Date(now - 2 * 864e5).toISOString())}`) || [];
+  const list = prepDue({ now, interviews, cands, team, profiles, sends });
+  if (!list.length) return { prep: 0 };
+  const subs = await D.sb(`push_subscriptions?select=id,user_id,endpoint,p256dh,auth&user_id=${inList(list.map(x => x.user))}`) || [];
+  const dead = new Set(); let sent = 0;
+  for (const x of list) {
+    // record first, so a half-failed run never sends the same reminder again before its time
+    try { await D.sb('push_sends?on_conflict=kind,ref,user_id', { method: 'POST', body: x.calls.map(c => ({ kind: 'prep', ref: c.ref, user_id: x.user, n: c.n, last_at: new Date(now).toISOString() })), prefer: 'resolution=merge-duplicates,return=minimal' }) } catch (e) { continue }
+    sent += await deliver(D, subs.filter(s => s.user_id == x.user), prepPayload(x.calls), dead);
+  }
+  if (dead.size) await D.sb(`push_subscriptions?id=${inList([...dead])}`, { method: 'DELETE' }).catch(() => {});
+  return { prep: list.length, prepSent: sent };
+}
+
 // Pure: for one alarm and one user, send now? (state = push_sends row, ack = push_ack row)
 function shouldSend(a, state, ack, now) {
   if (ack && ack.action == 'ack') return false;
@@ -109,7 +171,14 @@ async function deliver(D, subs, payload, dead) {
 const inList = ids => 'in.(' + ids.map(encodeURIComponent).join(',') + ')';
 const key3 = (k, r, u) => k + '|' + r + '|' + u;
 
+// every run: the call alarms and reminders, then the preparation alerts (one failing never stops the other)
 async function runAlerts(D) {
+  const a = await runCallAlarms(D);
+  let p; try { p = await runPrep(D) } catch (e) { console.error('push-alerts prep', e && e.message || e); p = { prepError: String(e && e.message || e) } }
+  let q; try { q = await require('./notify').run(D, module.exports) } catch (e) { console.error('push-alerts notify', e && e.message || e); q = { notifyError: String(e && e.message || e) } }
+  return { ...a, ...p, ...q };
+}
+async function runCallAlarms(D) {
   const now = D.now(), yday = istDate(now - 864e5), tmr = istDate(now + 864e5), secret = process.env.CRON_SECRET || '';
   const interviews = await D.sbAll('interviews', 'id,candidate_id,interview_date,interview_time,round,is_technical,interview_status,tool_drive,client:clients(name)',
     `interview_date=gte.${yday}&interview_date=lte.${tmr}&interview_status=eq.Scheduled`);
@@ -157,7 +226,10 @@ async function sessionUser(tok, D) {
   if (tok.length < 20) return null;
   const u = await D.sbUser(tok).catch(() => null); if (!u) return null;
   const p = ((await D.sb(`profiles?id=eq.${encodeURIComponent(u.id)}&select=approved,removed`)) || [])[0];
-  return p && p.approved && !p.removed ? u.id : null;
+  if (p) return p.approved && !p.removed ? u.id : null;
+  // a Call Pilots user (no TTOP profile) who turned alerts on there: may send a test to their own devices
+  const s = await D.sb(`push_subscriptions?user_id=eq.${encodeURIComponent(u.id)}&select=id&limit=1`).catch(() => []);
+  return s && s.length ? u.id : null;
 }
 const bodyOf = req => req.body && typeof req.body == 'object' ? req.body : (() => { try { return JSON.parse(req.body || '{}') } catch (e) { return {} } })();
 
@@ -194,4 +266,4 @@ const http = async (req, res, D) => {
   catch (e) { const st = e.status || 500; if (st >= 500 && st != 503) console.error('push-alerts', e.message || e); res.status(st).json({ ok: false, error: st == 500 ? 'Server error' : e.message }) }
 };
 
-module.exports = { http, handle, due, shouldSend, startMs, tdIs, sign, verify, vapid, MAX_SENDS };
+module.exports = { http, handle, due, prepDue, prepPayload, runPrep, deliver, inList, shouldSend, startMs, tdIs, sign, verify, vapid, MAX_SENDS };

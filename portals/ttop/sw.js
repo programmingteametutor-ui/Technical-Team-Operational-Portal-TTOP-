@@ -30,7 +30,7 @@ self.addEventListener('push', e => {
     body: d.body || '', tag: d.tag || 'ttop', renotify: true, icon: '/icons/icon-192.png', badge: '/icons/maskable-192.png',
     vibrate: d.vibrate || [120, 60, 120], requireInteraction: !!d.requireInteraction, data: { url: d.url || '/', tok: d.tok || '', alarm: !!d.alarm },
   };
-  if (d.alarm && Array.isArray(d.actions)) opt.actions = d.actions.slice(0, 2);
+  if (Array.isArray(d.actions)) opt.actions = d.actions.slice(0, 2);   // alarms: Got it / Snooze; assessment alerts: ✓ Done
   e.waitUntil(Promise.all([
     self.registration.showNotification(d.title || 'TTOP Portal', opt),
     d.alarm ? self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(L => L.forEach(c => c.postMessage({ type: 'ttop-alarm', title: d.title || 'TTOP Portal', body: d.body || '', url: d.url || '/', tok: d.tok || '', tag: d.tag || '' }))) : null,
@@ -48,7 +48,8 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil((async () => {
     if (d.alarm) await ackSend(d.tok, 'ack');          // opening the alarm counts as Got it
     const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const c = list.find(x => x.url.startsWith(self.location.origin));
+    // reuse a window already on that page (a /ttop/ alert never takes over the home page or another portal)
+    const want = new URL(url).pathname, c = list.find(x => x.url.startsWith(self.location.origin) && (want == '/' || new URL(x.url).pathname.startsWith(want)));
     if (c) { await c.focus(); c.postMessage({ type: 'ttop-open', url }); return }
     return self.clients.openWindow(url);
   })());

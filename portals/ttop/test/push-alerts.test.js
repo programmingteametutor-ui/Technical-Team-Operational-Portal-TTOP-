@@ -149,3 +149,60 @@ test('401 / 503 / test alert and test alarm for a signed-in user', async () => {
   const a = deps(); await P.handle(req('tok-user-0123456789abcdef', { test: 'alarm' }), a.D);
   assert.ok(a.sentTo.every(x => x[1].alarm && x[1].requireInteraction && P.verify(SECRET, x[1].tok, NOW)));
 });
+
+/* ---------- 2026-12-13: candidate preparation alerts ---------- */
+test('prepDue: Pending now and every 12 h, In Progress 6 h after the change and every 6 h, Done / past / not technical never', () => {
+  const H = 3600e3, ago = h => new Date(NOW - h * H).toISOString();
+  const tmr = { interview_date: '2026-11-21', interview_time: '18:00:00' };
+  const p1 = iv({ ...tmr, prep_status: 'Pending', prep_changed_at: ago(1) }),                    // Kishore's candidate
+    p2 = iv({ ...tmr, candidate_id: 8, prep_status: 'In Progress', prep_changed_at: ago(7) }),  // Gopi: 7 h in progress
+    p3 = iv({ ...tmr, candidate_id: 8, prep_status: 'In Progress', prep_changed_at: ago(2) }),  // only 2 h
+    p4 = iv({ ...tmr, prep_status: 'Done', prep_changed_at: ago(20) }),
+    p5 = iv({ interview_time: '09:00:00', prep_status: 'Pending', prep_changed_at: ago(30) }),   // started already
+    p6 = iv({ ...tmr, round: 'Round 1', prep_status: 'Pending', prep_changed_at: ago(30) }),     // not technical
+    p7 = iv({ ...tmr, candidate_id: 9, prep_status: 'Pending', prep_changed_at: ago(30) });      // no POC
+  const run = (sends, now) => P.prepDue({ now: now || NOW, interviews: [p1, p2, p3, p4, p5, p6, p7], cands, team, profiles, sends: sends || [] });
+  let L = run();
+  assert.deepEqual(L.map(x => [x.user, x.calls.map(c => c.i.id + ' ' + c.st)]).sort(), [['u-gopi', [p2.id + ' In Progress']], ['u-kish', [p1.id + ' Pending']]]);
+  // sent 5 h ago: Pending waits (12 h), In Progress waits (6 h)
+  const sent = h => [{ ref: p1.id + '|Pending', user_id: 'u-kish', n: 1, last_at: ago(h) }, { ref: p2.id + '|In Progress', user_id: 'u-gopi', n: 1, last_at: ago(h) }];
+  assert.equal(run(sent(5)).length, 0);
+  L = run(sent(6.5));                                                     // In Progress again after 6 h, Pending not yet
+  assert.deepEqual(L.map(x => x.user), ['u-gopi']); assert.equal(L[0].calls[0].n, 2);
+  assert.deepEqual(run(sent(12.5)).map(x => x.user).sort(), ['u-gopi', 'u-kish']);
+  // In Progress 2 h ago reaches its first reminder 6 h after the change
+  assert.ok(run([], NOW + 4.1 * H).find(x => x.user == 'u-gopi').calls.some(c => c.i.id == p3.id));
+  // a status that changed back to Pending is a new reminder at once
+  assert.deepEqual(run([{ ref: p1.id + '|In Progress', user_id: 'u-kish', n: 3, last_at: ago(1) }]).find(x => x.user == 'u-kish').calls.map(c => c.st), ['Pending']);
+});
+
+test('prepPayload: one notification per POC; opens the prep cards', () => {
+  const c = (st, name) => ({ st, cand: name, i: { client: 'Initrode', round: 'Round 2', interview_date: '2026-11-21', interview_time: '18:00:00' } });
+  let p = P.prepPayload([c('Pending', 'Ravi Kumar')]);
+  assert.equal(p.title, '📋 Your candidate has an interview: start preparing');
+  assert.equal(p.body, '▶ Start preparing: Ravi Kumar · Initrode · Round 2 · Sat 21 Nov 6:00 PM');
+  assert.equal(p.url, '/ttop/#prep'); assert.equal(p.tag, 'prep'); assert.ok(!p.alarm);
+  p = P.prepPayload([c('In Progress', 'Sita Rao')]);
+  assert.equal(p.title, '📋 Check your candidate\'s preparation');
+  p = P.prepPayload([c('Pending', 'A'), c('Pending', 'B'), c('In Progress', 'C'), c('Pending', 'D'), c('In Progress', 'E')]);
+  assert.equal(p.title, '📋 5 candidates: interview preparation');
+  assert.match(p.body, /\n\+1 more$/);
+});
+
+test('runAlerts: prep alerts are recorded per call and sent once per POC; a failing prep part never stops the call alarms', async () => {
+  process.env.CRON_SECRET = SECRET;
+  const H = 3600e3, rows = [iv({ interview_date: '2026-11-21', interview_time: '18:00:00', prep_status: 'Pending', prep_changed_at: new Date(NOW - H).toISOString() })];
+  const posts = [], sent = [];
+  const D = { now: () => NOW, vapid: {},
+    sbAll: async (t, sel, q) => t == 'interviews' ? (/prep_status=in/.test(q || '') ? rows : []) : t == 'team_members' ? team : profiles,
+    sb: async (u, o) => { if (o && o.method == 'POST') { posts.push([u, o.body]); return null } if (/^candidates/.test(u)) return cands; if (/^push_subscriptions/.test(u)) return [{ id: 1, user_id: 'u-kish', endpoint: 'e', p256dh: 'p', auth: 'a' }]; return [] },
+    send: async (sub, body) => { sent.push(JSON.parse(body)) } };
+  const r = await P.handle({ method: 'POST', headers: { authorization: 'Bearer ' + SECRET }, body: {} }, D).catch(e => e);
+  if (r instanceof Error) throw r;
+  assert.equal(r.prep, 1); assert.equal(r.prepSent, 1);
+  assert.deepEqual(posts.map(p => p[1]), [[{ kind: 'prep', ref: rows[0].id + '|Pending', user_id: 'u-kish', n: 1, last_at: new Date(NOW).toISOString() }]]);
+  assert.equal(sent[0].url, '/ttop/#prep');
+  const bad = { ...D, sbAll: async (t, s, q) => { if (/prep_status=in/.test(q || '')) throw new Error('column prep_changed_at does not exist'); return D.sbAll(t, s, q) } };
+  const r2 = await P.handle({ method: 'POST', headers: { authorization: 'Bearer ' + SECRET }, body: {} }, bad);
+  assert.match(r2.prepError, /prep_changed_at/); assert.equal(r2.ok, true);
+});
