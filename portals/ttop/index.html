@@ -571,13 +571,13 @@ ${last?`<div class="card"><b>Last sync</b> ${pill(last.ok?'Completed':'Cancelled
 <input type="search" placeholder="Search candidate, client, role or POC" value="${esc(SYF.q)}" oninput="SYF.q=this.value;SYF.pg=0;clearTimeout(syS.t);syS.t=setTimeout(()=>$('#syt').innerHTML=syT(),150)">
 <button class="gh" onclick="SYF={d:'',run:'',act:'all',q:'',pg:0};render()">Clear filters</button></div><div id="syt">${syT()}</div>`};
 /* ---------- Assign Calls (admin): the day's technical calls, Tool Drive and supports picked like Call Pilots ----------
-   Our team: the signed-in admin's team (else "Development") and people with no team. A call whose Tool Drive
+   Our team: the signed-in admin's team (else "Development"); only its people are offered and named. A call whose Tool Drive
    person is from another team (HYD, Pradeep Anna, ...) is shown fixed and left out of the message.
    Choices wait on the page (ASG.pk) until Save; the WhatsApp message uses saved assignments only. */
 let WADB=0,ASG={d:'',pk:{}};
-const asgOurT=()=>(myT()&&myT().tm)||'Development',asgOurs=t=>!t.tm||t.tm==asgOurT(),
+const asgOurT=()=>(myT()&&myT().tm)||'Development',asgOurs=t=>nm(t.tm)==nm(asgOurT()),
 asgMem=n=>{const k=nm(n);return k?team.find(t=>nm(t.name)==k)||null:null},
-asgOther=i=>{const t=asgMem(i.td);return !!(t&&!asgOurs(t))},
+asgOther=i=>{const t=asgMem(i.td);return !!(t&&t.tm&&!asgOurs(t))},
 asgPpl=()=>team.filter(asgOurs).map(t=>t.name).sort((a,b)=>a.localeCompare(b)),
 asgDay=()=>I.filter(i=>i.date==(ASG.d||TODAY)&&isTech(i)&&!['Cancelled','Rescheduled','Date Pending'].includes(i.status)).sort(CORE.byDate),
 asgLoc=i=>(C.find(c=>c.name==i.cand)||{}).loc||'',
