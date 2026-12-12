@@ -188,7 +188,7 @@ test('Incentives: a super admin sees every team (a tab per team); another admin 
   const pa = mk('super_admin', 'Pradeep Anna');
   assert.deepEqual([poc, drive, lone, una, out].map(pa), [false, true, false, false, false]);
   assert.deepEqual([poc, drive, lone].map(mk('super_admin', 'No team')), [false, false, true]);
-  assert.match(html, /tm:t\.call_pilot_team\|\|'',db:1\}\)\);/);                 // team of each member is loaded
+  assert.match(html, /tm:t\.call_pilot_team\|\|'',wa:t\.whatsapp_name\|\|'',db:1\}\)\);/);                // team of each member is loaded
   assert.match(html, /\$\{isSA\(\)\?\(\(\)=>\{const b=INC\.filter\(x=>incBase\(x\)/);    // tabs only for the super admin
 });
 
@@ -200,7 +200,7 @@ test('sign-in never fails on the other teams list: 2 requests at a time, an erro
 
 /* ---------- 2026-12-12: a shorter menu (Clients and Promotion check removed, Calendar is a view of Interviews) ---------- */
 test('menu: one short list, no group headings; Calendar inside Interviews; My calls and Reports from the Dashboard', () => {
-  assert.ok(html.includes("const NAV=[['dash','Dashboard'],['int','Interviews'],['cand','Candidates'],['ass','Assessments',2],['clo','Closers',2],['inc','Incentives',2],['team','Team',1],['sync','Doc Sync',1],['log','Activity Log',1],['set','Settings',1]];"));
+  assert.ok(html.includes("const NAV=[['dash','Dashboard'],['int','Interviews'],['asg','Assign Calls',1],['cand','Candidates'],['ass','Assessments',2],['clo','Closers',2],['inc','Incentives',2],['team','Team',1],['sync','Doc Sync',1],['log','Activity Log',1],['set','Settings',1]];"));
   assert.ok(html.includes('NG=[]'));
   ['P.cli=', 'P.prom=', 'P.una=', "['cli',", "['prom',", "'Promotion check'"].forEach(x => assert.ok(!html.includes(x), x));
   assert.match(html, /navOn=k=>k==cur\|\|\(k=='int'&&cur=='cal'\)\|\|\(k=='dash'&&\(cur=='my'\|\|cur=='rep'\)\)/);

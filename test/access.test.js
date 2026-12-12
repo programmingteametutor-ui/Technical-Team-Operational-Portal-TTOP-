@@ -232,3 +232,13 @@ test('incentive steps (2026-12-12): any call status, one step per round with "Re
   assert.match(sql, /p_date := case when kd is not null and date_trunc\('month', kd\)::date = km then kd\s+else \(km \+ interval '1 month' - interval '1 day'\)::date end;/);
   assert.match(sql, /apply_changes constant boolean := false;/);   // preview first
 });
+
+test('TTOP Assign Calls (2026-12-13): admin page, other-team Tool Drive fixed and left out, WhatsApp names column', () => {
+  const ttop = fs.readFileSync(path.join(__dirname, '..', 'portals', 'ttop', 'index.html'), 'utf8');
+  assert.ok(ttop.includes("['asg','Assign Calls',1]"));
+  assert.match(ttop, /P\.asg=\(\)=>\{if\(!isAdm\(\)\)return/);
+  assert.match(ttop, /asgSet=\(id,k,v\)=>\{const i=I\.find\(x=>x\.id==id\);if\(!i\|\|asgOther\(i\)\)return;/);   // other team: no edit
+  assert.match(ttop, /asgMsg=\(\)=>CORE\.asgText\(ASG\.d\|\|TODAY,TODAY,asgDay\(\)\.filter\(i=>!asgOther\(i\)\)/);   // and not in the message
+  const m = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261213000002_team_whatsapp_name.sql'), 'utf8');
+  assert.match(m, /add column if not exists whatsapp_name text/);
+});

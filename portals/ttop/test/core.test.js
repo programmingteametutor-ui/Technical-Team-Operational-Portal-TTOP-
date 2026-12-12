@@ -130,3 +130,25 @@ test('clients: similar names (initials, one inside the other, spelling, Inc) and
   assert.ok(!has('Natus Demo', 'Acme Corp'));
   assert.ok(!CORE.clSimilar(names, ['EFCU|Example Federal Credit Union']).some(x => x.a == 'EFCU' || x.b == 'EFCU'));   // "Not the same"
 });
+
+/* ---------- 2026-12-13: Assign Calls WhatsApp message ---------- */
+test('asgText: header, @names, AND ME, I will be available, round / type / duration / note, nobody left out', () => {
+  const D = '2026-12-11', base = { date: D, client: 'Acme Ltd', role: 'IT Support Analyst', round: 'Round 2', mins: 60, type: 'Technical', notes: '' };
+  const t = CORE.asgText(D, D, [
+    { ...base, time: '01:30', cand: 'Late Person', loc: '', td: true, people: [{ h: 'Ann Etutor' }] },
+    { ...base, time: '15:30', cand: 'Tia Testa', loc: 'Ireland', td: true, people: [{ h: 'Ann Etutor' }] },
+    { ...base, time: '16:00', cand: 'Uma Sample', loc: 'United Kingdom', round: 'Loop', mins: 120, td: true, notes: 'Loop Round\nCandidate own side', people: [{ h: 'Me Person', me: true }] },
+    { ...base, time: '18:30', cand: 'Nik Demo', loc: 'UK', round: 'Round 1', mins: 240, td: true, people: [{ h: 'Bob' }, { h: 'Me Person', me: true }, { h: 'Cal Etutor' }] },
+    { ...base, time: '19:00', cand: 'Dev Mock', loc: 'IR', round: 'Round 3', type: 'Video', td: false, people: [{ h: 'Bob' }] },
+    { ...base, time: '20:00', cand: 'Nobody Here', td: false, people: [] }]);
+  const b = t.split('\n\n');
+  assert.equal(b[0], "*Today's Interviews - 11/12/2026*");
+  assert.equal(b.length, 6);                                             // the call with nobody is left out
+  assert.equal(b[1], '@Ann Etutor\n*Please be available for the tool drive*\nTime: 3:30 PM IST\nName: Tia Testa (Ireland)\nInterview: Acme Ltd – IT Support Analyst\nRound: 2nd Round\nDuration: 60 Mins');
+  assert.equal(b[2], '*I will be available*\nTime: 4:00 PM IST\nName: Uma Sample (UK)\nInterview: Acme Ltd – IT Support Analyst\nRound: Loop Round\nDuration: 120 Mins\nNote: Loop Round; Candidate own side');
+  assert.match(b[3], /^@Bob @Cal Etutor \*AND ME\*\n\*Please be available for the tool drive\*\nTime: 6:30 PM IST[\s\S]*Round: 1st Round\nDuration: 240 Mins$/);
+  assert.match(b[4], /^@Bob\n\*Please be available\*\n[\s\S]*Type: Video Interview\nRound: 3rd Round/);
+  assert.match(b[5], /^@Ann Etutor\n[\s\S]*Time: 1:30 AM IST\nName: Late Person\n/);   // after midnight: last
+  assert.match(CORE.asgText('2026-12-12', D, []), /^\*Tomorrow's Interviews - 12\/12\/2026\*$/);
+  assert.deepEqual(['Round 1', 'Round 2', 'Round 3', 'Round 4', 'Round 11', 'Round 21', 'Final'].map(CORE.rOrd), ['1st Round', '2nd Round', '3rd Round', '4th Round', '11th Round', '21st Round', 'Final Round']);
+});
