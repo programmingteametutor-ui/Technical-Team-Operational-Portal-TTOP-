@@ -43,7 +43,7 @@ fingerprint. Without this the app still works, but with a small browser bar at t
 2. Open it. Android asks to allow installing from that app (**Install unknown apps**): allow it, then **Install**.
    (Play Protect may warn because the app is not from the Play Store: choose **Install anyway**.)
 3. Open **TTOP**, sign in.
-4. **Settings → 📱 Phone app & alerts → 🔔 Turn on phone alerts**, allow notifications, then **Send test**.
+4. Tap your **name / initials at the top right → 📱 Install app & phone alerts → 🔔 Turn on phone alerts**, allow notifications, then **Send test** (also at the bottom of Dashboard → My calls).
    Switch on **Alarms on this device** for the repeating call alarms.
 5. For the pop-up and lock screen: phone **Settings → Apps → TTOP → Notifications**: allow, and turn on
    **Pop on screen** (or "Floating notifications") and **Lock screen**. Some phones (Xiaomi, Oppo, Vivo,
