@@ -1284,19 +1284,6 @@ var CORE = (function () {
       return n;
     });
   }
-  /* Put { text, html } on the clipboard: html makes Sheets / Docs paste a table, text is the fallback */
-  function copyRich(t) {
-    var legacy = function () {
-      var a = document.createElement("textarea"); a.value = t.text; a.setAttribute("readonly", ""); a.style.position = "fixed"; a.style.opacity = "0";
-      document.body.appendChild(a); a.select(); var ok = false; try { ok = document.execCommand("copy"); } catch (e) {} a.remove();
-      return ok ? Promise.resolve() : Promise.reject(new Error("copy failed"));
-    };
-    if (navigator.clipboard && window.ClipboardItem && navigator.clipboard.write) {
-      return navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([t.text], { type: "text/plain" }), "text/html": new Blob([t.html], { type: "text/html" }) })])
-        .catch(function () { return navigator.clipboard.writeText(t.text).catch(legacy); });
-    }
-    return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t.text).catch(legacy) : legacy();
-  }
   function needsTd(c, mem, teams) {
     if (c.status === "Cancelled" || c.status === "Rescheduled") return false;
     var m = c.toolDriveMemberId ? mem.find(function (x) { return x.id === c.toolDriveMemberId; }) : null;
@@ -1337,7 +1324,6 @@ var CORE = (function () {
           var s2 = spanOf(x); return !!s2 && sp[0] < s2[1] && s2[0] < sp[1];
         });
       };
-      var SUPPORT = team + " Team · Support needed";
       // the pasted Tool Drive list of this date and team (kept in this browser so its order can be copied back)
       var tdKey = "cp_tdlist_" + ASG.date + "_" + team;
       if (ASG.reKey !== tdKey) { ASG.reKey = tdKey; try { ASG.reText = localStorage.getItem(tdKey) || ""; } catch (e) { ASG.reText = ""; } }
