@@ -1341,7 +1341,7 @@ var CORE = (function () {
   function ivMissing() {
     var b = $("#i_body"); b.innerHTML = '<div class="empty">Loading…</div>';
     rpc("co_interviews", { p_from: C.addDays(ME.today, -30), p_to: C.addDays(ME.today, 60), p_status: "Missing rounds" }).then(guard(function (L) {
-      b.innerHTML = '<div class="card"><div class="ch"><div><b>Calls whose earlier rounds are not on record</b><small>Last 30 days and upcoming. Add the missing rounds as Backfilled: history only, they earn no incentive.</small></div></div>' +
+      b.innerHTML = '<div class="card"><div class="ch"><div><b>Calls whose earlier rounds are not on record</b><small>Last 30 days and upcoming. Add the missing rounds as Backfilled: history only. A Backfilled round with a Tool Drive person gets the step into the next round; with no person that step shows “Record missing”.</small></div></div>' +
         (L.length ? '<div class="scroll"><table class="resp">' + IVHEAD.replace("<th>Status</th>", "<th>Status</th><th></th>") + '<tbody>' + L.map(function (x) { return ivRow(x, true).replace(/<\/tr>$/, '<td><button class="sm p" data-bf="' + x.id + '">Add missing rounds</button></td></tr>'); }).join("") + '</tbody></table></div>' : '<div class="empty">Every call has its earlier rounds. 🎉</div>') + '</div>';
       bindIvRows(L, ivMissing);
       $$("[data-bf]").forEach(function (x) { x.onclick = function (e) { e.stopPropagation(); var iv = L.find(function (y) { return y.id == x.dataset.bf; }); backfillDialog(iv.cand, iv.clientName, iv.missing, function () { loadAlerts(false); ivMissing(); }); }; });
@@ -1350,7 +1350,7 @@ var CORE = (function () {
   /* earlier rounds that are not on record: date, time and Tool Drive person of each, saved as Backfilled */
   function backfillRowsHtml(missing) {
     return missing.map(function (r, i) {
-      return '<div class="card"><div class="cb"><b>' + esc(r) + '</b> <span class="pill w">Backfilled · no incentive</span>' +
+      return '<div class="card"><div class="cb"><b>' + esc(r) + '</b> <span class="pill w">Backfilled</span>' +
         '<label class="ck" style="margin:8px 0 4px"><input type="checkbox" data-bfo="' + i + '"> Taken by the candidate on their own (date, time and Tool Drive not known)</label><div class="g3" data-bfg="' + i + '"><div><label>Date (needed)</label><input type="date" data-bfd="' + i + '"></div><div><label>Time (IST)</label><input type="time" data-bft="' + i + '"></div>' +
         '<div><label>Tool Drive person</label><select data-bfp="' + i + '">' + memberOpts("", "— not known —") + '</select></div></div></div></div>';
     }).join("");
@@ -1372,7 +1372,7 @@ var CORE = (function () {
   }
   function backfillDialog(candId, client, missing, done) {
     var c = candById(candId) || { name: "#" + candId };
-    var d = modal('<h3>Earlier rounds for ' + esc(c.name) + ' · ' + esc(client) + '</h3><p class="muted">These rounds are not on record. Enter what you know; they are saved as Backfilled (history only, no incentive).</p>' + backfillRowsHtml(missing) +
+    var d = modal('<h3>Earlier rounds for ' + esc(c.name) + ' · ' + esc(client) + '</h3><p class="muted">These rounds are not on record. Enter what you know; they are saved as Backfilled (history only). The Tool Drive person you pick gets the step into the next round.</p>' + backfillRowsHtml(missing) +
       '<div class="row"><button data-close>Cancel</button><button class="p" id="bf_ok">Save ' + missing.length + ' round(s)</button></div>', "mid");
     bindBackfill(d);
     $("#bf_ok", d).onclick = function () {
@@ -1436,7 +1436,7 @@ var CORE = (function () {
       $("#a_vres", d).innerHTML = newRec ? "New candidate: Record not listed." : calls.length ? calls.length + " call(s) with " + esc(client) + " on record." : "First call with " + esc(client) + ".";
       $("#a_seq", d).innerHTML = (same.length ? '<div class="warnbox"><b>' + esc(round) + ' is already recorded</b> with ' + esc(client) + ': ' + same.map(function (x) { return (x.date ? C.fmtDate(x.date) + " " + C.time12(x.time) : "Date Pending") + " · " + esc(x.status); }).join("; ") + '. Saving adds another ' + esc(round) + ' call (or completes the Date Pending one).</div>' : '') +
         (calls.length ? '<div class="muted" style="font-size:12px">On record: ' + calls.map(function (x) { return esc(x.round) + (x.backfilled ? " (Backfilled)" : "") + " " + (x.date ? C.fmtDate(x.date) : "Date Pending"); }).join(" · ") + '</div>' : '') +
-        (missing.length ? '<div class="warnbox"><b>' + esc(missing.join(", ")) + ' not on record.</b> Enter the details of each earlier round (saved as Backfilled, no incentive), tick “Taken by the candidate on their own” when nobody knows them, or leave them empty to add them later.</div>' + backfillRowsHtml(missing) : '');
+        (missing.length ? '<div class="warnbox"><b>' + esc(missing.join(", ")) + ' not on record.</b> Enter the details of each earlier round (saved as Backfilled; its Tool Drive person gets the step into the next round), tick “Taken by the candidate on their own” when nobody knows them, or leave them empty to add them later.</div>' + backfillRowsHtml(missing) : '');
       bindBackfill(d);
       return true;
     };
@@ -1487,7 +1487,7 @@ var CORE = (function () {
       '<div style="grid-column:span 2"><label>Tool Drive person</label><select id="e_td">' + memberOpts(x.tdId || "", null) + '</select>' + (x.td && !x.tdId ? '<div class="muted" style="font-size:12px">Now: ' + esc(x.td) + ' (not linked to a person)</div>' : '') + '</div>' +
       '<div><label>Status</label><select id="e_st">' + opts(["Scheduled", "Completed", "Date Pending", "Cancelled", "Rescheduled"], x.status) + '</select></div>' +
       '<div><label>Placement</label><select id="e_pl">' + opts(["Placed", "Rejected", "On Hold"], x.placement || "", "—") + '</select></div>' +
-      '<div><label class="ck" style="margin-top:28px"><input type="checkbox" id="e_bf"' + (x.backfilled ? " checked" : "") + '> Backfilled (no incentive)</label></div>' +
+      '<div><label class="ck" style="margin-top:28px"><input type="checkbox" id="e_bf"' + (x.backfilled ? " checked" : "") + '> Backfilled (history; its Tool Drive person gets only the step into the next round)</label></div>' +
       '<div><label class="ck" style="margin-top:28px"><input type="checkbox" id="e_first"' + ((x.flags || []).indexOf("first_interview") >= 0 ? " checked" : "") + '> Candidate\'s 1st interview</label></div></div>' +
       '<label>Notes</label><input id="e_notes" value="' + esc(x.notes || "") + '">' +
       '<div class="note">Changing the Tool Drive person moves the incentive to the new person; the change is logged (old person, new person, who, when). In a closed month this is blocked until the month is reopened.</div>' +
@@ -1635,7 +1635,7 @@ var CORE = (function () {
         filled = res.filter(function (x) { return x.action === "filled"; }).length;
       var d = modal('<h3>Import done</h3><p>' + added + ' call(s) saved' + (filled ? ', ' + filled + ' already recorded and filled in (team, Tool Drive…)' : '') + (ex ? ', ' + ex + ' already recorded' : '') + (rest.length ? ', ' + rest.length + ' row(s) not saved' : '') + '.</p>' +
         (bad.length ? '<div class="badbox">' + bad.map(function (x) { var r = R[x.key]; return esc(r ? r.name : "") + ': ' + esc(x.error); }).join("<br>") + '</div>' : '') +
-        (gaps.length ? '<div class="warnbox">' + gaps.length + ' call(s) have earlier rounds not on record. Add them under “Missing earlier rounds” (Backfilled, no incentive).</div>' : '') +
+        (gaps.length ? '<div class="warnbox">' + gaps.length + ' call(s) have earlier rounds not on record. Add them under “Missing earlier rounds” (Backfilled).</div>' : '') +
         (off.error ? '<div class="badbox">Other calls of ' + esc(C.fmtDate(day)) + ' were not checked: ' + esc(off.error) + '</div>' :
           off.moved ? '<div class="warnbox"><b>' + off.moved + ' other call(s) of ' + esc(C.fmtDate(day)) + ' were not on this list and were moved to Date Pending</b> (Coverage Desk / TTOP copies):<br>' + offList + '</div>' :
           (off.calls || []).length ? '<div class="warnbox"><b>' + off.calls.length + ' other call(s) of ' + esc(C.fmtDate(day)) + ' are not on the saved calls.</b> Some rows of the list were not saved, so they were not moved yet:<br>' + offList +

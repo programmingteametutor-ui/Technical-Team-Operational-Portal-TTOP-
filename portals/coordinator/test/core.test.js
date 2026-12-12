@@ -382,3 +382,14 @@ test('merge (2026-12-13): an incentive step with no person on one copy does not 
   assert.match(m, /blk := blk \|\| jsonb_build_array\(jsonb_build_object\('kind', 'incentive'/);   // different people still block
   assert.match(html, /x\.nobody/);
 });
+
+test('incentives (2026-12-13): a Backfilled round with a Tool Drive person pays the step into the next round', () => {
+  const m = fs.readFileSync(path.join(MIG, '20261213000001_incentive_backfilled_person.sql'), 'utf8');
+  assert.match(m, /create or replace function public\.generate_incentives/);
+  assert.match(m, /if k > p\.round_rank then\s+select x\.\* into bx from interviews x/);     // a Backfilled round in between
+  assert.match(m, /if not found then\s+select \* into p from interviews x[\s\S]*?coalesce\(x\.backfilled, false\)/);   // only Backfilled earlier rounds
+  assert.match(m, /tool_drive_member_id is not null or coalesce\(btrim\(x\.tool_drive\), ''\) <> ''/);   // no person -> "Record missing"
+  assert.match(m, /apply_changes constant boolean := true/);
+  assert.ok(!/for r in select \* from closers loop/.test(m));                                     // placement is not recalculated
+  assert.ok(!html.includes('no incentive'));
+});
