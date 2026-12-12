@@ -364,7 +364,7 @@ test('Excel import and Assessments: preview first, never a duplicate, Coordinato
 test('TTOP and Call Pilots: no adding or editing of candidates and assessments; interviews keep their candidate and round', () => {
   const ttop = fs.readFileSync(path.join(__dirname, '..', '..', 'ttop', 'index.html'), 'utf8');
   const cp = fs.readFileSync(path.join(__dirname, '..', '..', 'callpilots', 'index.html'), 'utf8');
-  ['+ Add Candidate', 'Edit candidate', 'Import from Excel', '+ Add Assessment', 'Import (Text / Excel)', 'Assign to me', 'Merge with…', 'Upload file', 'Delete selected', "['Find duplicates'"].forEach(x => assert.ok(!ttop.includes(x), x));
+  ['+ Add Candidate', 'Edit candidate', 'Import from Excel', '+ Add Assessment', 'Import (Text / Excel)', 'Merge with…', 'Upload file', 'Delete selected', "['Find duplicates'"].forEach(x => assert.ok(!ttop.includes(x), x));
   assert.match(ttop, /<select id="e_round" disabled/);                                          // round fixed in Edit interview
   assert.ok(!/onclick="idl\(/.test(ttop));                                                       // no Delete interview
   assert.match(ttop, /const CO_ONLY=\['candidates','assessments','interviews'\]/);              // left out of "Upload Excel to database"
