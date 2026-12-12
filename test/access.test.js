@@ -123,7 +123,7 @@ test('only a new candidate waits; Call Pilots admins see all calls of their team
   assert.match(mc, /sup or i\.tool_drive_member_id is null or td\.call_pilot_team = any\(teams\)/);   // team admins: their teams + unassigned
   assert.match(mc, /else i\.tool_drive_member_id = me or i\.call_support_1 = me or i\.call_support_2 = me end/);   // handlers: own only
   const page = fs.readFileSync(path.join(__dirname, '..', 'portals', 'callpilots', 'index.html'), 'utf8');
-  assert.match(page, /href="#add">＋ Add Interviews/);
+  assert.doesNotMatch(page, /href="#add"/);   // interviews are added only in the Coordinator portal (2026-12-12)
   assert.match(page, /href="#assign">⇄ Assign Interviews/);
   const ttop = fs.readFileSync(path.join(__dirname, '..', 'portals', 'ttop', 'index.html'), 'utf8');
   assert.doesNotMatch(ttop, /rv1\(r,'newcl'/);
@@ -138,9 +138,6 @@ test('Add Interviews adds directly: new candidate and client are created, with a
   assert.match(imp, /insert into clients \(name\) values \(v_client\)/);
   assert.match(imp, /if v_newclient or v_newcand then/);
   assert.match(imp, /kind := 'dupe'/);                                  // a same-round second line still waits
-  const ttop = fs.readFileSync(path.join(__dirname, '..', 'portals', 'ttop', 'index.html'), 'utf8');
-  assert.doesNotMatch(ttop, /rv1\(r,'newc',\{hold:'1'/);
-  assert.match(ttop, /newC=true;L\('Added candidate '/);
 });
 
 test('portal switch for admins and super admins in both portals', () => {
@@ -200,20 +197,15 @@ test('no Import Review: every import adds directly and the interview card carrie
   assert.match(imp, /res := 'updated'/);                                       // a Date Pending interview gets its time
   const ttop = fs.readFileSync(path.join(__dirname, '..', 'portals', 'ttop', 'index.html'), 'utf8');
   assert.doesNotMatch(ttop, /\['rev','Review',2\]/);                            // no Review page in the menu
-  assert.match(ttop, /\['Interviews',\['int','add'\]\]/);   // Auto Sync page removed with the syncs (2026-12-11)
-  assert.match(ttop, /P\.rev=P\.revm=\(\)=>\{cur='int';return P\.int\(\)\}/);    // old links open Interviews
+  assert.match(ttop, /\['Interviews',\['int'\]\]/);   // Auto Sync (2026-12-11) and Add Interview (2026-12-12) pages removed
+  assert.match(ttop, /P\.rev=P\.revm=P\.add=P\.inbx=\(\)=>\{cur='int';return P\.int\(\)\}/);    // old links open Interviews
   assert.doesNotMatch(ttop, /\['chk','To check'/);                                // the "To check" tab was removed (2026-12-09)
   assert.match(ttop, /\$\{chkB\(i\)\}<div class="mu smt">POC/);                  // the check on the card
   assert.match(ttop, /chk:x\.import_check\|\|null/);                            // loaded ...
   assert.match(ttop, /\.\.\.\(CHKDB\?\{import_check:/);                         // ... and saved
-  for (const f of ['ckOff', 'ckUse', 'ckRs', 'ckCd', 'prAddOld', 'prClearOld']) assert.ok(ttop.includes('function ' + f + '('), f);
-  assert.match(ttop, /else if\(x\)dupe=x;/);                                     // pasted list: same round added, flagged
-  assert.match(ttop, /<button onclick="lcMiss\(-1\)">Add all to Interviews<\/button>/);
+  for (const f of ['ckOff', 'ckUse', 'ckRs', 'ckCd', 'prClearOld']) assert.ok(ttop.includes('function ' + f + '('), f);
   const cp = fs.readFileSync(path.join(__dirname, '..', 'portals', 'callpilots', 'index.html'), 'utf8');
   assert.doesNotMatch(cp, /Import Review/);
-  // Call Pilots: a same-round line is skipped with its reason; "It is a reschedule" / "Add as a new interview" override it
-  assert.match(cp, /if \(s && s\.sameRound && !x\.mode\) \{ x\.skipDupe = true;/);
-  assert.match(cp, /s\.result === "duplicate" \? ' <button class="sm" data-rs="[^\n]*data-sep=/);
 });
 
 test('Call Pilots: handlers cannot change the fixed call details; a new role is left empty', () => {
@@ -225,7 +217,6 @@ test('Call Pilots: handlers cannot change the fixed call details; a new role is 
   const cp = fs.readFileSync(path.join(__dirname, '..', 'portals', 'callpilots', 'index.html'), 'utf8');
   assert.ok(cp.includes("var fx = ' disabled"));
   assert.ok(!cp.includes('put("date"'));
-  assert.ok(cp.includes('s.roleLeftEmpty'));
 });
 
 test('incentive steps (2026-12-12): any call status, one step per round with "Record missing", placement in the closer month', () => {

@@ -32,63 +32,6 @@ test('12-hour time', () => {
   assert.equal(CORE.time12(''), 'TBD');
 });
 
-/* ---------- Google Doc list ---------- */
-const team = ['Gopi Krishna', 'Karthik Rao', 'Karthik Dhaniyala'];
-const doc = [
-  'November 20, 2026 (Friday)',
-  'Ravi Kumar (UK)(Java Developer) – Interview – Initrode – 4:00 PM IST – Duration: 60 Mins (1st Round)-gopi',
-  'Sita Rao (UK)(Data Engineer) – Interview – Globex – 5:00 PM IST – Duration: 45 Mins (1st Round) technical-gopi',
-  'Arjun Das (UK)(QA Lead) – Interview – Acme – 6:00 PM IST – Duration: 60 Mins (2nd Round)-gopi',
-  'Meena Iyer (UK)(SRE) – Interview – Umbrella – 1:30 AM IST – Duration: 30 Mins-gopi',
-  'Ravi Kumar (UK)(Java Developer) – Interview – Initrode – 4:00 PM IST – Duration: 60 Mins (1st Round)-gopi',
-  'November 21, 2026',
-  '1. Asha Nair (UK)(PM) – Interview – Hooli – 10:00 AM IST – Duration: 1 hr (Final Round)-karthik'
-].join('\n');
-
-test('Doc list: rows, dates, times, rounds, POC, repeats merged', () => {
-  const p = CORE.parseDocList(doc, { today: '2026-11-20', pocNames: team });
-  assert.equal(p.rows.length, 5);
-  assert.equal(p.merged, 1);
-  const by = n => p.rows.find(r => r.cand.startsWith(n));
-  assert.deepEqual([by('Ravi').date, by('Ravi').time, by('Ravi').round, by('Ravi').client, by('Ravi').role, by('Ravi').loc], ['2026-11-20', '16:00', 'Round 1', 'Initrode', 'Java Developer', 'UK']);
-  assert.equal(by('Ravi').poc, 'Gopi Krishna');        // only one Gopi on the team: full name
-  assert.equal(by('Sita').tech, true);
-  assert.equal(by('Sita').dur, 45);
-  assert.equal(by('Arjun').round, 'Round 2');
-  assert.equal(by('Arjun').tech, false);
-  assert.equal(by('Meena').time, '01:30');              // after midnight: same list day (the 20th)
-  assert.equal(by('Meena').date, '2026-11-20');
-  assert.equal(by('Meena').roundGiven, false);
-  assert.equal(by('Asha').date, '2026-11-21');
-  assert.equal(by('Asha').round, 'Final');
-  assert.equal(by('Asha').dur, 60);
-  assert.equal(by('Asha').poc, 'Karthik');              // two Karthiks: never guessed
-});
-
-/* ---------- WhatsApp ---------- */
-test('WhatsApp: copied messages with prefixes, bold dates and numbering', () => {
-  const wa = [
-    '[10:42 am, 25/11/2026] Pradeep Anna: *26 Nov 2026*',
-    '[10:42 am, 25/11/2026] Pradeep Anna: 1. *Ravi Kumar* (UK)(Java Developer) - Interview - Initrode - 4:00 PM IST - Duration: 60 Mins (2nd Round)-gopi',
-    '2) _Sita Rao_ (UK)(Data Engineer) - Interview - Globex - 11:30 PM IST - Duration: 45 Mins (1st Round)-gopi',
-    '<Media omitted>',
-    '25/11/2026, 21:05 - Pradeep Anna: 27/11/2026',
-    '25/11/2026, 21:05 - Pradeep Anna: Arjun Das (UK)(QA) – Interview – Acme – 6:00 PM IST – Duration: 60 Mins (Final Round)-gopi',
-  ].join('\n');
-  const docText = CORE.whatsappToDoc(wa);
-  assert.ok(!/\[10:42|Pradeep Anna:|\*|_Sita|<Media/.test(docText), docText);
-  const p = CORE.parseDocList(docText, { today: '2026-11-25', pocNames: team });
-  assert.equal(p.rows.length, 3);
-  const by = n => p.rows.find(r => r.cand.startsWith(n));
-  assert.deepEqual([by('Ravi').date, by('Ravi').round, by('Ravi').time], ['2026-11-26', 'Round 2', '16:00']);
-  assert.deepEqual([by('Sita').date, by('Sita').time, by('Sita').cand], ['2026-11-26', '23:30', 'Sita Rao']);
-  assert.deepEqual([by('Arjun').date, by('Arjun').round], ['2026-11-27', 'Final']);
-});
-test('WhatsApp: "Wednesday, 26 November" style headings', () => {
-  const p = CORE.parseDocList(CORE.whatsappToDoc('Wednesday, 26 November 2026\nRavi Kumar (UK)(Dev) - Interview - Initrode - 4:00 PM IST - 60 Mins (1st Round)-gopi'), { today: '2026-11-25', pocNames: team });
-  assert.equal(p.rows[0].date, '2026-11-26');
-});
-
 /* ---------- Tool Drive list ---------- */
 const list = [
   '*HYD Team*',
@@ -207,17 +150,6 @@ test('Tool Drive list: (Name) without asterisks, times without AM/PM, repeated c
   assert.equal(r[3].dup, true); assert.match(r[3].msg, /line 3/);                                 // Kamani again: skipped, with the reason
   assert.match(CORE.tdListMatch([{ name: 'Nikhila Testuri', time: '12:30', ampm: true, tool: 'Naresh', grp: '' }], calls, mem)[0].msg, /Time differs/);   // "12:30 PM" written: flagged, not taken as the same time
 });
-test('Add Interviews: a Date Pending interview the list updates can be named in the Tool Drive list', () => {
-  assert.match(html, /s\.result === "added" \|\| s\.result === "rescheduled" \|\| s\.result === "updated"\)\)\s*ADD\.pseudo\.push/);
-  assert.match(html, /updated: \["Will update the Date Pending interview", "added"\]/);
-  assert.match(html, /if \(s\.interviewId\) idMap\["n" \+ i\] = s\.interviewId/);   // after Save all its id gets the Tool Drive
-});
-test('Add Interviews preview shows only the listed calls; a same-round duplicate is skipped with a reason', () => {
-  assert.match(html, /if \(tdOf\[String\(c\.id\)\]\) lines\.push\(\{ call: c \}\); else hidden\+\+;/);   // other calls of the date are not listed
-  assert.match(html, /result: "duplicate", message: DUPE_MSG/);
-  assert.match(html, /if \(!x\.skipDupe\) idx\.push\(i\)/);                                          // skipped lines are never sent
-});
-
 /* ---------- Handler Workload ---------- */
 test('workload totals add up every column', () => {
   const t = CORE.workloadTotals([
@@ -337,50 +269,12 @@ test('no secrets in the page', () => {
 });
 
 
-/* ---------- patterns from the team's real daily lists (made-up names) ---------- */
-const dayList = [
-  "Call's for tomorrow (25th Nov)",
-  '1.\tAsha Kiran Rao (UK) – Interview – Optimizely - Associate Business Systems Analyst – 2:30 PM IST – Duration: 30 Mins (1st Round)',
-  '2.\tMeera B (UK) – Interview – Lumai - AI Modelling and Simulation Engineer – 2:30 PM IST – Duration: 30 Mins (1st Round)',
-  '3.\tRohan Varma Kota (UK) – Call – Phn call - IVC Evidensia - Resource Planner - Data Analyst – 2:30 PM IST – Duration: 30 Mins (1st Round) ',
-  '4.\tNisha Reddy (Ireland) – Interview – Regeneron - (IT Applications Analyst Quality Systems) – 3:00 PM IST – Duration: 30 Mins (1st Round)',
-  '5.\tKiran Kumar M (IR) – Interview – Optum - senior data engineer – 3:30 PM IST – Duration: 20 Mins (1st Round) (Candidate Own Side)',
-  '6.\tAsha Kiran Rao (UK) – Interview – Technical Interview - Revolution Beauty - Demand Planner – 5:00 PM IST – Duration: 60 Mins (2nd Round) (Rescheduled from 24th)',
-  '7.\tLatha devi kunduru – Phone Interview – Hennepin Healthcare - Qual Perf Improve Data Analyst – 8:00 PM IST – Duration: 30 Mins (1st Round)',
-  '8.\tTara Menon – Interview – Fontainebleau Las Vegas - cyber security engineer – 12:00 AM IST – Duration: 30 Mins (1st Round)',
-  '9.\tGita Pillai -(UK)- Interview –Helping Hands Homecare-(Graduate Analytics Engineer)(Waiting for Invite)(1st round)',
-  '10.\tAnil Shetty - Interview - University of North Carolina Asheville - Linux Systems Administrator - Waiting For Invite',
-  '11.\tRavi Teja – Interview - EOS IT Solutions – Compliance Analyst – (1 st round, 30 mins) (Waiting for invite)Candidate own side',
-].join('\n\n');
-const dayRows = CORE.parseDocList(CORE.whatsappToDoc(dayList), { today: '2026-11-24', date: '2026-11-24' }).rows;
-
-test('daily list: "(25th Nov)" heading sets the date for every line', () => {
-  assert.equal(dayRows.length, 11);
-  assert.ok(dayRows.every(r => r.date === '2026-11-25'));
-});
-test('daily list: client and role after the client, multi-part and bracketed roles, statuses in notes', () => {
-  const at = i => dayRows[i - 1];
-  assert.deepEqual([at(1).client, at(1).role], ['Optimizely', 'Associate Business Systems Analyst']);
-  assert.deepEqual([at(3).client, at(3).role, at(3).notes], ['IVC Evidensia', 'Resource Planner - Data Analyst', 'Phone call']);
-  assert.deepEqual([at(4).client, at(4).role, at(4).notes], ['Regeneron', 'IT Applications Analyst Quality Systems', '']);
-  assert.deepEqual([at(5).loc, at(5).role, at(5).notes], ['IR', 'senior data engineer', 'Candidate Own Side']);
-  assert.deepEqual([at(6).client, at(6).role, at(6).round], ['Revolution Beauty', 'Demand Planner', 'Round 2']);
-  assert.deepEqual([at(8).time, at(8).date], ['00:00', '2026-11-25']);           // midnight stays on the 25th list
-  assert.deepEqual([at(9).client, at(9).role, at(9).notes, at(9).time], ['Helping Hands Homecare', 'Graduate Analytics Engineer', 'Waiting for Invite', '']);
-  assert.deepEqual([at(10).role, at(10).notes], ['Linux Systems Administrator', 'Waiting For Invite']);
-  assert.deepEqual([at(11).client, at(11).role, at(11).dur, at(11).round], ['EOS IT Solutions', 'Compliance Analyst', 30, 'Round 1']);
-});
+/* ---------- names (made-up) ---------- */
 test('names: same person despite initials, short forms and small slips; different people stay apart', () => {
   for (const [a, b] of [['Meera B', 'Meera Bhaskaran'], ['Rahul Vernon D', 'Rahul Vernon Dsouza'], ['Latha devi kunduru', 'Latha Devi Kundurru'],
     ['Ammita Rao', 'Amita Rao'], ['Vikram Reddy', 'Vikram Reddy Choudary'], ['Sita Ram', 'Ram Sita']]) assert.ok(CORE.sameName(a, b), a + ' = ' + b);
   for (const [a, b] of [['Kiran Kumar Gopalan', 'Kiran Kumar Nagaraju'], ['Anita Rao', 'Anand Kumar'], ['Sai Nag Pilla', 'Sai Dilip Kumar']])
     assert.ok(!CORE.sameName(a, b), a + ' != ' + b);
-});
-test('heading dates', () => {
-  assert.equal(CORE.headingDate("Call's for tomorrow (25th Nov)", '2026-11-24'), '2026-11-25');
-  assert.equal(CORE.headingDate('October 5, 2026 (Monday)', '2026-11-24'), '2026-10-05');
-  assert.equal(CORE.headingDate('Calls for 2nd Jan', '2026-12-30'), '2027-01-02');
-  assert.equal(CORE.headingDate('Tomorrow calls', '2026-11-24'), '');
 });
 test('a new role is only flagged, never held (decision 25 Nov 2026)', () => {
   const R = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20261125000002_callpilots_roles.sql'), 'utf8');
@@ -399,12 +293,6 @@ test('Tool Drive list copied with WhatsApp prefixes keeps headings and (*Name*) 
   assert.deepEqual(noLn(b), noLn(a));
   assert.deepEqual(b.map(x => [x.name, x.time, x.tool, x.grp]), [
     ['Asha Kiran Rao', '14:30', '', 'HYD Team'], ['Meera Bhaskaran', '19:00', 'Karthik D', 'HYD Team'], ['Tara Menon', '12:00', '', 'Pradeep Anna Team']]);   // first line after a heading: noon (TTOP rule)
-});
-test('"4.Name" (no space after the number) is read without the number', () => {
-  const p = CORE.parseDocList('4.Asha Kiran Rao (ireland) – Interview – Google – 6:30 PM IST – Duration: 1HR (1st Round)', { today: '2026-11-26' });
-  assert.equal(p.rows[0].cand, 'Asha Kiran Rao');
-  assert.equal(p.rows[0].loc, 'ireland');
-  assert.equal(p.rows[0].dur, 60);
 });
 test('Calls page: Today and Past calls as two tabs (Past: List or Calendar); admins can switch to My view', () => {
   assert.match(html, /data-ct="today"/);
@@ -441,12 +329,6 @@ test('import check: "Did you mean" candidates and clients, like the TTOP card', 
   assert.match(SQL, /'check', public\.cp_check_tidy\(i\.import_check\) - 'by'/);
 });
 
-test('Interview list: two rounds of one job on one day are two interviews', () => {
-  const p = CORE.parseDocList('1. Ravi Testname – Interview – Acme Corp – Analyst – waiting for invite\n2. Ravi Testname – Interview – Acme Corp – Analyst – waiting for invite (2nd round)', { today: '2026-12-04', date: '2026-12-04', pocNames: [] });
-  assert.equal(p.rows.length, 2);
-  assert.deepEqual(p.rows.map(r => r.round).sort(), ['Round 1', 'Round 2']);
-});
-
 test('Tool Drive list tab: tag = person, no tag = the team heading, same-time names matched loosely', () => {
   assert.ok(CORE.looseName('Bandaru Ravi Teja', 'Ravi Teja B'));
   assert.ok(CORE.looseName('HARIKRISHNA TESTWALA', 'Hari Krishna'));
@@ -465,11 +347,6 @@ test('Tool Drive list tab: tag = person, no tag = the team heading, same-time na
   assert.ok(!m[2].call && !m[2].ok);                                    // no interview for this line
   assert.equal(m[3].call.id, 3); assert.ok(!m[3].ok && m[3].same);      // a person already drives it: the heading does not replace them
   assert.ok(m[4].choices && m[4].choices.length === 2 && !m[4].ok);     // two interviews at 12:30 AM: the page asks which one
-  assert.match(SQL, /create or replace function public\.cp_apply_tool_drive_list\(p_date date, p_rows jsonb, p_dry boolean default false\)/);
-  assert.match(html, /box\("a_t", 1, "Interview list"/);               // both lists in one card, one Preview, one Save all
-  assert.match(html, /box\("t_t", 2, "Tool Drive list"/);
-  assert.equal((html.match(/id="a_p">Preview</g) || []).length, 1);
-  assert.match(html, /idMap\["n" \+ i\] = s\.interviewId/);             // new calls get their Tool Drive in the same Save all
 });
 
 /* ---------- Assign Interviews: Reassign from a Tool Drive list, Support needed ---------- */
@@ -503,4 +380,9 @@ test('assign page: free people only, Support needed option, Reassign button; SQL
   // the placeholder stays in the team's "to assign" list
   assert.equal(CORE.teamOf('HYD Team · Support needed', ['Pradeep Anna', 'HYD']), 'HYD');
   assert.equal(CORE.teamOf('Pradeep Anna Team · Support needed', ['Pradeep Anna', 'HYD']), 'Pradeep Anna');
+});
+
+test('Add Interviews is only in the Coordinator portal', () => {
+  assert.doesNotMatch(html, /href="#add"|pAdd|cp_import_interviews|cp_apply_tool_drive_list|parseDocList/);
+  assert.doesNotMatch(html, /\["add", /);
 });

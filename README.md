@@ -78,7 +78,7 @@ Use **TTOP's existing Supabase project**. Do **not** run TTOP's
    URL is the Vercel address and `https://<address>/` is in Redirect URLs.
 4. **Deploy** to Vercel (Framework preset *Other*, no build command).
    `vercel.json` sends every request to `api/index.js` (Mumbai region).
-5. **TTOP's schedules** (inbox, phone alerts) keep running unchanged. The Google Doc and Coverage Desk syncs were removed on 2026-12-11: calls come in through Coordinator → Paste & Import.
+5. **TTOP's schedules** (inbox, phone alerts) keep running unchanged. The Google Doc and Coverage Desk syncs were removed on 2026-12-11: calls come in through Coordinator → Paste & Import. Since 2026-12-12 interviews are added only in the Coordinator portal: TTOP's Add Interview page, pasted-list import and Email review page, and Call Pilots' Add Interviews page were removed (old links open Interviews / Calls).
 6. **After you sign off on the new Call Pilots portal:** run
    `supabase/migrations/20261126000001_callpilots_archive.sql`. It moves the old
    Apps Script data (`gs_*`) into the schema `archive_dhruva` (nothing deleted),

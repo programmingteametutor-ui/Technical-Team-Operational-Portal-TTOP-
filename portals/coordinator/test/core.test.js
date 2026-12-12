@@ -280,7 +280,6 @@ test('S.No column on every table, in the Coordinator and Call Pilots pages', () 
     assert.match(page, /new MutationObserver\(sno\)/);
   }
   assert.match(html, /<table class="nosno" style="font-size:12px"><thead><tr><th>A<\/th>/);   // the sheet preview keeps its own A numbers
-  assert.match(cp, /<table class="resp nosno"><thead><tr><th>#<\/th>/);
 });
 
 test('the day follows its Tool Drive list as pasted (Coordinator and Call Pilots)', () => {

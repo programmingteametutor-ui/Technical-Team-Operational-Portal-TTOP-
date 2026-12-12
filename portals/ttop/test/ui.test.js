@@ -3,10 +3,10 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
-test('Interviews: + Add Interview and Show all 1st rounds stay; the rest is in More ▾', () => {
+test('Interviews: Show all 1st rounds stays; the rest is in More ▾; no Add Interview (Coordinator only)', () => {
   const m = /return `<div class="top"><h2>Interviews<\/h2><div class="row">(.*?)<\/div><\/div>\$\{i1note\(\)\}/.exec(html);
   assert.ok(m, 'Interviews header');
-  assert.match(m[1], /\+ Add Interview/); assert.match(m[1], /i1btn\(\)/);
+  assert.doesNotMatch(m[1], /Add Interview/); assert.match(m[1], /i1btn\(\)/);
   ['Tool Drive list', 'Check against group list', 'End-of-day message', 'Find duplicates', 'Export CSV / Excel'].forEach(x => assert.ok(m[1].includes("['" + x + "'"), x));
   assert.match(html, /role="menu"/); assert.match(html, /role="menuitem"/);
 });
@@ -128,14 +128,13 @@ test('every inline <script> in index.html parses (a syntax slip would blank the 
 test('reschedule: the new copy is inserted as a new interview (it must not carry the old row\'s saved-in-database flag)', () => {
   assert.match(html, /const rsCopy=n=>\{delete n\.db;delete n\.srcA;delete n\.srcT;delete n\.srcM;/);
   assert.match(html, /const n=rsCopy\(\{\.\.\.o,id:\+\+iid,/);                                  // Set new date / Reschedule button
-  assert.match(html, /n=\{\.\.\.rsCopy\(\{\.\.\.o\}\),\.\.\.d,[^;]*\};delete n\.db;/);            // Add Interview > Reschedule (keeps a new inbox link)
   // behaviour: the copy has no db flag, the original keeps it
   const rsCopy = new Function('return ' + /const rsCopy=(n=>\{[^}]*\})/.exec(html)[1])();
   const o = { id: 5, db: 1, srcT: 't', feedback: 'ok', placement: 'Placed' }, n = rsCopy({ ...o, id: 1e9 + 1, prev: 5 });
   assert.equal(n.db, undefined); assert.equal(n.srcT, undefined); assert.equal(n.feedback, ''); assert.equal(o.db, 1);
 });
 
-/* ---------- Add Interviews and Tool Drive list: same rules as Call Pilots ---------- */
+/* ---------- Tool Drive list: same rules as Call Pilots ---------- */
 test('Tool Drive list: (Name) without asterisks, times without AM/PM, a repeated candidate kept so it is skipped with a reason', () => {
   const code = html.slice(html.indexOf('const tdName='), html.indexOf('const tdO='));
   const nm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(), pad = n => String(n).padStart(2, '0');
@@ -151,28 +150,6 @@ test('Tool Drive list: (Name) without asterisks, times without AM/PM, a repeated
   assert.match(html, /r\.msg='Skipped: this interview is already in the Tool Drive list \(line '/);
   assert.match(html, /return r\}\);tdDup\(\);tdP\(\)\}/);
 });
-test('Add Interviews paste: a line with the time of a Date Pending interview updates it instead of being skipped', () => {
-  assert.match(html, /bpDP=r=>!r\.time\|\|!r\.date\|\|r\.rsId\?null:I\.find\(x=>x\.status=='Date Pending'&&!x\.date/);
-  assert.equal((html.match(/else if\(bpDP\(r\)\)\{r\.dpId=bpDP\(r\)\.id;r\.fl\.push\(BPDPF\)\}\r?\nelse if\(dupI\(r\)\)/g) || []).length, 2);   // first check and re-check, before "Already exists"
-  assert.match(html, /if\(r\.dpId\)\{const d=I\.find\(x=>x\.id==r\.dpId&&x\.status=='Date Pending'&&!x\.date\);if\(!d\|\|dupI\(r,d\.id\)\)\{skd\+\+;return\}\r?\nd\.date=r\.date;d\.time=r\.time;/);
-  assert.ok(!/Already exists \(date pending\)/.test(html.slice(html.indexOf('BPDPF='), html.indexOf('bpSR='))));
-});
-
-test('Add Interview: one card like Call Pilots, both lists side by side, one Preview and one Save all', () => {
-  const page = html.slice(html.indexOf('P.add=()=>'), html.indexOf('<div class="two"><div>${ivForm()}</div>'));
-  assert.match(page, /id="bi_d"/); assert.match(page, /<b>1\. Interview list<\/b>/); assert.match(page, /<b>2\. Tool Drive list<\/b>/);
-  assert.equal((page.match(/onclick="addPrev\(\)">Preview</g) || []).length, 1);
-  assert.match(html, /function addSave\(\)/);
-  assert.match(html, /if\(BP\.length\)\{bpAll\(\{after:all\}\);return shT\(\)\}/);         // interviews first, then the Tool Drives and sheet statuses
-  assert.match(html, /const all=\(\)=>\{const n=tdRun\(\);SHN=shRun\(\);SHS=\[\];return n\}/);
-  assert.match(html, /const tdn=o&&o\.after\?o\.after\(\):0;saved\(\);go\('int'\);/);
-  assert.match(html, /try\{tdM\(\)\}finally\{/);                                          // preview-only interviews are taken out again
-  assert.doesNotMatch(html, /onclick="bpAll\(\)">Import all/);
-  assert.match(html, /function bpr\(\)\{if\(\$\('#adsum'\)\)return addRe\(\);/);        // one merged table on the page
-  assert.match(html, /function tdP\(\)\{if\(\$\('#adsum'\)\)return addDraw\(\);/);
-  assert.match(html, /<th>Interview list<\/th><th>Tool Drive now<\/th><th>New Tool Drive<\/th>/);
-});
-
 test('speed: candidates found through an index, live updates patch rows instead of reloading everything', () => {
   assert.match(html, /function cBy\(n\)\{/);
   assert.match(html, /cOf=i=>cBy\(i\.cand\)\|\|\{\}/);
@@ -184,14 +161,6 @@ test('speed: candidates found through an index, live updates patch rows instead 
   assert.match(html, /if\(r=='full'\)\{LV\.chg=0;return lvRun\(\)\}/);             // only what cannot be applied reloads everything
   assert.match(html, /Date\.now\(\)-LV\.hid>30\*60e3/);                             // back to the tab: no full reload after just a minute
   assert.match(html, /let ISTF=null;function istD\(\)/);
-});
-
-test('Add Interview "From sheet": interview line + tab + Tool Drive name or status, added or updated', () => {
-  assert.match(html, /\[\['lists','Interview list \+ Tool Drive list'\],\['sheet','From sheet'\]\]/);
-  assert.match(html, /<textarea id="sh" rows="12"/);
-  assert.match(html, /shSt=c=>\/\^re-\?sched\/i\.test\(c\)\?'Rescheduled':\/\^cancel\/i\.test\(c\)\?'Cancelled':/);
-  assert.match(html, /function addPrev\(\)\{if\(ADDM=='sheet'&&!shPrep\(\)\)return;/);
-  assert.match(html, /if\(x&&x\.status!=e\.st&&mine\(cOf\(x\)\)\)\{x\.status=e\.st;n\+\+\}/);   // only your candidates unless admin
 });
 
 test('team member by name: the exact name first ("Karthik" is not "Karthik D"), a first name only when one member has it', () => {
@@ -284,4 +253,10 @@ test('Completed asks for the interview feedback (stars, Phone interview, require
   assert.ok(html.includes("'Interview feedback'+(phone?' (phone interview)':'')+' (out of 5): '"));
   assert.ok(cp.includes('"Interview feedback" + (phone ? " (phone interview)" : "") + " (out of 5): "'));
   assert.ok(!/wa\.me|Send to WhatsApp/.test(html));
+});
+
+test('interviews are added only in the Coordinator portal (2026-12-12): no Add Interview page, pasted list import or email review', () => {
+  assert.doesNotMatch(html, /go\('add'\)|\['add','Add Interview'|P\.add=\(\)=>\{IBS|function bpAll\(|function addSave\(|ibOpen=|lcMiss|prAddOld/);
+  assert.match(html, /P\.rev=P\.revm=P\.add=P\.inbx=\(\)=>\{cur='int';return P\.int\(\)\};/);   // old links open Interviews
+  assert.match(html, /Add them in the Coordinator portal \(Interviews → Paste & Import\)/);         // group-list check points there
 });
