@@ -575,9 +575,11 @@ ${last?`<div class="card"><b>Last sync</b> ${pill(last.ok?'Completed':'Cancelled
    person is from another team (HYD, Pradeep Anna, ...) is shown fixed and left out of the message.
    Choices wait on the page (ASG.pk) until Save; the WhatsApp message uses saved assignments only. */
 let WADB=0,ASG={d:'',pk:{}};
-const asgOurT=()=>(myT()&&myT().tm)||'Development',asgOurs=t=>nm(t.tm)==nm(asgOurT()),
+const asgOurT=()=>(myT()&&myT().tm)||'Development',asgOurs=t=>nm(t.tm)==nm(asgOurT())||!!String(t.wa||'').trim(),
 asgMem=n=>{const k=nm(n);return k?team.find(t=>nm(t.name)==k)||null:null},
 asgOther=i=>{const t=asgMem(i.td);return !!(t&&t.tm&&!asgOurs(t))},
+asgWaAdd=async()=>{const id=$('#wa_p').value,t=team.find(x=>x.id==id),v=($('#wa_n').value||'').trim()||(t&&t.name);if(!t)return toast('Choose the person');
+ const r=await SB.from('team_members').update({whatsapp_name:v}).eq('id',t.id);if(r.error)return toast('Could not save: '+r.error.message);t.wa=v;L(`Assign Calls: ${t.name} added to the WhatsApp names list`);toast(t.name+' added');asgWa();render()},
 asgPpl=()=>team.filter(asgOurs).map(t=>t.name).sort((a,b)=>a.localeCompare(b)),
 asgDay=()=>I.filter(i=>i.date==(ASG.d||TODAY)&&isTech(i)&&!['Cancelled','Rescheduled','Date Pending'].includes(i.status)).sort(CORE.byDate),
 asgLoc=i=>(C.find(c=>c.name==i.cand)||{}).loc||'',
@@ -598,8 +600,10 @@ asgSave=()=>{const ch=Object.keys(ASG.pk).map(id=>[I.find(x=>x.id==id),ASG.pk[id
  ch.forEach(([i,p])=>{Object.assign(i,p);L(`Assign Calls: interview #${i.id} (${i.cand}) · `+Object.keys(p).map(f=>asgLbl[f]+' '+(p[f]||'nobody')).join(', '))});
  ASG.pk={};saved();toast(`Saved ${ch.length} call${ch.length==1?'':'s'}`);render()},
 asgCp=()=>{const e=$('#asg_t');(navigator.clipboard?navigator.clipboard.writeText(e.value):Promise.reject()).then(()=>toast('Copied. Paste it in WhatsApp.')).catch(()=>{e.select();toast('Press Ctrl+C to copy')})},
-asgWa=()=>{if(!WADB)return toast('Run 20261213000002_team_whatsapp_name.sql in Supabase first');const T=team.filter(asgOurs).sort((a,b)=>a.name.localeCompare(b.name));
- mdl(`<h3>WhatsApp names</h3><p class="mu">The name written after @ in the message. Leave it empty to use the portal name.</p><div class="fg">${T.map(t=>`<label>${esc(t.name)}<input data-wa="${t.id}" value="${esc(t.wa)}" placeholder="${esc(t.name)}"></label>`).join('')}</div><div class="row"><button onclick="cm_()">Cancel</button><button class="p" onclick="asgWaSave()">Save</button></div>`)},
+asgWa=()=>{if(!WADB)return toast('Run 20261213000002_team_whatsapp_name.sql in Supabase first');const T=team.filter(asgOurs).sort((a,b)=>a.name.localeCompare(b.name)),R=team.filter(t=>!asgOurs(t)).sort((a,b)=>a.name.localeCompare(b.name));
+ mdl(`<h3>WhatsApp names</h3><p class="mu">The name written after @ in the message. Leave it empty to use the portal name. ${esc(asgOurT())} team, plus people added below; clear an added person's name to take them off the list.</p><div class="fg">${T.map(t=>`<label>${esc(t.name)}${nm(t.tm)==nm(asgOurT())?'':` <small class="mu">(added)</small>`}<input data-wa="${t.id}" value="${esc(t.wa)}" placeholder="${esc(t.name)}"></label>`).join('')}</div>
+ <div class="fg"><label>Add a person<select id="wa_p"><option value="">Choose…</option>${R.map(t=>`<option value="${t.id}">${esc(t.name)}${t.tm?' · '+esc(t.tm):''}</option>`).join('')}</select></label><label>Their WhatsApp name<input id="wa_n" placeholder="As in WhatsApp"></label></div><div class="row"><button onclick="asgWaAdd()">Add to the list</button></div>
+ <div class="row"><button onclick="cm_()">Cancel</button><button class="p" onclick="asgWaSave()">Save</button></div>`)},
 asgWaSave=async()=>{const ch=[...document.querySelectorAll('[data-wa]')].map(e=>({t:team.find(x=>x.id==e.dataset.wa),v:e.value.trim()})).filter(x=>x.t&&x.v!=(x.t.wa||''));
  try{for(const x of ch){const r=await SB.from('team_members').update({whatsapp_name:x.v||null}).eq('id',x.t.id);if(r.error)throw r.error;x.t.wa=x.v}
   cm_();if(ch.length)L(`Assign Calls: WhatsApp names updated (${ch.length})`);toast(ch.length?'WhatsApp names saved':'Nothing changed');render()}catch(e){toast('Could not save: '+e.message)}};

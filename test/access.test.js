@@ -239,7 +239,8 @@ test('TTOP Assign Calls (2026-12-13): admin page, other-team Tool Drive fixed an
   assert.match(ttop, /P\.asg=\(\)=>\{if\(!isAdm\(\)\)return/);
   assert.ok(ttop.includes('asgPick=(id,k,v)=>{const i=I.find(x=>x.id==id);if(!i||asgOther(i))return;'));   // other team: no edit
   assert.ok(ttop.includes('asgDay=()=>I.filter(i=>i.date==(ASG.d||TODAY)&&isTech(i)'));                   // technical calls of the day
-  assert.ok(ttop.includes('<optgroup label="Busy at this time">'));                                      // like Call Pilots
+  assert.ok(ttop.includes('<optgroup label="Busy at this time">'));
+  assert.ok(ttop.includes("asgOurs=t=>nm(t.tm)==nm(asgOurT())||!!String(t.wa||'').trim(),"));   // Development, plus people added to WhatsApp names                                      // like Call Pilots
   assert.ok(ttop.includes('onclick="asgSave()">Save ${n} call'));
   assert.match(ttop, /asgMsg=\(\)=>CORE\.asgText\(ASG\.d\|\|TODAY,TODAY,asgDay\(\)\.filter\(i=>!asgOther\(i\)\)/);   // and not in the message
   const m = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261213000002_team_whatsapp_name.sql'), 'utf8');
