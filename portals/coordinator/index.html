@@ -1218,7 +1218,9 @@ var CORE = (function () {
         var mv = Object.keys(r.moved || {}).map(function (k) { return r.moved[k] + " " + k.replace(/^public\./, "").replace(/_/g, " "); });
         $("#mg_prev", d).innerHTML = '<div class="note"><b>' + esc(r.from.name) + '</b> (#' + r.from.id + ') → <b>' + esc(r.into.name) + '</b> (#' + r.into.id + ')<br>Moves: ' + esc(mv.join(", ") || "nothing") +
           (r.duplicates.length ? '<br>' + r.duplicates.length + ' call(s) recorded under both: one copy stays, the other is set to Cancelled (not deleted).' : '') +
-          (r.twice.length ? '<br>' + r.twice.length + ' incentive(s) recorded twice for the same person: kept once.' : '') + '</div>' +
+          (function () { var n0 = r.twice.filter(function (x) { return x.nobody; }), n1 = r.twice.length - n0.length;
+            return (n1 ? '<br>' + n1 + ' incentive(s) recorded twice for the same person: kept once.' : '') +
+              (n0.length ? '<br>' + n0.length + ' incentive step(s) under both records with no person on one copy (' + esc(n0.map(function (x) { return x.label; }).join(", ")) + '): the copy with a person is kept, the other removed.' : ''); })() + '</div>' +
           (r.blocked.length ? '<div class="badbox"><b>Cannot merge yet:</b> ' + r.blocked.map(function (x) { return x.kind === "incentive" ? esc(x.label) + " is paid to different people (" + esc((x.who || []).join(" / ")) + ")" : "a " + x.kind + " exists under both records"; }).join("; ") + '. Fix it by hand first.</div>' : '');
         $("#mg_go", d).disabled = r.blocked.length > 0;
       }).catch(function (e) { toast(e.message); });

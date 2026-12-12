@@ -372,3 +372,13 @@ test('TTOP and Call Pilots: no adding or editing of candidates and assessments; 
   assert.match(ttop, /\['sync','Doc Sync',1\]/);                                                 // the Doc sync page for admins
   assert.match(ttop, /fetch\('\/api\/sync-doc'\+\(dry\?'\?dry=1':''\)/);
 });
+
+test('merge (2026-12-13): an incentive step with no person on one copy does not block, paid ones still do', () => {
+  const m = fs.readFileSync(path.join(MIG, '20261209000016_coordinator_merge_nobody.sql'), 'utf8');
+  assert.match(m, /perform public\.co_require\(\);/);
+  assert.match(m, /in \('', 'record missing'\)/);
+  assert.match(m, /r\.ast = 'Pending' and coalesce\(r\.aap, ''\) <> 'Pending Approval' and r\.arv is null\s+and r\.bst = 'Pending'/);
+  assert.match(m, /'nobody', true/);
+  assert.match(m, /blk := blk \|\| jsonb_build_array\(jsonb_build_object\('kind', 'incentive'/);   // different people still block
+  assert.match(html, /x\.nobody/);
+});
