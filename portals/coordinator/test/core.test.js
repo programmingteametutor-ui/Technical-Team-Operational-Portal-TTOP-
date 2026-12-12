@@ -315,3 +315,11 @@ test('Call Pilots Calls: search by candidate or client', () => {
   assert.match(cp, /data-s="' \+ esc\(C\.nm\(\[c\.candidate, c\.client\]\.join\(" "\)\)\)/);
   assert.match(cp, /\.call\[hidden\],\.calls\[hidden\],\.grp\[hidden\]\{display:none\}/);
 });
+
+test('list day (2026-12-12): the same call already in TTOP that day is updated, never added again; off-list calls leave the Date Pending list', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20261209000014_coordinator_same_call.sql'), 'utf8');
+  assert.match(sql, /x\.candidate_id = cid and x\.client_id = clid and x\.round = rd and x\.interview_date = dt\s+and x\.interview_status in \('Scheduled', 'Completed'\)/);
+  assert.match(sql, /update interviews set interview_time = tm, interview_status = st,/);
+  assert.equal((sql.match(/where u <> 'off_list'/g) || []).length, 2);               // named again: the off_list flag goes
+  assert.equal((sql.match(/not \('off_list' = any\(coalesce\(x\.co_flags, '\{\}'::text\[\]\)\)\)/g) || []).length, 2);   // Date Pending list and alerts
+});

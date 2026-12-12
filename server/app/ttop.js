@@ -5,7 +5,7 @@
  *  - TTOP refers to /api/config, /manifest.json, /sw.js and /icons/... from the site root,
  *    so those are served at the root, exactly as on Vercel (with vercel.json's headers).
  *  - TTOP's Vercel functions (api/*.js) run here through a tiny Vercel-style adapter:
- *      /api/config, /api/push-alerts,
+ *      /api/config, /api/sync-doc, /api/push-alerts,
  *      /api/interview-inbox, /api/interview-inbox/refresh,
  *      /api/interview-inbox/:id, /api/interview-inbox/:id/dismiss
  */
@@ -37,6 +37,7 @@ function createTtop({ root, log }) {
   /* -------------------- Vercel function adapter -------------------- */
   const ROUTES = [
     [/^\/api\/config(?:\.js)?$/, "api/config.js", []],
+    [/^\/api\/sync-doc$/, "api/sync-doc.js", []],
     [/^\/api\/push-alerts$/, "api/push-alerts.js", []],
     [/^\/api\/interview-inbox$/, "api/interview-inbox/index.js", []],
     [/^\/api\/interview-inbox\/refresh$/, "api/interview-inbox/refresh.js", []],

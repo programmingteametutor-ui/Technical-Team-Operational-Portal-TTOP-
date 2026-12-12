@@ -8,6 +8,7 @@ An interview tracking hub for candidates, interviews, clients, closers and incen
 |---|---|
 | `index.html` | The whole app (no build step) |
 | `api/config.js` | Gives the page the public Supabase URL and anon key |
+| `api/sync-doc.js` | Google Doc → TTOP at 6 AM / 6 PM IST: Round 2+ and technical 60-minute 1st rounds; never creates a candidate or a second copy; days saved by the Coordinator are skipped |
 | `api/interview-inbox/` | Interview Inbox: reads recruiter emails (MySQL, read only) every 4 hours. Its Email review page was removed on 2026-12-12 (interviews are added only in the Coordinator portal) |
 | `api/push-alerts.js` | Phone alarms, every 5 minutes: 10 minutes before a technical call (to the Tool Drive and the candidate's Technical POC), a call within the hour with no Tool Drive (to the POC), and due reminders. They repeat up to 3 times until Got it; Got it / Snooze use a signed token. A signed-in user can send a test alert or alarm |
 | `manifest.json`, `sw.js`, `icons/` | Install as a phone app (network first, so a deploy always shows) and show phone alerts |
