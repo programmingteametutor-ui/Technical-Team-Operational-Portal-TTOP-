@@ -514,7 +514,30 @@ var CORE = (function () {
     }).slice(0, 3);
   }
 
-  return { listOrder: listOrder, autoPlan: autoPlan, reassignPlan: reassignPlan, isNightTime: isNightTime, lineMin: lineMin, candSuggest: candSuggest, clientSuggest: clientSuggest, looseName: looseName, tdListMatch: tdListMatch,
+  /* Copy calls (Assign Interviews): one line per call, a tab, then the Tool Drive (or Cancelled):
+     Name (UK) – Interview – Client - Role – 6:30 PM IST – Duration: 30 Mins (1st Round)<TAB>Name */
+  var LOCS = { "united kingdom": "UK", "england": "UK", "united states": "US", "usa": "US", "united states of america": "US" };
+  function roundLabel(r) {
+    var m = String(r || "").match(/(\d+)/); if (!m) return String(r || "").trim();
+    var n = +m[1], k = n % 100, suf = k >= 11 && k <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th";
+    return n + suf + " Round";
+  }
+  function callLine(c, td) {
+    var loc = String(c.location || "").trim(), lk = LOCS[loc.toLowerCase()] || loc;
+    var phone = /phone|phn/i.test(c.type || "");
+    var parts = [String(c.candidate || "").trim() + (lk ? " (" + lk + ")" : ""), phone ? "Call" : "Interview",
+      (phone ? "Phn call - " : "") + String(c.client || "").trim() + (c.role ? " - " + String(c.role).trim() : ""),
+      time12(c.time) + (c.time ? " IST" : "")];
+    var tail = (Number(c.duration) ? "Duration: " + Number(c.duration) + " Mins " : "") + (c.round ? "(" + roundLabel(c.round) + ")" : "");
+    if (tail.trim()) parts.push(tail.trim());
+    return parts.join(" – ") + "\t" + (c.status === "Cancelled" ? "Cancelled" : String(td || "").trim());
+  }
+  function callsText(rows) {
+    return (rows || []).slice().sort(function (a, b) { return lineMin(a.c.time) - lineMin(b.c.time) || String(a.c.candidate).localeCompare(String(b.c.candidate)); })
+      .map(function (x) { return callLine(x.c, x.td); }).join("\n");
+  }
+
+  return { callsText: callsText, callLine: callLine, roundLabel: roundLabel, listOrder: listOrder, autoPlan: autoPlan, reassignPlan: reassignPlan, isNightTime: isNightTime, lineMin: lineMin, candSuggest: candSuggest, clientSuggest: clientSuggest, looseName: looseName, tdListMatch: tdListMatch,
     pad: pad, nm: nm, nameKey: nameKey, inr: inr, monthLabel: monthLabel, monthLong: monthLong, addDays: addDays,
     listToday: listToday, time12: time12, parseToolDriveList: parseToolDriveList,
     tdRes: tdRes, findMember: findMember, sameName: sameName, teamOf: teamOf, groupCalls: groupCalls,
@@ -1422,6 +1445,7 @@ var CORE = (function () {
           (team ? '' : ' · choose the team to see its people') + '</small></div>' +
         '<div class="ctl" style="justify-content:flex-end">' +
         (team ? '<button id="s_re" title="Paste the Tool Drive list: the names in it stay, every other call is given out again by time slot">⇄ Reassign</button>' : '') +
+        (ALL.length ? '<button id="s_cp"' + (n ? ' disabled title="Save the assignments first"' : ' title="Copy every call of the list with its Tool Drive"') + '>📋 Copy calls</button>' : '') +
         (team ? '<button class="p" id="s_go"' + (n ? '' : ' disabled') + '>Save ' + n + ' assignment' + (n === 1 ? '' : 's') + '</button>' : '') + '</div></div>' +
         (team && ASG.re ? '<div class="cb" style="border-bottom:1px solid #e5e7eb"><b>Reassign</b><div class="muted" style="font-size:13px">Paste the Tool Drive list of ' + esc(ASG.date) +
           '. A call the list gives to a person of ' + esc(team) + ' stays with that person. Every other call of the team is given again to a free person by time slot ' +
@@ -1461,6 +1485,14 @@ var CORE = (function () {
       drawToolDriveList(mem);
       document.getElementById("s_d").onchange = function () { ASG.date = this.value || C.listToday(); ASG.pick = {}; ASG.why = {}; ASG.done = null; pAssign(); };
       document.getElementById("s_ref").onclick = function () { ASG.done = null; pAssign(); };
+      // Copy calls: the saved Tool Drive of each call in the list ("To assign" when nobody of the team has it yet)
+      var cpb = document.getElementById("s_cp");
+      if (cpb) cpb.onclick = function () {
+        copyText(C.callsText(ALL.map(function (x) {
+          var m = x.c.toolDriveMemberId ? mem.find(function (p) { return p.id === x.c.toolDriveMemberId; }) : null;
+          return { c: x.c, td: (m && m.name) || (x.edit ? (x.c.toolDrive && !/\bteam\b/i.test(x.c.toolDrive) ? x.c.toolDrive : "To assign") : x.c.toolDrive || "") };
+        })));
+      };
       var st = document.getElementById("s_team"); if (st) st.onchange = function () { STATE.team = st.value; ASG.pick = {}; ASG.why = {}; ASG.done = null; pAssign(); };
       Array.prototype.forEach.call(main().querySelectorAll("[data-leave]"), function (b) {
         b.onchange = function () {
@@ -1531,6 +1563,7 @@ var CORE = (function () {
           if (s.value && s.value !== s.dataset.cur) ASG.pick[s.dataset.c] = s.value; else delete ASG.pick[s.dataset.c];
           var n2 = Object.keys(ASG.pick).filter(function (k) { return ASG.pick[k]; }).length, b = document.getElementById("s_go");
           if (b) { b.disabled = !n2; b.textContent = "Save " + n2 + " assignment" + (n2 === 1 ? "" : "s"); }
+          var cb = document.getElementById("s_cp"); if (cb) { cb.disabled = !!n2; cb.title = n2 ? "Save the assignments first" : "Copy every call of the list with its Tool Drive"; }
         };
       });
       var go = document.getElementById("s_go");

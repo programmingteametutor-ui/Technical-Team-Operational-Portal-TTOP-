@@ -386,3 +386,22 @@ test('Add Interviews is only in the Coordinator portal', () => {
   assert.doesNotMatch(html, /href="#add"|pAdd|cp_import_interviews|cp_apply_tool_drive_list|parseDocList/);
   assert.doesNotMatch(html, /\["add", /);
 });
+
+/* ---------- Copy calls (Assign Interviews, 2026-12-14) ---------- */
+test('Copy calls: one line per call in the WhatsApp format, a tab, then the Tool Drive (Cancelled for a cancelled call)', () => {
+  const c = (o) => Object.assign({ client: 'Initech', role: 'Data Analyst', round: 'Round 1', duration: 30, status: 'Scheduled' }, o);
+  const t = CORE.callsText([
+    { c: c({ candidate: 'Tara Testa', location: 'United Kingdom', time: '23:30', round: 'Round 3' }), td: 'Pia Poc' },
+    { c: c({ candidate: 'Omar Sample', time: '18:30', duration: 45 }), td: 'Ned Driver' },
+    { c: c({ candidate: 'Lee Mock', location: 'UK', time: '19:30', type: 'Phone call', client: 'Globex' }), td: 'Pia Poc' },
+    { c: c({ candidate: 'Nia Demo', time: '22:00', status: 'Cancelled', duration: 10 }), td: 'Pia Poc' },
+    { c: c({ candidate: 'Sam Demo', time: '00:00', duration: 15 }), td: 'Ned Driver' }]).split('\n');
+  assert.deepEqual(t, [
+    'Omar Sample – Interview – Initech - Data Analyst – 6:30 PM IST – Duration: 45 Mins (1st Round)\tNed Driver',
+    'Lee Mock (UK) – Call – Phn call - Globex - Data Analyst – 7:30 PM IST – Duration: 30 Mins (1st Round)\tPia Poc',
+    'Nia Demo – Interview – Initech - Data Analyst – 10:00 PM IST – Duration: 10 Mins (1st Round)\tCancelled',
+    'Tara Testa (UK) – Interview – Initech - Data Analyst – 11:30 PM IST – Duration: 30 Mins (3rd Round)\tPia Poc',
+    'Sam Demo – Interview – Initech - Data Analyst – 12:00 AM IST – Duration: 15 Mins (1st Round)\tNed Driver']);   // after midnight comes last
+  assert.equal(CORE.roundLabel('Round 2'), '2nd Round'); assert.equal(CORE.roundLabel('Round 11'), '11th Round');
+  assert.ok(html.includes('📋 Copy calls') && html.includes('copyText(C.callsText(ALL.map('));
+});
