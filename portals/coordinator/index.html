@@ -70,8 +70,9 @@ dialog.wide{max-width:min(980px,97vw);max-height:94vh;overflow:auto}dialog.mid{m
 label.ck{display:flex;gap:8px;align-items:center;font-weight:400;font-size:13px}
 .sup-btn{position:fixed;right:16px;bottom:16px;z-index:40;background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700;border-radius:999px;padding:10px 16px;box-shadow:var(--sh)}
 .supc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
-.nts{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;scrollbar-width:none;-webkit-overflow-scrolling:touch;outline:0}.nts::-webkit-scrollbar{display:none}
-.ntc{flex:0 0 100%;scroll-snap-align:center;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;min-height:150px}.nth{font-size:15px}
+.nts{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;outline:0}.nts::-webkit-scrollbar{display:none}
+.ntc{flex:0 0 100%;min-width:0;scroll-snap-align:start;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;min-height:150px}.nth{font-size:15px}
+.ntc{border-left:4px solid #6366f1}.ntc.act{border-left-color:#f59e0b}.ntc>.row:last-child{margin-top:auto}.ntk{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6366f1}.ntc.act .ntk{color:#b45309}.ntd{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:10px}.ntd button{width:8px;height:8px;min-height:0;padding:0;border:0;border-radius:4px;background:#cbd5e1;transition:width .2s}.ntd button.on{width:22px;background:#4f46e5}.ntnav button:disabled{opacity:.4}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:12px;z-index:60;max-width:92vw;box-shadow:var(--sh)}
 .center{min-height:100vh;display:grid;place-items:center;padding:20px}.center .card{max-width:460px;padding:24px}
 .grow{flex:1}.pager{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 14px}
@@ -684,7 +685,7 @@ var CORE = (function () {
       PAGES.map(function (p) {
         return '<a href="#' + p[0] + '" class="' + (p[0] === cur ? "on" : "") + '"><span>' + p[1] + '</span>' + p[2] + '<span class="bdg" id="bd_' + p[0] + '" hidden></span></a>';
       }).join("") +
-      '<a href="#" id="nav_alerts"><span>🔔</span>Alerts</a>' +
+      '<a href="#" id="nav_alerts"><span>🔔</span>Alerts<span class="bdg" id="bd_alerts" hidden></span></a>' +
       '<div class="foot">' + esc(ME.name) + '<br><a href="#" id="nav_push">🔔 Phone alerts</a><br><a href="/">Home</a> · <a href="/?signout=1">Sign out</a></div></nav>';
     $root.innerHTML = '<div class="app">' + nav + '<div class="col"><div id="topbar"></div><main id="main"></main></div></div>';
     topbar(); badges();
@@ -703,6 +704,7 @@ var CORE = (function () {
     var set = function (id, n, title) { var b = $("#bd_" + id); if (!b) return; b.hidden = !n; b.textContent = n || ""; b.title = title; };
     set("candidates", ALERTS && ALERTS.duplicates, "Probable duplicates");
     set("closures", ALERTS && ALERTS.closuresIncomplete, "Missing Tool Drive or round");
+    set("alerts", NTC.data ? ntcBuild(NTC.data, ALERTS).length : 0, "Open alert cards");
   }
 
   /* ---------------- "Support needed" asked by a Call Pilots team ----------------
@@ -754,7 +756,7 @@ var CORE = (function () {
     navigator.serviceWorker.addEventListener("message", function (e) {
       var d = e.data || {};
       if (d.type !== "ttop-open") return;
-      try { var u = new URL(d.url); if (u.pathname.indexOf("/coordinator") === 0 && u.hash) location.hash = u.hash; } catch (x) {}
+      try { var u = new URL(d.url); if (u.pathname.indexOf("/coordinator") === 0) { if (u.hash) location.hash = u.hash; if (ME) ntcOpen(false); } } catch (x) {}
     });
     return PUSH.ready;
   }
@@ -848,7 +850,7 @@ var CORE = (function () {
     if (c.t === "nopoc") {
       var P = (NTC.data.pocs || []).slice().sort(function (p, q) { return p.n - q.n || p.name.localeCompare(q.name); });
       return h("🧑‍💻", "Needs a Technical POC") + ntcCall(x) +
-        '<div class="row" style="justify-content:flex-start"><select data-poc="' + x.candId + '" aria-label="Technical POC for ' + esc(x.cand) + '" style="width:auto;flex:1;min-width:200px">' +
+        '<div class="row" style="justify-content:flex-start"><select data-poc="' + x.candId + '" aria-label="Technical POC for ' + esc(x.cand) + '" style="width:auto;flex:1;min-width:150px">' +
         '<option value="">Choose Technical POC…</option>' + P.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + ' (' + p.n + ' candidate' + (p.n == 1 ? '' : 's') + ')</option>'; }).join("") +
         '</select><button type="button" class="p" data-assign="' + x.candId + '">Assign</button></div>';
     }
@@ -869,16 +871,27 @@ var CORE = (function () {
   }
   function ntcDraw(keep) {
     var old = document.getElementById("ntc_dlg"), s0 = old && old.querySelector(".nts"), k = s0 ? Math.round(s0.scrollLeft / Math.max(1, s0.clientWidth)) : 0;
-    NTC.list = ntcBuild(NTC.data, ALERTS);
+    NTC.list = ntcBuild(NTC.data, ALERTS); badges();
     if (old) { old.dataset.redraw = "1"; old.close(); }
     if (!NTC.list.length) return;
     var d = modal('<h3>🔔 Your alerts <small class="muted">(' + NTC.list.length + ')</small></h3>' +
-      '<div class="nts" tabindex="-1">' + NTC.list.map(function (c) { return '<div class="ntc" data-k="' + esc(c.k) + '">' + ntcCard(c) + '</div>'; }).join("") + '</div>' +
-      '<div class="row" style="align-items:center;justify-content:flex-start"><button type="button" aria-label="Previous alert" data-go="-1">‹</button><span class="muted ntn">1 / ' + NTC.list.length + '</span>' +
+      '<div class="nts" tabindex="0" aria-label="Alert cards, use the arrow keys to move">' + NTC.list.map(function (c, i) {
+        var a = ["push","nopoc"].indexOf(c.t) >= 0;          // waits for something to be done (amber edge); the others are news (Got it)
+        return '<div class="ntc' + (a ? ' act' : '') + '" data-k="' + esc(c.k) + '" role="group" aria-label="Alert ' + (i + 1) + ' of ' + NTC.list.length + '"><div class="ntk">' + (a ? 'Action needed' : 'For your information') + '</div>' + ntcCard(c) + '</div>';
+      }).join("") + '</div>' +
+      (NTC.list.length > 1 && NTC.list.length <= 15 ? '<div class="ntd" role="group" aria-label="Go to alert">' + NTC.list.map(function (c, i) { return '<button type="button" aria-label="Alert ' + (i + 1) + '" data-to="' + i + '"></button>'; }).join("") + '</div>' : '') +
+      '<div class="row ntnav" style="align-items:center;justify-content:flex-start"><button type="button" aria-label="Previous alert" data-go="-1">‹</button><span class="muted ntn">1 / ' + NTC.list.length + '</span>' +
       '<button type="button" aria-label="Next alert" data-go="1">›</button><span style="flex:1"></span><button type="button" data-close>Close</button></div>', "mid");
     d.id = "ntc_dlg";
     var s = d.querySelector(".nts"), n = d.querySelector(".ntn");
-    var pos = function () { n.textContent = (Math.round(s.scrollLeft / Math.max(1, s.clientWidth)) + 1) + " / " + NTC.list.length; };
+    var pos = function () {
+      var k = Math.round(s.scrollLeft / Math.max(1, s.clientWidth));
+      n.textContent = (k + 1) + " / " + NTC.list.length;
+      Array.prototype.forEach.call(d.querySelectorAll("[data-to]"), function (b, i) { b.classList.toggle("on", i === k); b.setAttribute("aria-current", i === k ? "true" : "false"); });
+      var pv = d.querySelector('[data-go="-1"]'), nx = d.querySelector('[data-go="1"]'); if (pv) pv.disabled = k <= 0; if (nx) nx.disabled = k >= NTC.list.length - 1;
+    };
+    s.onkeydown = function (e) { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); s.scrollBy({ left: (e.key === "ArrowRight" ? 1 : -1) * s.clientWidth, behavior: "smooth" }); } };
+    Array.prototype.forEach.call(d.querySelectorAll("[data-to]"), function (b) { b.onclick = function () { s.scrollTo({ left: +b.dataset.to * s.clientWidth, behavior: "smooth" }); }; });
     s.focus({ preventScroll: true });                          // the dialog must not jump to the card with the dropdown
     s.scrollLeft = keep ? Math.min(k, NTC.list.length - 1) * s.clientWidth : 0; pos();
     s.onscroll = pos;
@@ -902,7 +915,7 @@ var CORE = (function () {
   // open the cards (force: also when there are none, from the Alerts link)
   function ntcOpen(force) {
     return Promise.all([rpc("co_alert_cards"), loadAlerts(false)]).then(function (r) {
-      NTC.data = r[0] || {};
+      NTC.data = r[0] || {}; badges();
       if (document.querySelector("dialog[open]:not(#ntc_dlg)")) return;
       if (ntcBuild(NTC.data, ALERTS).length) ntcDraw(false); else if (force) showAlerts(ALERTS || {});
     }).catch(function (e) {

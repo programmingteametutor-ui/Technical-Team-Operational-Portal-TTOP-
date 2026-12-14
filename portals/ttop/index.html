@@ -1197,7 +1197,7 @@ cpp=()=>document.querySelectorAll('.pop').forEach(p=>{p.classList.remove('open')
 pp=(id,e)=>{e.stopPropagation();const p=$('#'+id),was=p.classList.contains('open');cpp();if(!was){p.classList.add('open');p.previousElementSibling.setAttribute('aria-expanded','true');if(p.getAttribute('role')=='menu'){const f=p.querySelector('[role=menuitem]');if(f)setTimeout(()=>f.focus(),0)}}},
 nls=()=>{const o=[],dp=vI().filter(i=>i.id>0&&i.status=='Date Pending').length,np=pend().length;if(dp)o.push([dp+' interview'+(dp==1?' is':'s are')+' waiting for a date','Set the date and time once confirmed',"go('int')"]);if(np)o.push([np+' upcoming interview'+(np==1?'':'s')+' need preparation','Open Interviews to update prep',"go('int')"]);
 if(isA()){const ia=INC.filter(x=>x.appr=='Pending Approval').length;if(ia)o.push([ia+' incentive edit'+(ia==1?'':'s')+' awaiting your approval','Open Incentives',"go('inc')"])}remNl(o);return o},
-nn=()=>nls().filter(x=>!x[3]).length,nl=()=>{const o=nls();return `<div class="ph2"><b>Notifications</b></div>`+(o.map(x=>`<button class="pi" onclick="cpp();${x[2]}">${x[0]}<small>${x[1]}</small></button>`).join('')||'<div class="emptyp">You are all caught up.</div>')},
+nn=()=>nls().filter(x=>!x[3]).length,nl=()=>{const o=nls(),na=me?ntBuild().length:0;return `<div class="ph2"><b>Notifications</b></div>`+(na?`<button class="pi" onclick="cpp();ntO()">🔔 Your alert cards (${na})<small>Open the cards: preparation, assessments, new candidates…</small></button>`:'')+(o.map(x=>`<button class="pi" onclick="cpp();${x[2]}">${x[0]}<small>${x[1]}</small></button>`).join('')||(na?'':'<div class="emptyp">You are all caught up.</div>'))},
 gs=v=>{v=v.trim();if(!v)return;go('int');F.q=v;render()};
 document.addEventListener('click',e=>{if(!e.target.closest('.dd'))cpp()});
 try{if(localStorage.getItem('ttop_col')=='1')$('#app').classList.add('col')}catch(e){}
@@ -1569,11 +1569,11 @@ const PWA={reg:null,ev:null,sub:null,busy:0,alarm:true};
 const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)&&!window.MSStream,
  pwaStd=()=>(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true,
  b64u=k=>{const p='='.repeat((4-k.length%4)%4),b=atob((k+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))},
- pwaRf=()=>{const el=document.getElementById('pwac');if(el)el.outerHTML=pwaCard();const pa=document.getElementById('pocal');if(pa)pa.outerHTML=pocAl();const b=document.getElementById('pwab');if(b)b.outerHTML=pwaBan();else if(cur=='dash'&&PWA.ev&&!document.getElementById('mo').firstChild)render()};
+ pwaRf=()=>{if(document.getElementById('nts')&&!PWA.busy)setTimeout(()=>{if(document.getElementById('nts'))ntDraw()},0);const el=document.getElementById('pwac');if(el)el.outerHTML=pwaCard();const pa=document.getElementById('pocal');if(pa)pa.outerHTML=pocAl();const b=document.getElementById('pwab');if(b)b.outerHTML=pwaBan();else if(cur=='dash'&&PWA.ev&&!document.getElementById('mo').firstChild)render()};
 (function pwaInit(){
  if(!('serviceWorker' in navigator)||location.protocol!='https:'&&location.hostname!='localhost')return;
  navigator.serviceWorker.register('/sw.js').then(r=>{PWA.reg=r;return r.pushManager?r.pushManager.getSubscription():null}).then(x=>{PWA.sub=x||null;pwaRf();if(x)almLoad()}).catch(()=>{});
- navigator.serviceWorker.addEventListener('message',e=>{const d=e.data||{};if(d.type=='ttop-alarm')return almShow(d);if(d.type=='ttop-alarm-done')return almClose(d.tok);if(d.type!='ttop-open')return;try{const u=new URL(d.url);if(u.hash){location.hash=u.hash;openHash()}}catch(x){}});
+ navigator.serviceWorker.addEventListener('message',e=>{const d=e.data||{};if(d.type=='ttop-alarm')return almShow(d);if(d.type=='ttop-alarm-done')return almClose(d.tok);if(d.type!='ttop-open')return;try{const u=new URL(d.url);if(u.hash){location.hash=u.hash;openHash()}else if(me)ntO()}catch(x){}});
  addEventListener('beforeinstallprompt',e=>{e.preventDefault();PWA.ev=e;pwaRf()});
  addEventListener('appinstalled',()=>{PWA.ev=null;toast('TTOP is installed. Open it from your home screen.');pwaRf()});
 })();
@@ -1634,7 +1634,8 @@ ntSee=k=>{const o=ntSeenO();o[k]=Date.now();for(const x in o)if(Date.now()-o[x]>
 ntAsm=i=>/assess/i.test(i.type||'')||!!i.assess,
 ntNew=t=>!!t&&Date.now()-Date.parse(t)<864e5,
 ntUp=i=>i.status=='Scheduled'&&!!i.date&&i.date>=TODAY,
-ntBuild=()=>{const m=myT(),L=[];
+ntPush=()=>{let x=0;try{x=localStorage.getItem('ttop_pocal_hide')}catch(e){}const m=myT();return !!PWA.reg&&!PWA.sub&&!x&&'PushManager' in window&&((m&&m.poc)||isAdm())},
+ntBuild=()=>{const m=myT(),L=[];if(ntPush())L.push({k:'push',t:'push'});
  if(m&&m.poc){const me_=nm(m.name),mine=new Set(C.filter(c=>nm(c.poc)==me_).map(c=>nm(c.name)));
   C.filter(c=>nm(c.poc)==me_&&ntNew(c.pa)&&!ntSeen('c'+c.id)).forEach(c=>L.push({k:'c'+c.id,t:'new',c}));
   I.filter(i=>ntUp(i)&&mine.has(nm(i.cand))).sort(CORE.byDate).forEach(i=>{
@@ -1655,6 +1656,7 @@ ntWhen=i=>`${i.date?fD(i.date):'Date pending'} · ${i.time?tm(i.time):'Time TBD'
 ntCall=i=>`<div><b>${esc(i.cand)}</b> · ${esc(i.client)} · ${esc(i.round)}</div><div class="mu">${ntWhen(i)}${i.role?' · '+esc(i.role):''}${i.type?' · '+esc(i.type):''}</div>`,
 ntGot=x=>`<button type="button" onclick="ntSee('${x.k}');ntDraw()">Got it</button>`,
 ntCard=x=>{const i=x.i,h=(e,t)=>`<div class="nth">${e} <b>${t}</b></div>`;
+ if(x.t=='push')return h('🔔','Turn on phone alerts')+`<div class="mu">Get these alerts on this device like messages, also when TTOP is closed.</div><div class="row"><button type="button" class="p" onclick="pushOn().then(()=>ntDraw())">Turn on</button><button type="button" onclick="try{localStorage.setItem('ttop_pocal_hide','1')}catch(e){};ntDraw()">Not on this device</button></div>`;
  if(x.t=='prep')return h('📋','Candidate preparation')+(ntNew(i.ca)?'<span class="pill">New interview: connect with the candidate</span>':'')+ntCall(i)+
   `<div class="row" role="group" aria-label="Prep status of ${esc(i.cand)}">${['Pending','In Progress','Done'].map(p=>`<button type="button" class="${i.prep==p?'p':''}" aria-pressed="${i.prep==p}" onclick="prepPick(${i.id},'${p}')">${p=='Done'?'✓ ':''}${p}</button>`).join('')}</div>`;
  if(x.t=='asm')return h('📎','Assessment: add the documents')+ntCall(i)+`<div class="row"><button type="button" class="p" onclick="ntAck(${i.id})">✓ Done, documents added</button><button type="button" onclick="cm_();location.hash='i${i.id}';openHash()">Open</button></div>`;
@@ -1664,13 +1666,16 @@ ntCard=x=>{const i=x.i,h=(e,t)=>`<div class="nth">${e} <b>${t}</b></div>`;
  if(x.t=='coasm')return h('📝','Assessment through an interview')+ntCall(i)+`<div class="row">${ntGot(x)}</div>`;
  if(x.t=='day')return h('📊','Interviews added today')+`<div><b>${x.te}</b> technical · <b>${x.r1}</b> 1st round (${x.n} in all)</div><div class="row">${ntGot(x)}</div>`;
  return ''},
-ntPos=()=>{const s=$('#nts'),n=$('#ntn');if(!s||!n)return;const k=Math.round(s.scrollLeft/Math.max(1,s.clientWidth));n.textContent=(k+1)+' / '+NT.length},
+ntAct=t=>['push','prep','asm','nopoc'].includes(t),   // cards that wait for something to be done (amber edge); the others are news (Got it)
+ntPos=()=>{const s=$('#nts'),n=$('#ntn');if(!s||!n)return;const k=Math.round(s.scrollLeft/Math.max(1,s.clientWidth));n.textContent=(k+1)+' / '+NT.length;
+ document.querySelectorAll('#ntd button').forEach((b,i)=>{b.classList.toggle('on',i==k);b.setAttribute('aria-current',i==k?'true':'false')});const p=$('#ntpv'),x=$('#ntnx');if(p)p.disabled=k<=0;if(x)x.disabled=k>=NT.length-1},
 ntGo=d=>{const s=$('#nts');if(s)s.scrollBy({left:d*s.clientWidth,behavior:'smooth'})},
+ntTo=k=>{const s=$('#nts');if(s)s.scrollTo({left:k*s.clientWidth,behavior:'smooth'})},
 ntDraw=()=>{const s=$('#nts'),k=s?Math.round(s.scrollLeft/Math.max(1,s.clientWidth)):0;NT=ntBuild();
  if(!NT.length){if($('#nts'))cm_();return}
- mdl(`<style>.nts{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.nts::-webkit-scrollbar{display:none}.ntc{flex:0 0 100%;scroll-snap-align:center;box-sizing:border-box;margin:0;display:flex;flex-direction:column;gap:8px}.nth{font-size:15px}.ntc .row{flex-wrap:wrap}</style>
- <h3>🔔 Your alerts <small class="mu">(${NT.length})</small></h3><div class="nts" id="nts" onscroll="ntPos()">${NT.map(x=>`<div class="card ntc" data-k="${x.k}">${ntCard(x)}</div>`).join('')}</div>
- <div class="row" style="align-items:center"><button type="button" aria-label="Previous alert" onclick="ntGo(-1)">‹</button><span id="ntn" class="mu">1 / ${NT.length}</span><button type="button" aria-label="Next alert" onclick="ntGo(1)">›</button><span style="flex:1"></span><button type="button" onclick="cm_()">Close</button></div>`);
+ mdl(`<style>.nts{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}.nts::-webkit-scrollbar{display:none}.ntc{flex:0 0 100%;min-width:0;scroll-snap-align:start;box-sizing:border-box;margin:0;display:flex;flex-direction:column;gap:8px;border-left:4px solid #6366f1;min-height:190px}.ntc.act{border-left-color:#f59e0b}.ntc>.row:last-child{margin-top:auto}.nth{font-size:15px}.ntc .row{flex-wrap:wrap}.ntk{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6366f1}.ntc.act .ntk{color:#b45309}#ntd{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:10px}#ntd button{width:8px;height:8px;min-height:0;padding:0;border:0;border-radius:4px;background:#cbd5e1;transition:width .2s}#ntd button.on{width:22px;background:#4f46e5}</style>
+ <h3>🔔 Your alerts <small class="mu">(${NT.length})</small></h3><div class="nts" id="nts" onscroll="ntPos()" onkeydown="if(event.key=='ArrowRight'){event.preventDefault();ntGo(1)}else if(event.key=='ArrowLeft'){event.preventDefault();ntGo(-1)}" tabindex="0" aria-label="Alert cards, use the arrow keys to move">${NT.map((x,i)=>`<div class="card ntc${ntAct(x.t)?' act':''}" data-k="${x.k}" role="group" aria-label="Alert ${i+1} of ${NT.length}"><div class="ntk">${ntAct(x.t)?'Action needed':'For your information'}</div>${ntCard(x)}</div>`).join('')}</div>${NT.length>1&&NT.length<=15?`<div id="ntd" role="group" aria-label="Go to alert">${NT.map((x,i)=>`<button type="button" aria-label="Alert ${i+1}" onclick="ntTo(${i})"></button>`).join('')}</div>`:''}
+ <div class="row" style="align-items:center"><button type="button" id="ntpv" aria-label="Previous alert" onclick="ntGo(-1)">‹</button><span id="ntn" class="mu">1 / ${NT.length}</span><button type="button" id="ntnx" aria-label="Next alert" onclick="ntGo(1)">›</button><span style="flex:1"></span><button type="button" onclick="cm_()">Close</button></div>`);
  const s2=$('#nts'),c2=$('#mo .mod > .card');if(c2)c2.focus({preventScroll:true});if(s2)s2.scrollLeft=Math.min(k,NT.length-1)*s2.clientWidth;ntPos()},   // the POC dropdown must not pull the cards to its card
 ntLoadAck=()=>NTACK?Promise.resolve():SB.rpc('my_alert_acks',{p_kind:'n-asm'}).then(r=>{NTACK=new Set(r.error?[]:(r.data||[]).map(x=>String(typeof x=='object'&&x?Object.values(x)[0]:x)))},()=>{NTACK=new Set()}),
 ntO=()=>ntLoadAck().then(()=>{NT=ntBuild();if(NT.length)ntDraw();else toast('No open alerts ✓')}),

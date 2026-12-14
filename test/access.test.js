@@ -298,3 +298,19 @@ test('Needs a Technical POC card (2026-12-14): POC dropdown with candidate count
   assert.match(m, /not coalesce\(m\.is_technical_poc, false\)/);
   assert.match(m, /revoke all on function public\.assign_candidate_poc\(bigint, bigint\) from public, anon/);
 });
+
+test('alert cards look and work the same in TTOP, Coordinator and Call Pilots (2026-12-14)', () => {
+  const rd = p => fs.readFileSync(path.join(__dirname, '..', 'portals', p, 'index.html'), 'utf8');
+  for (const p of ['ttop', 'coordinator', 'callpilots']) {
+    const h = rd(p);
+    assert.ok(!/scroll-snap-type:x mandatory;gap:12px/.test(h), p + ': no gap, so one step is one card');
+    assert.ok(h.includes('.ntc{flex:0 0 100%;min-width:0;scroll-snap-align:start;'), p + ': a card never gets wider than the popup');
+    assert.ok(h.includes('Action needed') && h.includes('For your information'), p + ': kind of card');
+    assert.ok(h.includes('ArrowRight'), p + ': arrow keys');
+    assert.ok(/aria-label="Go to alert"/.test(h), p + ': dots');
+  }
+  assert.ok(rd('ttop').includes('🔔 Your alert cards (${na})'));                               // the bell opens the cards again
+  assert.ok(rd('ttop').includes("if(ntPush())L.push({k:'push',t:'push'})"));                   // Turn on phone alerts card
+  assert.ok(rd('coordinator').includes('id="bd_alerts"') && rd('callpilots').includes('id="cp_alerts"'));
+  assert.ok(rd('coordinator').includes('if (ME) ntcOpen(false);') && rd('callpilots').includes('if (ME) ntcOpen();'));   // a tapped alert shows the cards
+});

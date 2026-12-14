@@ -113,8 +113,9 @@ dialog.fbk{max-width:min(560px,96vw);max-height:94vh;overflow:auto;padding:22px 
 @media (max-width:480px){.fbk .stars button{width:30px;font-size:24px}.fbk .fr{gap:6px}}.fbk textarea{width:100%;box-sizing:border-box}
 .fbk .left{font-size:12px;color:var(--mute);margin-top:6px}
 .sup-btn{position:fixed;right:16px;bottom:16px;z-index:40;background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700;border-radius:999px;padding:10px 16px;box-shadow:var(--sh)}
-.nts{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;scrollbar-width:none;-webkit-overflow-scrolling:touch;outline:0}.nts::-webkit-scrollbar{display:none}
-.ntc{flex:0 0 100%;scroll-snap-align:center;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;min-height:150px}.nth{font-size:15px}.ntc .row{margin-top:6px}
+.nts{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;outline:0}.nts::-webkit-scrollbar{display:none}
+.ntc{flex:0 0 100%;min-width:0;scroll-snap-align:start;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;min-height:150px}.nth{font-size:15px}
+.ntc{border-left:4px solid #6366f1}.ntc.act{border-left-color:#f59e0b}.ntc>.row:last-child{margin-top:auto}.ntk{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6366f1}.ntc.act .ntk{color:#b45309}.ntd{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:10px}.ntd button{width:8px;height:8px;min-height:0;padding:0;border:0;border-radius:4px;background:#cbd5e1;transition:width .2s}.ntd button.on{width:22px;background:#4f46e5}.ntnav button:disabled{opacity:.4}.ntc .row{margin-top:6px}
 .supc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}.supc .row{justify-content:flex-start;margin-top:8px}.supc select{flex:1;min-width:0}.supc button{white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:12px;z-index:50;max-width:92vw;box-shadow:var(--sh)}
 .center{min-height:100vh;display:grid;place-items:center;padding:20px}.center .card{max-width:460px;padding:24px}
@@ -606,7 +607,7 @@ var CORE = (function () {
     navigator.serviceWorker.addEventListener("message", function (e) {
       var d = e.data || {};
       if (d.type !== "ttop-open") return;
-      try { var u = new URL(d.url); if (u.pathname.indexOf("/callpilots") === 0 && u.hash) location.hash = u.hash; } catch (x) {}
+      try { var u = new URL(d.url); if (u.pathname.indexOf("/callpilots") === 0) { if (u.hash) location.hash = u.hash; if (ME) ntcOpen(); } } catch (x) {}
     });
     return ready;
   }
@@ -685,7 +686,7 @@ var CORE = (function () {
       var R = (NTC.data.recs || []).slice().sort(function (a, b) { return a.n - b.n || a.team.localeCompare(b.team) || a.name.localeCompare(b.name); });
       return h("👥", "New candidate: assign a Recruiter POC") + '<div><b>' + esc(x.name) + '</b>' + (x.loc ? ' <span class="muted">(' + esc(x.loc) + ')</span>' : '') + '</div>' +
         '<div class="muted">Added ' + esc(C.dayLabel(String(x.created).slice(0, 10))) + '</div>' +
-        row('<select data-rec="' + x.id + '" aria-label="Recruiter POC for ' + esc(x.name) + '" style="flex:1;min-width:200px;width:auto"><option value="">Choose Recruiter POC…</option>' +
+        row('<select data-rec="' + x.id + '" aria-label="Recruiter POC for ' + esc(x.name) + '" style="flex:1;min-width:150px;width:auto"><option value="">Choose Recruiter POC…</option>' +
           R.map(function (m) { return '<option value="' + m.id + '">' + esc(m.name) + ' · ' + esc(m.team) + ' (' + m.n + ' candidate' + (m.n == 1 ? '' : 's') + ')</option>'; }).join("") +
           '</select><button type="button" class="p" data-recgo="' + x.id + '">Assign</button>');
     }
@@ -701,18 +702,29 @@ var CORE = (function () {
   }
   function ntcDraw(keep) {
     var old = document.getElementById("ntc_dlg"), s0 = old && old.querySelector(".nts"), k = s0 ? Math.round(s0.scrollLeft / Math.max(1, s0.clientWidth)) : 0;
-    NTC.list = ntcBuild(NTC.data);
+    NTC.list = ntcBuild(NTC.data); ntcNav();
     if (old) { old.close(); old.remove(); }
     if (!NTC.list.length) return;
     var d = document.createElement("dialog"); d.id = "ntc_dlg"; d.className = "wide";
     d.innerHTML = '<h3>🔔 Your alerts <small class="muted">(' + NTC.list.length + ')</small></h3>' +
-      '<div class="nts" tabindex="-1">' + NTC.list.map(function (c) { return '<div class="ntc" data-k="' + esc(c.k) + '">' + ntcCard(c) + '</div>'; }).join("") + '</div>' +
-      '<div class="row" style="align-items:center;justify-content:flex-start"><button type="button" aria-label="Previous alert" data-go="-1">‹</button><span class="muted ntn">1 / ' + NTC.list.length + '</span>' +
+      '<div class="nts" tabindex="0" aria-label="Alert cards, use the arrow keys to move">' + NTC.list.map(function (c, i) {
+        var a = ["push","rec"].indexOf(c.t) >= 0;          // waits for something to be done (amber edge); the others are news (Got it)
+        return '<div class="ntc' + (a ? ' act' : '') + '" data-k="' + esc(c.k) + '" role="group" aria-label="Alert ' + (i + 1) + ' of ' + NTC.list.length + '"><div class="ntk">' + (a ? 'Action needed' : 'For your information') + '</div>' + ntcCard(c) + '</div>';
+      }).join("") + '</div>' +
+      (NTC.list.length > 1 && NTC.list.length <= 15 ? '<div class="ntd" role="group" aria-label="Go to alert">' + NTC.list.map(function (c, i) { return '<button type="button" aria-label="Alert ' + (i + 1) + '" data-to="' + i + '"></button>'; }).join("") + '</div>' : '') +
+      '<div class="row ntnav" style="align-items:center;justify-content:flex-start"><button type="button" aria-label="Previous alert" data-go="-1">‹</button><span class="muted ntn">1 / ' + NTC.list.length + '</span>' +
       '<button type="button" aria-label="Next alert" data-go="1">›</button><span style="flex:1"></span><button type="button" data-x>Close</button></div>';
     d.addEventListener("close", function () { if (d.parentNode) d.remove(); });
     document.body.appendChild(d); d.showModal();
     var s = d.querySelector(".nts"), n = d.querySelector(".ntn"), all = function (q) { return Array.prototype.slice.call(d.querySelectorAll(q)); };
-    var pos = function () { n.textContent = (Math.round(s.scrollLeft / Math.max(1, s.clientWidth)) + 1) + " / " + NTC.list.length; };
+    var pos = function () {
+      var k = Math.round(s.scrollLeft / Math.max(1, s.clientWidth));
+      n.textContent = (k + 1) + " / " + NTC.list.length;
+      Array.prototype.forEach.call(d.querySelectorAll("[data-to]"), function (b, i) { b.classList.toggle("on", i === k); b.setAttribute("aria-current", i === k ? "true" : "false"); });
+      var pv = d.querySelector('[data-go="-1"]'), nx = d.querySelector('[data-go="1"]'); if (pv) pv.disabled = k <= 0; if (nx) nx.disabled = k >= NTC.list.length - 1;
+    };
+    s.onkeydown = function (e) { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); s.scrollBy({ left: (e.key === "ArrowRight" ? 1 : -1) * s.clientWidth, behavior: "smooth" }); } };
+    Array.prototype.forEach.call(d.querySelectorAll("[data-to]"), function (b) { b.onclick = function () { s.scrollTo({ left: +b.dataset.to * s.clientWidth, behavior: "smooth" }); }; });
     s.focus({ preventScroll: true });                          // the dialog must not jump to the card with the dropdown
     s.scrollLeft = keep ? Math.min(k, NTC.list.length - 1) * s.clientWidth : 0; pos(); s.onscroll = pos;
     d.querySelector("[data-x]").onclick = function () { d.close(); };
@@ -735,9 +747,15 @@ var CORE = (function () {
       };
     });
   }
+  function ntcNav() {
+    var w = document.getElementById("cp_alerts_w"), a = document.getElementById("cp_alerts"); if (!w || !a) return;
+    var on = !!(NTC.data && NTC.data.on), n = on ? ntcBuild(NTC.data).length : 0;
+    w.hidden = !on; a.querySelector(".cpn").textContent = n ? "(" + n + ")" : "";
+    a.onclick = function (e) { e.preventDefault(); NTC.list = ntcBuild(NTC.data); if (NTC.list.length) ntcDraw(false); else toast("No open alerts ✓"); };
+  }
   function ntcOpen() {
     return rpc("cp_alert_cards").then(function (x) {
-      NTC.data = x || {};
+      NTC.data = x || {}; ntcNav();
       if (document.querySelector("dialog[open]")) return;
       if (ntcBuild(NTC.data).length) ntcDraw(false);
     }).catch(function () {});                                 // not set up yet: no cards
@@ -819,7 +837,7 @@ var CORE = (function () {
     var cur = page();
     var nav = '<nav class="side"><div class="brand"><i>🏆</i><div><b>Call Pilots Operations Portal</b><small>' + esc(ME.isSuper ? "Super admin" : ME.isAdmin ? "Admin · " + ((ME.teams || []).join(", ") || "no team") : "Handler" + (ME.team ? " · " + ME.team : "")) + '</small></div></div>' +
       PAGES.filter(function (p) { return !p[3] || ME.isAdmin; }).map(function (p) { return '<a href="#' + p[0] + '" class="' + (p[0] === cur ? "on" : "") + '"><span>' + p[1] + '</span>' + (p[0] === "calls" && ME.isAdmin ? "Calls" : p[2]) + '</a>'; }).join("") +
-      '<div class="foot">' + esc(ME.name) + (ME.team ? " · " + esc(ME.team) : "") + '<br><a href="#" id="cp_push">🔔 Phone alerts</a><br><a href="/">Home</a> · <a href="/?signout=1">Sign out</a></div></nav>';
+      '<div class="foot">' + esc(ME.name) + (ME.team ? " · " + esc(ME.team) : "") + '<br><span id="cp_alerts_w" hidden><a href="#" id="cp_alerts">🔔 Alerts <b class="cpn"></b></a><br></span><a href="#" id="cp_push">🔔 Phone alerts</a><br><a href="/">Home</a> · <a href="/?signout=1">Sign out</a></div></nav>';
     var ps = APP && (APP.role === "admin" || APP.role === "super_admin") && (APP.portals || []).indexOf("ttop") >= 0
       ? '<div class="seg" role="group" aria-label="Portal"><a href="/">Home</a><a href="/ttop/">TTOP</a><a class="on" aria-current="page">Call Pilots</a></div>' : '';
     var sw = ME.realAdmin || ps ? '<div class="topbar">' + ps + '<span class="grow"></span>' + (ME.realAdmin ? '<span class="muted" style="font-size:12px">View</span><div class="seg" role="group" aria-label="View">' +
@@ -827,6 +845,7 @@ var CORE = (function () {
       '<button data-view="mine" aria-pressed="' + (STATE.view === "mine") + '"' + (ME.memberId ? '' : ' disabled title="Your login is not in the Tool Drive list yet (People: give yourself a Call Pilots team)"') + '>My view</button></div>' : '') + '</div>' : '';
     $root.innerHTML = '<div class="app">' + nav + '<div class="col">' + sw + '<main id="main"></main></div></div>';
     var pb = document.getElementById("cp_push"); if (pb) pb.onclick = function (e) { e.preventDefault(); pushDlg(); };
+    ntcNav();
     Array.prototype.forEach.call(document.querySelectorAll("[data-view]"), function (b) {
       b.onclick = function () {
         STATE.view = b.dataset.view; ME.isAdmin = ME.realAdmin && STATE.view === "admin";
