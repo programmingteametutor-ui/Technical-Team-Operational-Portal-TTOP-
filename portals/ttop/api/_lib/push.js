@@ -136,6 +136,8 @@ async function runPrep(D) {
   const subs = await D.sb(`push_subscriptions?select=id,user_id,endpoint,p256dh,auth&user_id=${inList(list.map(x => x.user))}`) || [];
   const dead = new Set(); let sent = 0;
   for (const x of list) {
+    // a POC with no device yet: nothing is recorded, so the first reminder comes as soon as they turn alerts on
+    if (!subs.some(s => s.user_id == x.user)) continue;
     // record first, so a half-failed run never sends the same reminder again before its time
     try { await D.sb('push_sends?on_conflict=kind,ref,user_id', { method: 'POST', body: x.calls.map(c => ({ kind: 'prep', ref: c.ref, user_id: x.user, n: c.n, last_at: new Date(now).toISOString() })), prefer: 'resolution=merge-duplicates,return=minimal' }) } catch (e) { continue }
     sent += await deliver(D, subs.filter(s => s.user_id == x.user), prepPayload(x.calls), dead);

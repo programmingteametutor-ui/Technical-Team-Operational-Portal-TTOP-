@@ -206,3 +206,12 @@ test('runAlerts: prep alerts are recorded per call and sent once per POC; a fail
   const r2 = await P.handle({ method: 'POST', headers: { authorization: 'Bearer ' + SECRET }, body: {} }, bad);
   assert.match(r2.prepError, /prep_changed_at/); assert.equal(r2.ok, true);
 });
+
+test('runPrep: a POC with no device gets nothing recorded, so their first reminder comes when they turn alerts on', async () => {
+  const rows = [iv({ interview_date: '2026-11-21', interview_time: '18:00:00', prep_status: 'Pending', prep_changed_at: new Date(NOW - 3600e3).toISOString() })];
+  const posts = [];
+  const D = { now: () => NOW, sbAll: async t => t == 'interviews' ? rows : t == 'team_members' ? team : profiles,
+    sb: async (u, o) => { if (o && o.method == 'POST') { posts.push(o.body); return null } return /^candidates/.test(u) ? cands : [] }, send: async () => {} };
+  const r = await P.runPrep(D);
+  assert.equal(r.prep, 1); assert.equal(r.prepSent, 0); assert.equal(posts.length, 0);
+});

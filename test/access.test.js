@@ -258,3 +258,33 @@ test('Android app (2026-12-13): starts at TTOP; /.well-known/assetlinks.json fro
   const r = assetLinks({ ANDROID_PACKAGE: 'app.example.portal', ANDROID_SHA256: fp.toLowerCase() + ', not-a-key' });
   assert.deepEqual(r, [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: 'app.example.portal', sha256_cert_fingerprints: [fp] } }]);
 });
+
+test('alerts on (2026-12-14): Dashboard card for Technical POCs without alerts on this device; Team "Alerts on" from alerts_status (admins)', () => {
+  const ttop = fs.readFileSync(path.join(__dirname, '..', 'portals', 'ttop', 'index.html'), 'utf8');
+  assert.ok(ttop.includes("P.dash=()=>pocAl()+pwaBan()+_d()"));
+  assert.ok(ttop.includes("if(!m||!m.poc||PWA.sub||x||!('serviceWorker' in navigator))return '';"));
+  assert.ok(ttop.includes("['Alerts on',alsCell]"));
+  const m = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261214000001_alerts_status.sql'), 'utf8');
+  assert.match(m, /if not public\.is_admin\(\) then raise exception 'Only admins'/);
+});
+
+test('alert cards (2026-12-14): open on every load and from #prep; ✓ Done on assessments through ack_alert', () => {
+  const ttop = fs.readFileSync(path.join(__dirname, '..', 'portals', 'ttop', 'index.html'), 'utf8');
+  assert.ok(ttop.includes("render.h0=1;setTimeout(()=>{const h=location.hash;openHash();if(!/^#([ica]") && ttop.includes("|prep)$/.test(h))ntAuto()},60)"));   // every load
+  assert.ok(ttop.includes("openHash=()=>{if(location.hash=='#prep'&&me){ntO();return}"));
+  assert.ok(ttop.includes("SB.rpc('ack_alert',{p_kind:'n-asm',p_ref:String(id)})"));
+  assert.ok(ttop.includes('scroll-snap-type:x mandatory'));                       // swipe between cards
+  assert.ok(ttop.includes("pa:c.poc_assigned_at||''") && ttop.includes("ca:x.created_at||''"));
+  const m = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261214000002_alert_ack.sql'), 'utf8');
+  assert.match(m, /if p_kind not in \('n-asm'\)/);
+});
+
+test('onsite calls (2026-12-14): TTOP page for everyone; the Coordinator list keeps them; Doc sync reads the doc as HTML', () => {
+  const ttop = fs.readFileSync(path.join(__dirname, '..', 'portals', 'ttop', 'index.html'), 'utf8');
+  assert.ok(ttop.includes("['ons','Onsite Calls']") && ttop.includes('P.ons=()=>') && ttop.includes('onsite:!!x.onsite'));
+  const m = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261214000003_onsite_calls.sql'), 'utf8');
+  assert.match(m, /and not coalesce\(x\.onsite, false\)/);
+  const s = fs.readFileSync(path.join(__dirname, '..', 'portals', 'ttop', 'api', 'sync-doc.js'), 'utf8');
+  assert.match(s, /export\?format=html/);
+  assert.match(s, /coDays\.has\(row\.date\) && !row\.onsite/);
+});
