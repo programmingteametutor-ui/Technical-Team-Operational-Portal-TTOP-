@@ -405,3 +405,10 @@ test('alert cards (2026-12-14): open on every load, Technical POC dropdown with 
   assert.match(m, /revoke all on function public\.co_alert_cards\(\) from public, anon/);
   assert.match(m, /co_push_subscribe[\s\S]*?perform public\.co_require\(\);/);
 });
+
+test('alert cards show the candidate domain (2026-12-14)', () => {
+  assert.ok(html.includes("(x.domains ? '<div><span class=\"muted\">Domain:</span> <b>' + esc(x.domains) + '</b></div>' : '')"));
+  const m = fs.readFileSync(path.join(MIG, '20261214000007_coordinator_cards_domain.sql'), 'utf8');
+  assert.match(m, /nullif\(btrim\(cd\.assigned_domains\), ''\) as domains/);
+  assert.match(m, /perform public\.co_require\(\);/);
+});

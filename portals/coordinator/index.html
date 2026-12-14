@@ -839,7 +839,8 @@ var CORE = (function () {
   }
   function ntcCall(x) {
     return '<div><b>' + esc(x.cand) + '</b>' + (x.loc ? ' <span class="muted">(' + esc(x.loc) + ')</span>' : '') + ' · ' + esc(x.client) + ' · ' + esc(x.round || "") + '</div>' +
-      '<div class="muted">' + esc(ntcWhen(x)) + (x.role ? ' · ' + esc(x.role) : '') + (x.type ? ' · ' + esc(x.type) : '') + '</div>';
+      '<div class="muted">' + esc(ntcWhen(x)) + (x.role ? ' · ' + esc(x.role) : '') + (x.type ? ' · ' + esc(x.type) : '') + '</div>' +
+      (x.domains ? '<div><span class="muted">Domain:</span> <b>' + esc(x.domains) + '</b></div>' : '');
   }
   function ntcCard(c) {
     var x = c.x, h = function (e, t) { return '<div class="nth">' + e + ' <b>' + esc(t) + '</b></div>'; };

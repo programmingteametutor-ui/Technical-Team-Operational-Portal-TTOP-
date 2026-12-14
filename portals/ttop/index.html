@@ -1659,7 +1659,7 @@ ntCard=x=>{const i=x.i,h=(e,t)=>`<div class="nth">${e} <b>${t}</b></div>`;
   `<div class="row" role="group" aria-label="Prep status of ${esc(i.cand)}">${['Pending','In Progress','Done'].map(p=>`<button type="button" class="${i.prep==p?'p':''}" aria-pressed="${i.prep==p}" onclick="prepPick(${i.id},'${p}')">${p=='Done'?'✓ ':''}${p}</button>`).join('')}</div>`;
  if(x.t=='asm')return h('📎','Assessment: add the documents')+ntCall(i)+`<div class="row"><button type="button" class="p" onclick="ntAck(${i.id})">✓ Done, documents added</button><button type="button" onclick="cm_();location.hash='i${i.id}';openHash()">Open</button></div>`;
  if(x.t=='new')return h('👤','New candidate assigned to you')+`<div><b>${esc(x.c.name)}</b>${x.c.loc?' · '+esc(x.c.loc):''}</div><div class="mu">${esc(x.c.email||'')}${x.c.phone?' · '+esc(x.c.phone):''}</div><div class="row">${ntGot(x)}<button type="button" onclick="cm_();location.hash='c${x.c.id}';openHash()">Open</button></div>`;
- if(x.t=='nopoc')return h('🧑‍💻','Needs a Technical POC')+ntCall(i)+ntPocSel(x.c.id);
+ if(x.t=='nopoc')return h('🧑‍💻','Needs a Technical POC')+ntCall(i)+(x.c.domains?`<div><span class="mu">Domain:</span> <b>${esc(x.c.domains)}</b></div>`:'')+ntPocSel(x.c.id);
  if(x.t=='sim')return h('🔁','Same client and round as another candidate')+ntCall(i)+`<div class="mu">Also: ${x.o.map(o=>esc(o.cand)+' ('+fD(o.date)+' '+tm(o.time)+')').join(', ')}</div><div class="row">${ntGot(x)}</div>`;
  if(x.t=='coasm')return h('📝','Assessment through an interview')+ntCall(i)+`<div class="row">${ntGot(x)}</div>`;
  if(x.t=='day')return h('📊','Interviews added today')+`<div><b>${x.te}</b> technical · <b>${x.r1}</b> 1st round (${x.n} in all)</div><div class="row">${ntGot(x)}</div>`;
