@@ -8,7 +8,7 @@ const CORE = new Function(html.slice(html.indexOf('/* core:start */'), html.inde
 const MIG = path.join(__dirname, '..', '..', '..', 'supabase', 'migrations');
 const SQL = fs.readFileSync(path.join(MIG, '20261209000001_coordinator.sql'), 'utf8');
 // every Coordinator migration (later files redefine or add co_* functions)
-const CO_FILES = fs.readdirSync(MIG).filter(f => /^2026120900\d+_coordinator.*\.sql$/.test(f)).sort().map(f => fs.readFileSync(path.join(MIG, f), 'utf8'));
+const CO_FILES = fs.readdirSync(MIG).filter(f => /^2026\d{10}_coordinator.*\.sql$/.test(f)).sort().map(f => fs.readFileSync(path.join(MIG, f), 'utf8'));
 const ALL_SQL = CO_FILES.join('\n');
 
 /* ---------- names ---------- */
@@ -392,4 +392,16 @@ test('incentives (2026-12-13): a Backfilled round with a Tool Drive person pays 
   assert.match(m, /apply_changes constant boolean := true/);
   assert.ok(!/for r in select \* from closers loop/.test(m));                                     // placement is not recalculated
   assert.ok(!html.includes('no incentive'));
+});
+
+test('alert cards (2026-12-14): open on every load, Technical POC dropdown with counts, Got it remembered', () => {
+  assert.ok(html.includes('pushInit().then(function () { ntcOpen(false); });'));   // on load, after the service worker
+  assert.ok(html.includes('id="nav_push">🔔 Phone alerts</a>') && html.includes('rpc("co_push_subscribe", {') && html.includes('if (pushAsk()) L.push('));
+  assert.ok(html.includes('rpc("co_alert_cards")') && html.includes('rpc("co_assign_poc", { p_cand: id, p_poc: +v })'));
+  assert.ok(html.includes('scroll-snap-type:x mandatory'));
+  assert.ok(html.includes("' (' + p.n + ' candidate' + (p.n == 1 ? '' : 's') + ')"));
+  const m = fs.readFileSync(path.join(MIG, '20261214000005_coordinator_alert_cards.sql'), 'utf8');
+  assert.match(m, /perform public\.co_require\(\);\s+return public\.assign_candidate_poc\(p_cand, p_poc\)/);
+  assert.match(m, /revoke all on function public\.co_alert_cards\(\) from public, anon/);
+  assert.match(m, /co_push_subscribe[\s\S]*?perform public\.co_require\(\);/);
 });

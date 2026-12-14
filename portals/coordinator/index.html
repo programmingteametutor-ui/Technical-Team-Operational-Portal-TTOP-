@@ -70,6 +70,8 @@ dialog.wide{max-width:min(980px,97vw);max-height:94vh;overflow:auto}dialog.mid{m
 label.ck{display:flex;gap:8px;align-items:center;font-weight:400;font-size:13px}
 .sup-btn{position:fixed;right:16px;bottom:16px;z-index:40;background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700;border-radius:999px;padding:10px 16px;box-shadow:var(--sh)}
 .supc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.nts{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;scrollbar-width:none;-webkit-overflow-scrolling:touch;outline:0}.nts::-webkit-scrollbar{display:none}
+.ntc{flex:0 0 100%;scroll-snap-align:center;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;min-height:150px}.nth{font-size:15px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:12px;z-index:60;max-width:92vw;box-shadow:var(--sh)}
 .center{min-height:100vh;display:grid;place-items:center;padding:20px}.center .card{max-width:460px;padding:24px}
 .grow{flex:1}.pager{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 14px}
@@ -661,7 +663,7 @@ var CORE = (function () {
         ST.idate = ME.today; ST.month = ME.today.slice(0, 7); ST.ifrom = ME.today.slice(0, 7); ST.ito2 = ME.today.slice(0, 7);
         window.addEventListener("hashchange", route);
         route();
-        loadAlerts(true);
+        pushInit().then(function () { ntcOpen(false); });
         supportCheck(); setInterval(supportCheck, 120000);
       }).catch(function (e) {
         message("No access to the Coordinator Portal", /no Coordinator access/i.test(e.message)
@@ -683,10 +685,11 @@ var CORE = (function () {
         return '<a href="#' + p[0] + '" class="' + (p[0] === cur ? "on" : "") + '"><span>' + p[1] + '</span>' + p[2] + '<span class="bdg" id="bd_' + p[0] + '" hidden></span></a>';
       }).join("") +
       '<a href="#" id="nav_alerts"><span>🔔</span>Alerts</a>' +
-      '<div class="foot">' + esc(ME.name) + '<br><a href="/">Home</a> · <a href="/?signout=1">Sign out</a></div></nav>';
+      '<div class="foot">' + esc(ME.name) + '<br><a href="#" id="nav_push">🔔 Phone alerts</a><br><a href="/">Home</a> · <a href="/?signout=1">Sign out</a></div></nav>';
     $root.innerHTML = '<div class="app">' + nav + '<div class="col"><div id="topbar"></div><main id="main"></main></div></div>';
     topbar(); badges();
-    $("#nav_alerts").onclick = function (e) { e.preventDefault(); loadAlerts(true, true); };
+    $("#nav_alerts").onclick = function (e) { e.preventDefault(); ntcOpen(true); };
+    $("#nav_push").onclick = function (e) { e.preventDefault(); pushDlg(); };
     ({ candidates: pgCandidates, assessments: pgAssessments, interviews: pgInterviews, closures: pgClosures, incentives: pgIncentives })[cur]();
   }
   function main() { return $("#main"); }
@@ -739,6 +742,177 @@ var CORE = (function () {
         .then(function () { d.close(); supportCheck(); });
     };
   }
+
+  /* ---------------- Phone alerts (2026-12-14) ----------------
+     The same service worker and alerts as TTOP and Call Pilots, turned on per device: Technical POC needed,
+     interviews added today (10 AM and 2 PM), assessment calls, same client and round. */
+  var PUSH = { reg: null, sub: null, ready: null };
+  function pushInit() {
+    if (!("serviceWorker" in navigator) || (location.protocol !== "https:" && location.hostname !== "localhost")) { PUSH.ready = Promise.resolve(); return PUSH.ready; }
+    PUSH.ready = navigator.serviceWorker.register("/sw.js").then(function (r) { PUSH.reg = r; return r.pushManager ? r.pushManager.getSubscription() : null; })
+      .then(function (x) { PUSH.sub = x || null; }).catch(function () {});
+    navigator.serviceWorker.addEventListener("message", function (e) {
+      var d = e.data || {};
+      if (d.type !== "ttop-open") return;
+      try { var u = new URL(d.url); if (u.pathname.indexOf("/coordinator") === 0 && u.hash) location.hash = u.hash; } catch (x) {}
+    });
+    return PUSH.ready;
+  }
+  var b64key = function (k) { var p = "=".repeat((4 - k.length % 4) % 4), b = atob((k + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, function (c) { return c.charCodeAt(0); }); };
+  function pushOn() {
+    var k = (window.TTOP_CONFIG || {}).vapid;
+    if (!k) return Promise.reject(new Error("Phone alerts are not set up yet (VAPID keys in Vercel)."));
+    if (!PUSH.reg || !("PushManager" in window) || !("Notification" in window)) return Promise.reject(new Error("This browser cannot show phone alerts. Use Chrome (phone or computer), or the installed app."));
+    return Notification.requestPermission().then(function (p) {
+      if (p !== "granted") throw new Error("Alerts are blocked. Allow notifications for this site in the browser or phone settings.");
+      return PUSH.reg.pushManager.getSubscription().then(function (x) { return x || PUSH.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64key(k) }); });
+    }).then(function (x) {
+      var j = x.toJSON();
+      return rpc("co_push_subscribe", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: navigator.userAgent.slice(0, 200) }).then(function () { PUSH.sub = x; });
+    });
+  }
+  function pushOff() {
+    var x = PUSH.sub; if (!x) return Promise.resolve();
+    return rpc("co_push_unsubscribe", { p_endpoint: x.endpoint }).then(function () { return x.unsubscribe(); }).then(function () { PUSH.sub = null; });
+  }
+  function pushTest() {
+    return SB.auth.getSession().then(function (r) {
+      var s = r.data && r.data.session; if (!s) throw new Error("Sign in again");
+      return fetch("/api/push-alerts", { method: "POST", headers: { Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" }, body: JSON.stringify({ test: true }) });
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || !j.ok) throw new Error(j.error || ("error " + r.status)); return j; }); });
+  }
+  function pushDlg() {
+    var d = document.createElement("dialog");
+    var draw = function () {
+      d.innerHTML = '<h3>🔔 Phone alerts</h3><p class="muted">' + (PUSH.sub ? '<b>On for this device.</b> ' : 'Off for this device. ') +
+        'Alerts arrive like messages, also when the portal is closed: candidates who need a Technical POC, interviews added today (10 AM and 2 PM), ' +
+        'assessment calls, and calls with the same client and round as another candidate. Turn them on on each phone or computer you use.</p>' +
+        '<div class="row">' + (PUSH.sub ? '<button id="pa_t">Send test</button><button id="pa_off">Turn off</button>' : '<button class="p" id="pa_on">Turn on phone alerts</button>') +
+        '<button id="pa_x">Close</button></div>';
+      var go = function (id, fn, ok) {
+        var b = d.querySelector(id); if (!b) return;
+        b.onclick = function () { b.disabled = true; fn().then(function (j) { toast(ok(j)); draw(); ntcRedraw(); }).catch(function (e) { b.disabled = false; toast(e.message); }); };
+      };
+      go("#pa_on", pushOn, function () { return "Phone alerts are on for this device."; });
+      go("#pa_off", pushOff, function () { return "Phone alerts are off for this device."; });
+      go("#pa_t", pushTest, function (j) { return "Test sent to " + j.sent + " of " + j.devices + " device" + (j.devices === 1 ? "" : "s") + "."; });
+      d.querySelector("#pa_x").onclick = function () { d.close(); };
+    };
+    d.addEventListener("close", function () { d.remove(); });
+    document.body.appendChild(d); draw(); d.showModal();
+  }
+  // the alert cards show "Turn on phone alerts" first until this device has them (or says it is not for alerts)
+  var pushAsk = function () {
+    var x = 0; try { x = localStorage.getItem("co_push_hide"); } catch (e) {}
+    return !!PUSH.reg && !PUSH.sub && !x && "PushManager" in window;
+  };
+  function ntcRedraw() { if (document.getElementById("ntc_dlg")) ntcDraw(true); }
+
+  /* ---------------- alert cards (2026-12-14) ----------------
+     Every time the portal opens (and when it comes back after 30 minutes away) a popup shows one card per open alert;
+     swipe on a phone, ‹ › on a computer. "Needs a Technical POC" stays until a POC is picked from the dropdown;
+     the other cards ("Got it") are remembered on this device. */
+  var NTC = { list: [], data: null, hid: 0 };
+  var ntcSeenO = function () { try { return JSON.parse(localStorage.getItem("co_nt_seen") || "{}") || {}; } catch (e) { return {}; } };
+  var ntcSeen = function (k) { return !!ntcSeenO()[k]; };
+  function ntcSee(k) {
+    var o = ntcSeenO(); o[k] = Date.now();
+    Object.keys(o).forEach(function (x) { if (Date.now() - o[x] > 14 * 864e5) delete o[x]; });
+    try { localStorage.setItem("co_nt_seen", JSON.stringify(o)); } catch (e) {}
+  }
+  function ntcBuild(d, a) {
+    var L = [];
+    if (pushAsk()) L.push({ k: "push", t: "push", x: {} });
+    (d.nopoc || []).forEach(function (x) { L.push({ k: "n" + x.candId, t: "nopoc", x: x }); });
+    (d.asm || []).forEach(function (x) { if (!ntcSeen("x" + x.id)) L.push({ k: "x" + x.id, t: "asm", x: x }); });
+    (d.sim || []).forEach(function (x) { if (!ntcSeen("s" + x.id)) L.push({ k: "s" + x.id, t: "sim", x: x }); });
+    var dy = d.day || {}, dk = "d" + dy.date + "|" + dy.all;
+    if (dy.all && !ntcSeen(dk)) L.push({ k: dk, t: "day", x: dy });
+    if (a && (a.duplicates || a.missingRounds || a.closuresIncomplete)) {
+      var wk = "w" + ME.today + "|" + [a.duplicates, a.missingRounds, a.closuresIncomplete].join(",");
+      if (!ntcSeen(wk)) L.push({ k: wk, t: "wait", x: a });
+    }
+    return L;
+  }
+  function ntcWhen(x) {
+    return (x.date ? C.fmtDate(x.date) : "Date pending") + " · " + (x.time ? C.time12(x.time) + " IST" : "Time TBD") + (Number(x.dur) ? " · " + Number(x.dur) + " min" : "");
+  }
+  function ntcCall(x) {
+    return '<div><b>' + esc(x.cand) + '</b>' + (x.loc ? ' <span class="muted">(' + esc(x.loc) + ')</span>' : '') + ' · ' + esc(x.client) + ' · ' + esc(x.round || "") + '</div>' +
+      '<div class="muted">' + esc(ntcWhen(x)) + (x.role ? ' · ' + esc(x.role) : '') + (x.type ? ' · ' + esc(x.type) : '') + '</div>';
+  }
+  function ntcCard(c) {
+    var x = c.x, h = function (e, t) { return '<div class="nth">' + e + ' <b>' + esc(t) + '</b></div>'; };
+    var got = '<button type="button" data-got="' + esc(c.k) + '">Got it</button>';
+    if (c.t === "nopoc") {
+      var P = (NTC.data.pocs || []).slice().sort(function (p, q) { return p.n - q.n || p.name.localeCompare(q.name); });
+      return h("🧑‍💻", "Needs a Technical POC") + ntcCall(x) +
+        '<div class="row" style="justify-content:flex-start"><select data-poc="' + x.candId + '" aria-label="Technical POC for ' + esc(x.cand) + '" style="width:auto;flex:1;min-width:200px">' +
+        '<option value="">Choose Technical POC…</option>' + P.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + ' (' + p.n + ' candidate' + (p.n == 1 ? '' : 's') + ')</option>'; }).join("") +
+        '</select><button type="button" class="p" data-assign="' + x.candId + '">Assign</button></div>';
+    }
+    if (c.t === "push") return h("🔔", "Turn on phone alerts") + '<div class="muted">Get these alerts on this device like messages, also when the portal is closed.</div>' +
+      '<div class="row" style="justify-content:flex-start"><button type="button" class="p" data-push-on>Turn on</button><button type="button" data-push-no>Not on this device</button></div>';
+    if (c.t === "asm") return h("📝", "Assessment through an interview") + ntcCall(x) + '<div class="row" style="justify-content:flex-start">' + got + '</div>';
+    if (c.t === "sim") return h("🔁", "Same client and round as another candidate") + ntcCall(x) +
+      '<div class="muted">Also: ' + (x.also || []).map(function (o) { return esc(o.cand) + ' (' + esc(o.date ? C.fmtDate(o.date) : "date pending") + (o.time ? ' ' + esc(C.time12(o.time)) : '') + ')'; }).join(", ") + '</div>' +
+      '<div class="row" style="justify-content:flex-start">' + got + '</div>';
+    if (c.t === "day") return h("📊", "Interviews added today") + '<div><b>' + nf(x.tech) + '</b> technical · <b>' + nf(x.all - x.tech) + '</b> 1st round (' + nf(x.all) + ' in all)</div>' +
+      '<div class="row" style="justify-content:flex-start">' + got + '</div>';
+    if (c.t === "wait") {
+      var it = function (n, t, href) { return n ? '<div><a href="' + href + '" data-close><b class="err">' + nf(n) + '</b> ' + esc(t) + ' ›</a></div>' : ''; };
+      return h("📌", "Waiting for you") + it(x.duplicates, "Duplicate candidates", "#candidates/dups") + it(x.missingRounds, "Interviews with missing earlier rounds", "#interviews/missing") +
+        it(x.closuresIncomplete, "Closures missing a Tool Drive person or round", "#closures/incomplete") + '<div class="row" style="justify-content:flex-start">' + got + '</div>';
+    }
+    return "";
+  }
+  function ntcDraw(keep) {
+    var old = document.getElementById("ntc_dlg"), s0 = old && old.querySelector(".nts"), k = s0 ? Math.round(s0.scrollLeft / Math.max(1, s0.clientWidth)) : 0;
+    NTC.list = ntcBuild(NTC.data, ALERTS);
+    if (old) { old.dataset.redraw = "1"; old.close(); }
+    if (!NTC.list.length) return;
+    var d = modal('<h3>🔔 Your alerts <small class="muted">(' + NTC.list.length + ')</small></h3>' +
+      '<div class="nts" tabindex="-1">' + NTC.list.map(function (c) { return '<div class="ntc" data-k="' + esc(c.k) + '">' + ntcCard(c) + '</div>'; }).join("") + '</div>' +
+      '<div class="row" style="align-items:center;justify-content:flex-start"><button type="button" aria-label="Previous alert" data-go="-1">‹</button><span class="muted ntn">1 / ' + NTC.list.length + '</span>' +
+      '<button type="button" aria-label="Next alert" data-go="1">›</button><span style="flex:1"></span><button type="button" data-close>Close</button></div>', "mid");
+    d.id = "ntc_dlg";
+    var s = d.querySelector(".nts"), n = d.querySelector(".ntn");
+    var pos = function () { n.textContent = (Math.round(s.scrollLeft / Math.max(1, s.clientWidth)) + 1) + " / " + NTC.list.length; };
+    s.focus({ preventScroll: true });                          // the dialog must not jump to the card with the dropdown
+    s.scrollLeft = keep ? Math.min(k, NTC.list.length - 1) * s.clientWidth : 0; pos();
+    s.onscroll = pos;
+    $$("[data-go]", d).forEach(function (b) { b.onclick = function () { s.scrollBy({ left: +b.dataset.go * s.clientWidth, behavior: "smooth" }); }; });
+    $$("[data-push-on]", d).forEach(function (b) { b.onclick = function () { b.disabled = true; pushOn().then(function () { toast("Phone alerts are on for this device."); ntcDraw(true); }).catch(function (e) { b.disabled = false; toast(e.message); }); }; });
+    $$("[data-push-no]", d).forEach(function (b) { b.onclick = function () { try { localStorage.setItem("co_push_hide", "1"); } catch (e) {} ntcDraw(true); }; });
+    $$("[data-got]", d).forEach(function (b) { b.onclick = function () { ntcSee(b.dataset.got); ntcDraw(true); }; });
+    $$("[data-assign]", d).forEach(function (b) {
+      b.onclick = function () {
+        var id = +b.dataset.assign, v = $('select[data-poc="' + id + '"]', d).value;
+        if (!v) return toast("Choose a Technical POC");
+        busy(b, rpc("co_assign_poc", { p_cand: id, p_poc: +v })).then(function (r) {
+          toast(r.candidate + " → " + r.poc); CANDS = null;
+          NTC.data.nopoc = NTC.data.nopoc.filter(function (x) { return x.candId !== id; });
+          NTC.data.pocs.forEach(function (p) { if (p.id === +v) p.n++; });
+          ntcDraw(true);
+        }).catch(function (e) { toast(e.message); });
+      };
+    });
+  }
+  // open the cards (force: also when there are none, from the Alerts link)
+  function ntcOpen(force) {
+    return Promise.all([rpc("co_alert_cards"), loadAlerts(false)]).then(function (r) {
+      NTC.data = r[0] || {};
+      if (document.querySelector("dialog[open]:not(#ntc_dlg)")) return;
+      if (ntcBuild(NTC.data, ALERTS).length) ntcDraw(false); else if (force) showAlerts(ALERTS || {});
+    }).catch(function (e) {
+      if (force) toast(/co_alert_cards/.test(e.message) ? "Run 20261214000005_coordinator_alert_cards.sql in Supabase first" : e.message);
+      if (!force) loadAlerts(true);                             // the database is not updated yet: the old popup
+    });
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { NTC.hid = Date.now(); return; }
+    if (ME && NTC.hid && Date.now() - NTC.hid > 30 * 60000) { NTC.hid = 0; ntcOpen(false); }
+  });
 
   /* ---------------- login alerts ---------------- */
   function loadAlerts(show, force) {

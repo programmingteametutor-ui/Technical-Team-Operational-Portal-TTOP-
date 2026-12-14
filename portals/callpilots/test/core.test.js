@@ -405,3 +405,14 @@ test('Copy calls: one line per call in the WhatsApp format, a tab, then the Tool
   assert.equal(CORE.roundLabel('Round 2'), '2nd Round'); assert.equal(CORE.roundLabel('Round 11'), '11th Round');
   assert.ok(html.includes('📋 Copy calls') && html.includes('copyText(C.callsText(ALL.map('));
 });
+
+/* ---------- alert cards for the Call Pilots coordinator (2026-12-14) ---------- */
+test('alert cards: open after the service worker on every load; only for alert_roles callpilots; Recruiter POC from the card', () => {
+  assert.ok(html.includes('pushInit().then(function () { ntcOpen(); });'));
+  assert.ok(html.includes('rpc("cp_alert_cards")') && html.includes('rpc("cp_set_recruiter_poc", { p_cand: id, p_member: +v })'));
+  assert.ok(html.includes('scroll-snap-type:x mandatory'));
+  const m = fs.readFileSync(path.join(MIG, '20261214000006_callpilots_alert_cards.sql'), 'utf8');
+  assert.match(m, /if not public\.cp_alert_on\(\) then return jsonb_build_object\('on', false\)/);
+  assert.match(m, /cp_set_recruiter_poc[\s\S]*?perform public\.cp_require\(\);\s+if not public\.cp_alert_on\(\) then raise exception/);
+  assert.match(m, /revoke all on function public\.cp_alert_on\(\) from public, anon, authenticated/);
+});

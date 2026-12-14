@@ -108,7 +108,7 @@ const TXT = {
   'n-coday': () => ['📊 Interviews added today', '/coordinator/#interviews'],
   'n-coasm': n => [n == 1 ? '📝 Assessment through an interview' : `📝 ${n} assessments through interviews`, '/coordinator/#interviews'],
   'n-cosim': n => [n == 1 ? '🔁 Same client and round as another candidate' : `🔁 ${n} calls with the same client and round as other candidates`, '/coordinator/#interviews'],
-  'n-cprec': n => [n == 1 ? '👥 A new candidate needs a Recruiter POC' : `👥 ${n} new candidates need a Recruiter POC`, '/coordinator/#candidates'],
+  'n-cprec': n => [n == 1 ? '👥 A new candidate needs a Recruiter POC' : `👥 ${n} new candidates need a Recruiter POC`, '/callpilots/'],   // the alert cards there pick the Recruiter POC
   'n-cpasg': () => ['⇄ Assign today\'s interviews', '/callpilots/#assign'],
   'n-cpsup': n => [n == 1 ? '🆘 Support needed on a call' : `🆘 Support needed on ${n} calls`, '/callpilots/#assign'],
 };
