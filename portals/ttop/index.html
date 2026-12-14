@@ -1651,7 +1651,7 @@ ntBuild=()=>{const m=myT(),L=[];
   const d=ntIst(Date.now()),add=I.filter(i=>i.ca&&ntIst(i.ca)==d&&i.id>0),te=add.filter(isTech).length;
   if(add.length&&!ntSeen('d'+d+'|'+add.length))L.push({k:'d'+d+'|'+add.length,t:'day',n:add.length,te,r1:add.length-te})}
  return L},
-ntWhen=i=>`${fD(i.date)} · ${tm(i.time)}${parseInt(i.dur)?' · '+parseInt(i.dur)+' min':''}`,
+ntWhen=i=>`${i.date?fD(i.date):'Date pending'} · ${i.time?tm(i.time):'Time TBD'}${parseInt(i.dur)?' · '+parseInt(i.dur)+' min':''}`,
 ntCall=i=>`<div><b>${esc(i.cand)}</b> · ${esc(i.client)} · ${esc(i.round)}</div><div class="mu">${ntWhen(i)}${i.role?' · '+esc(i.role):''}${i.type?' · '+esc(i.type):''}</div>`,
 ntGot=x=>`<button type="button" onclick="ntSee('${x.k}');ntDraw()">Got it</button>`,
 ntCard=x=>{const i=x.i,h=(e,t)=>`<div class="nth">${e} <b>${t}</b></div>`;
@@ -1659,7 +1659,7 @@ ntCard=x=>{const i=x.i,h=(e,t)=>`<div class="nth">${e} <b>${t}</b></div>`;
   `<div class="row" role="group" aria-label="Prep status of ${esc(i.cand)}">${['Pending','In Progress','Done'].map(p=>`<button type="button" class="${i.prep==p?'p':''}" aria-pressed="${i.prep==p}" onclick="prepPick(${i.id},'${p}')">${p=='Done'?'✓ ':''}${p}</button>`).join('')}</div>`;
  if(x.t=='asm')return h('📎','Assessment: add the documents')+ntCall(i)+`<div class="row"><button type="button" class="p" onclick="ntAck(${i.id})">✓ Done, documents added</button><button type="button" onclick="cm_();location.hash='i${i.id}';openHash()">Open</button></div>`;
  if(x.t=='new')return h('👤','New candidate assigned to you')+`<div><b>${esc(x.c.name)}</b>${x.c.loc?' · '+esc(x.c.loc):''}</div><div class="mu">${esc(x.c.email||'')}${x.c.phone?' · '+esc(x.c.phone):''}</div><div class="row">${ntGot(x)}<button type="button" onclick="cm_();location.hash='c${x.c.id}';openHash()">Open</button></div>`;
- if(x.t=='nopoc')return h('🧑‍💻','Needs a Technical POC')+ntCall(i)+`<div class="row">${myT()&&myT().poc?`<button type="button" class="p" onclick="ntClaim(${x.c.id})">Assign to me</button>`:''}<button type="button" onclick="location.href='/coordinator/#candidates'">Assign in Coordinator</button></div>`;
+ if(x.t=='nopoc')return h('🧑‍💻','Needs a Technical POC')+ntCall(i)+ntPocSel(x.c.id);
  if(x.t=='sim')return h('🔁','Same client and round as another candidate')+ntCall(i)+`<div class="mu">Also: ${x.o.map(o=>esc(o.cand)+' ('+fD(o.date)+' '+tm(o.time)+')').join(', ')}</div><div class="row">${ntGot(x)}</div>`;
  if(x.t=='coasm')return h('📝','Assessment through an interview')+ntCall(i)+`<div class="row">${ntGot(x)}</div>`;
  if(x.t=='day')return h('📊','Interviews added today')+`<div><b>${x.te}</b> technical · <b>${x.r1}</b> 1st round (${x.n} in all)</div><div class="row">${ntGot(x)}</div>`;
@@ -1671,11 +1671,16 @@ ntDraw=()=>{const s=$('#nts'),k=s?Math.round(s.scrollLeft/Math.max(1,s.clientWid
  mdl(`<style>.nts{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.nts::-webkit-scrollbar{display:none}.ntc{flex:0 0 100%;scroll-snap-align:center;box-sizing:border-box;margin:0;display:flex;flex-direction:column;gap:8px}.nth{font-size:15px}.ntc .row{flex-wrap:wrap}</style>
  <h3>🔔 Your alerts <small class="mu">(${NT.length})</small></h3><div class="nts" id="nts" onscroll="ntPos()">${NT.map(x=>`<div class="card ntc" data-k="${x.k}">${ntCard(x)}</div>`).join('')}</div>
  <div class="row" style="align-items:center"><button type="button" aria-label="Previous alert" onclick="ntGo(-1)">‹</button><span id="ntn" class="mu">1 / ${NT.length}</span><button type="button" aria-label="Next alert" onclick="ntGo(1)">›</button><span style="flex:1"></span><button type="button" onclick="cm_()">Close</button></div>`);
- const s2=$('#nts');if(s2&&k)s2.scrollLeft=Math.min(k,NT.length-1)*s2.clientWidth;ntPos()},
+ const s2=$('#nts'),c2=$('#mo .mod > .card');if(c2)c2.focus({preventScroll:true});if(s2)s2.scrollLeft=Math.min(k,NT.length-1)*s2.clientWidth;ntPos()},   // the POC dropdown must not pull the cards to its card
 ntLoadAck=()=>NTACK?Promise.resolve():SB.rpc('my_alert_acks',{p_kind:'n-asm'}).then(r=>{NTACK=new Set(r.error?[]:(r.data||[]).map(x=>String(typeof x=='object'&&x?Object.values(x)[0]:x)))},()=>{NTACK=new Set()}),
 ntO=()=>ntLoadAck().then(()=>{NT=ntBuild();if(NT.length)ntDraw();else toast('No open alerts ✓')}),
 ntAuto=()=>{if(!me||$('#mo').firstChild)return;ntLoadAck().then(()=>{if(!$('#mo').firstChild&&ntBuild().length)ntDraw()})},
 ntAck=id=>SB.rpc('ack_alert',{p_kind:'n-asm',p_ref:String(id)}).then(r=>{if(r.error)return toast(r.error.message);(NTACK||(NTACK=new Set())).add(String(id));L(`Assessment documents added: interview #${id}`);toast('Done: the assessment reminder stops');ntDraw()}),
+// the Technical POC dropdown of a "Needs a Technical POC" card: each POC with how many active candidates they have
+ntPocSel=id=>{const n=t=>C.filter(c=>c.active!==false&&nm(c.poc)==nm(t.name)).length,L=team.filter(t=>t.poc&&t.db).map(t=>[t,n(t)]).sort((a,b)=>a[1]-b[1]||a[0].name.localeCompare(b[0].name));
+ return `<div class="row"><select id="ntp${id}" aria-label="Technical POC"><option value="">Choose Technical POC…</option>${L.map(x=>`<option value="${x[0].id}">${esc(x[0].name)} (${x[1]} candidate${x[1]==1?'':'s'})</option>`).join('')}</select><button type="button" class="p" onclick="ntAssign(${id},this)">Assign</button></div>`},
+ntAssign=(id,b)=>{const c=C.find(x=>x.id==id),v=($('#ntp'+id)||{}).value,t=team.find(x=>x.id==v);if(!c)return;if(!t)return toast('Choose a Technical POC');b.disabled=true;
+ SB.rpc('assign_candidate_poc',{p_cand:id,p_poc:t.id}).then(async r=>{if(r.error){b.disabled=false;return toast(r.error.message)}try{await persist()}catch(e){}await loadAll();L('Assigned Technical POC '+t.name+' to '+c.name);render();toast(c.name+' → '+t.name);ntDraw()})},
 ntClaim=id=>{const c=C.find(x=>x.id==id);if(!c||!confirm(`Assign "${c.name}" to you as Technical POC?`))return;SB.rpc('claim_candidate',{p_id:id}).then(async r=>{if(r.error)return toast(r.error.message);try{await persist()}catch(e){}await loadAll();L('Took unassigned candidate '+c.name);render();toast(c.name+' is now assigned to you');ntDraw()})},
 prepO=ntO,
 prepPick=(id,p)=>{const i=I.find(x=>x.id==id);if(!i||i.prep==p)return;prepSet(id,p);ntDraw()};

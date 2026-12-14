@@ -288,3 +288,13 @@ test('onsite calls (2026-12-14): TTOP page for everyone; the Coordinator list ke
   assert.match(s, /export\?format=html/);
   assert.match(s, /coDays\.has\(row\.date\) && !row\.onsite/);
 });
+
+test('Needs a Technical POC card (2026-12-14): POC dropdown with candidate counts; assign_candidate_poc for admins / Coordinator only', () => {
+  const ttop = fs.readFileSync(path.join(__dirname, '..', 'portals', 'ttop', 'index.html'), 'utf8');
+  assert.ok(ttop.includes("SB.rpc('assign_candidate_poc',{p_cand:id,p_poc:t.id})") && ttop.includes('ntPocSel(x.c.id)'));
+  assert.ok(!ttop.includes('Assign in Coordinator'));
+  const m = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261214000004_assign_poc.sql'), 'utf8');
+  assert.match(m, /if not \(public\.is_admin\(\) or public\.co_role\(\) is not null\)/);
+  assert.match(m, /not coalesce\(m\.is_technical_poc, false\)/);
+  assert.match(m, /revoke all on function public\.assign_candidate_poc\(bigint, bigint\) from public, anon/);
+});
