@@ -416,3 +416,11 @@ test('alert cards: open after the service worker on every load; only for alert_r
   assert.match(m, /cp_set_recruiter_poc[\s\S]*?perform public\.cp_require\(\);\s+if not public\.cp_alert_on\(\) then raise exception/);
   assert.match(m, /revoke all on function public\.cp_alert_on\(\) from public, anon, authenticated/);
 });
+
+test('Assign Interviews: Swap with another call in the Tool Drive dropdown (2026-12-16)', () => {
+  const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(h.includes('<optgroup label="⇄ Swap with another call">'));
+  assert.ok(h.includes("'<option value=\"swap:' + o.id + '\"' + (clash ? \" disabled\" : \"\")"));   // a swap that would clash cannot be picked
+  assert.ok(h.includes('if (s.value.indexOf("swap:") === 0) {'));
+  assert.ok(h.includes('ok = avail(pb, a) && avail(pa, b); ASG.pick = keep; return !ok;'));
+});

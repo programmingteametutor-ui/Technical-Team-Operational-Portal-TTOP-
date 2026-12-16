@@ -1522,6 +1522,14 @@ var CORE = (function () {
           var s2 = spanOf(x); return !!s2 && sp[0] < s2[1] && s2[0] < sp[1];
         });
       };
+      // Swap: two calls exchange their Tool Drives. Both people must still be free afterwards (leave, busy slots, other calls).
+      var liveC = function (c) { return c.status !== "Cancelled" && c.status !== "Rescheduled"; };
+      var personOf = function (c) { var id = holder(c); return id ? people.find(function (p) { return p.id === id; }) || null : null; };
+      var swapClash = function (a, b) {
+        var pa = personOf(a), pb = personOf(b), keep = ASG.pick, ok;
+        ASG.pick = Object.assign({}, keep); ASG.pick[a.id] = String(pb.id); ASG.pick[b.id] = String(pa.id);
+        ok = avail(pb, a) && avail(pa, b); ASG.pick = keep; return !ok;
+      };
       // the pasted Tool Drive list of this date and team (kept in this browser so its order can be copied back)
       var tdKey = "cp_tdlist_" + ASG.date + "_" + team;
       if (ASG.reKey !== tdKey) { ASG.reKey = tdKey; try { ASG.reText = localStorage.getItem(tdKey) || ""; } catch (e) { ASG.reText = ""; } }
@@ -1585,14 +1593,22 @@ var CORE = (function () {
             var td = team && live
               ? '<select data-c="' + c.id + '" data-cur="' + cur + '" aria-label="Tool Drive for ' + esc(c.candidate) + '">' + (cur ? '' : '<option value="">Choose…</option>') +
                 opt.map(function (p) { return '<option value="' + p.id + '"' + (pk === String(p.id) ? " selected" : "") + '>' + esc(p.name) + (avail(p, c) ? "" : " (busy at this time)") + '</option>'; }).join("") +
-                '<option value="support"' + (pk === "support" ? " selected" : "") + '>Support needed</option></select>' +
+                '<option value="support"' + (pk === "support" ? " selected" : "") + '>Support needed</option>' +
+                (function () {   // swap with another call of the list that has a different Tool Drive
+                  var me = personOf(c); if (!me) return "";
+                  var sw = ALL.filter(function (y) { var o = y.c, po = o.id !== c.id && liveC(o) && personOf(o); return po && po.id !== me.id; });
+                  return sw.length ? '<optgroup label="⇄ Swap with another call">' + sw.map(function (y) {
+                    var o = y.c, clash = swapClash(c, o);
+                    return '<option value="swap:' + o.id + '"' + (clash ? " disabled" : "") + '>⇄ ' + esc(personOf(o).name) + ' · ' + C.time12(o.time) + ' ' + esc(o.candidate) + (clash ? " (clash)" : "") + '</option>';
+                  }).join("") + '</optgroup>' : "";
+                })() + '</select>' +
                 (nFree ? '' : '<div class="muted" style="font-size:12px">Nobody of ' + esc(team) + ' is free at this time</div>')
               : m ? '<b>' + esc(m.name) + '</b>' + (!team && m.team ? '<div class="muted">' + esc(m.team) + '</div>' : '')
               : team ? '<b>' + esc(c.toolDrive || "") + '</b>' : '<span class="muted">Choose the team</span>';
             return '<tr>' + cells + '<td data-l="Now">' + (x.edit ? '<span class="pill w">' + esc(c.toolDrive || "To assign") + '</span>' : '<span class="pill">Assigned</span>') + '</td>' +
               '<td data-l="Tool Drive">' + td +
                 (res ? '<div class="' + (res.result === "assigned" || res.result === "changed" || res.result === "support_needed" ? "ok" : "muted") + '" style="font-size:12px">' + esc(String(res.result).replace(/_/g, " ")) + '</div>'
-                  : ASG.why[c.id] ? '<div class="' + (ASG.pick[c.id] === "support" || (!ASG.pick[c.id] && /busy|leave/.test(ASG.why[c.id])) ? "err" : "muted") + '" style="font-size:12px">Auto: ' + esc(ASG.why[c.id]) + '</div>' : '') + '</td></tr>';
+                  : ASG.why[c.id] ? '<div class="' + (ASG.pick[c.id] === "support" || (!ASG.pick[c.id] && /busy|leave/.test(ASG.why[c.id])) ? "err" : "muted") + '" style="font-size:12px">' + (/^Swapped/.test(ASG.why[c.id]) ? '⇄ ' : 'Auto: ') + esc(ASG.why[c.id]) + '</div>' : '') + '</td></tr>';
           }).join("") + '</tbody></table></div>'
           : '<div class="cb"><div class="empty">No calls of your team on this day.</div></div>') + '</div>';
       h += '<div class="card"><div class="ch"><div><b>Tool Drive list</b><small>Everyone who can be the Tool Drive of a call, by team. ' +
@@ -1677,6 +1693,16 @@ var CORE = (function () {
       };
       Array.prototype.forEach.call(main().querySelectorAll("[data-c]"), function (s) {
         s.onchange = function () {
+          if (s.value.indexOf("swap:") === 0) {   // the two calls exchange their Tool Drives (saved with Save)
+            var a = day.find(function (x) { return String(x.id) === s.dataset.c; }), b = day.find(function (x) { return String(x.id) === s.value.slice(5); });
+            var pa = personOf(a), pb = personOf(b);
+            [[a, pb, pa], [b, pa, pb]].forEach(function (t) {
+              var cur = people.some(function (p) { return p.id === t[0].toolDriveMemberId; }) ? t[0].toolDriveMemberId : null;
+              if (cur === t[1].id) delete ASG.pick[t[0].id]; else ASG.pick[t[0].id] = String(t[1].id);
+              ASG.why[t[0].id] = "Swapped with " + t[2].name + " (" + C.time12((t[0] === a ? b : a).time) + ")";
+            });
+            ASG.done = null; toast("Swapped: " + pb.name + " ⇄ " + pa.name + ". Press Save to keep it."); pAssign(); return;
+          }
           if (s.value && s.value !== s.dataset.cur) ASG.pick[s.dataset.c] = s.value; else delete ASG.pick[s.dataset.c];
           var n2 = Object.keys(ASG.pick).filter(function (k) { return ASG.pick[k]; }).length, b = document.getElementById("s_go");
           if (b) { b.disabled = !n2; b.textContent = "Save " + n2 + " assignment" + (n2 === 1 ? "" : "s"); }
