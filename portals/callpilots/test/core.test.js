@@ -424,3 +424,11 @@ test('Assign Interviews: Swap with another call in the Tool Drive dropdown (2026
   assert.ok(h.includes('if (s.value.indexOf("swap:") === 0) {'));
   assert.ok(h.includes('ok = avail(pb, a) && avail(pa, b); ASG.pick = keep; return !ok;'));
 });
+
+test('Assign Interviews: Workload per person with the unsaved choices (2026-12-16)', () => {
+  const h = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(h.includes("'<div id=\"s_wl\">' + wlHtml() + '</div>'"));
+  assert.ok(h.includes('var wl = document.getElementById("s_wl"); if (wl) wl.innerHTML = wlHtml();'));   // updates on every dropdown change
+  assert.ok(h.includes('return liveC(x) && holder(x) === p.id;'));                                          // counts the choices not saved yet
+  assert.ok(h.includes('return C.isNightTime(x.time);'));
+});

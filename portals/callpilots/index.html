@@ -1530,6 +1530,28 @@ var CORE = (function () {
         ASG.pick = Object.assign({}, keep); ASG.pick[a.id] = String(pb.id); ASG.pick[b.id] = String(pa.id);
         ok = avail(pb, a) && avail(pa, b); ASG.pick = keep; return !ok;
       };
+      // Workload: each person's calls of the day with the choices not saved yet (change from the saved list in brackets)
+      var wlHtml = function () {
+        if (!team || !people.length) return "";
+        var hm = function (m) { return m >= 60 ? Math.floor(m / 60) + "h" + (m % 60 ? " " + (m % 60) + "m" : "") : m + "m"; };
+        var rows = people.map(function (p) {
+          var mine = day.filter(function (x) { return liveC(x) && holder(x) === p.id; }), was = day.filter(function (x) { return liveC(x) && x.toolDriveMemberId === p.id; }).length;
+          var mins = mine.reduce(function (a, x) { return a + (Number(x.duration) || 30); }, 0);
+          var night = mine.filter(function (x) { return C.isNightTime(x.time); }).length;
+          return { p: p, n: mine.length, d: mine.length - was, mins: mins, night: night, leave: leaveIds.indexOf(String(p.id)) >= 0 };
+        });
+        var max = Math.max.apply(null, rows.map(function (x) { return x.n; }).concat([1]));
+        var sup = day.filter(function (x) { return liveC(x) && ASG.pick[x.id] === "support"; }).length;
+        var open = ALL.filter(function (y) { return y.edit && liveC(y.c) && !holder(y.c) && ASG.pick[y.c.id] !== "support"; }).length;
+        return '<div class="cb" style="padding:12px 18px;border-bottom:1px solid #e5e7eb"><b>Workload</b> <span class="muted" style="font-size:12px">calls of ' + esc(ASG.date) + ' per person, with the choices not saved yet' +
+          (open ? ' · <span class="err">' + open + ' still to assign</span>' : '') + (sup ? ' · ' + sup + ' Support needed' : '') + '</span>' +
+          '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 18px;margin-top:8px">' + rows.map(function (x) {
+            return '<div data-wl="' + x.p.id + '" style="font-size:13px"><div style="display:flex;justify-content:space-between;gap:6px"><span><b>' + esc(x.p.name) + '</b>' + (x.leave ? ' <span class="pill w">leave</span>' : '') + '</span>' +
+              '<span><b>' + x.n + '</b> call' + (x.n === 1 ? '' : 's') + (x.d ? ' <span class="' + (x.d > 0 ? 'ok' : 'err') + '">(' + (x.d > 0 ? '+' : '') + x.d + ')</span>' : '') +
+              ' <span class="muted">· ' + hm(x.mins) + (x.night ? ' · ' + x.night + ' night' : '') + '</span></span></div>' +
+              '<div style="height:5px;background:#eef0f6;border-radius:3px;margin-top:3px"><div style="height:5px;border-radius:3px;background:' + (x.leave && x.n ? '#d97706' : '#6366f1') + ';width:' + Math.round(x.n / max * 100) + '%"></div></div></div>';
+          }).join("") + '</div></div>';
+      };
       // the pasted Tool Drive list of this date and team (kept in this browser so its order can be copied back)
       var tdKey = "cp_tdlist_" + ASG.date + "_" + team;
       if (ASG.reKey !== tdKey) { ASG.reKey = tdKey; try { ASG.reText = localStorage.getItem(tdKey) || ""; } catch (e) { ASG.reText = ""; } }
@@ -1578,6 +1600,7 @@ var CORE = (function () {
           '<textarea id="s_rel" rows="8" style="width:100%;margin-top:8px;box-sizing:border-box" placeholder="Candidate (UK) - 7:30 (*Name*)">' + esc(ASG.reText || "") + '</textarea>' +
           '<div class="ctl" style="margin-top:8px"><button class="p" id="s_rego">Reassign calls</button><button id="s_recx">Close</button></div>' +
           (ASG.reNotes && ASG.reNotes.length ? '<div class="muted" style="font-size:12px;margin-top:6px">' + ASG.reNotes.map(esc).join('<br>') + '</div>' : '') + '</div>' : '') +
+        '<div id="s_wl">' + wlHtml() + '</div>' +
         (ALL.length ? '<div class="cb scroll"><table class="resp"><thead><tr><th>Time</th><th>Candidate</th><th>Interview</th><th>Status</th><th>Now</th><th>Tool Drive</th></tr></thead><tbody>' +
           ALL.map(function (x) {
             var c = x.c, res = ASG.done && ASG.done[c.id];
@@ -1707,6 +1730,7 @@ var CORE = (function () {
           var n2 = Object.keys(ASG.pick).filter(function (k) { return ASG.pick[k]; }).length, b = document.getElementById("s_go");
           if (b) { b.disabled = !n2; b.textContent = "Save " + n2 + " assignment" + (n2 === 1 ? "" : "s"); }
           var cb = document.getElementById("s_cp"); if (cb) { cb.disabled = !!n2; cb.title = n2 ? "Save the assignments first" : "Copy every call of the list with its Tool Drive"; }
+          var wl = document.getElementById("s_wl"); if (wl) wl.innerHTML = wlHtml();
         };
       });
       var go = document.getElementById("s_go");
