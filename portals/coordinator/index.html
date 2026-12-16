@@ -1111,7 +1111,10 @@ var CORE = (function () {
   function importCandidates() {
     var d = modal('<h3>Import candidates from Excel</h3>' +
       '<p class="muted" style="margin-top:0">The first sheet is read (.xlsx, .xls or .csv). Columns: <b>Candidate Name</b>, Email ID, Phone Number, Location, Experience, Assigned Domains, ' +
-      'Assigned To (Marketing POC), Technical POC, Recruiter POC, Active Status, Date of Joining, First / Second Client Name and Sector, Visa Type, Visa Start / End Date. Other columns are ignored.</p>' +
+      'Assigned To (Marketing POC), Active Status, Date of Joining, First / Second Client Name and Sector, Visa Type, Visa Start / End Date. Other columns are ignored.</p>' +
+      '<div class="g2"><div><label>Technical POC for every candidate in the file</label><select id="x_tp">' + pocOpts("", "— Leave unassigned —") + '</select></div>' +
+      '<div><label>Recruiter POC for every candidate in the file</label><select id="x_rp">' + recOpts("", "— Leave unassigned —") + '</select></div></div>' +
+      '<p class="muted" style="margin:4px 0 8px;font-size:13px">A POC you pick is given to every candidate in the file (new and existing). Left on “Leave unassigned”, new candidates get no POC and existing candidates keep the one they have. The Technical POC and Recruiter POC columns of the sheet are not used.</p>' +
       '<div class="note">A candidate already in the portal (same email, phone or name) gets the details from the sheet. Everyone else is added. Blank or N/A cells change nothing, and an existing candidate\'s name is kept. Nothing is saved until you press Apply.</div>' +
       '<div class="row" style="justify-content:flex-start"><input type="file" id="x_f" accept=".xlsx,.xls,.csv"><button id="x_t">Download blank template</button></div>' +
       '<div id="x_w"></div><div class="row"><button data-close>Close</button><button class="p" id="x_go" hidden>Apply</button></div>', "wide");
@@ -1119,8 +1122,8 @@ var CORE = (function () {
     $("#x_t", d).onclick = function () {
       loadXL().then(function () {
         var wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Candidate Name", "Email ID", "Phone Number", "Location", "Experience", "Assigned Domains", "Assigned To", "Technical POC", "Recruiter POC", "Active Status", "Date of Joining", "First Client Name", "First Client Sector", "Second Client Name", "Second Client Sector", "Visa Type", "Visa Start Date", "Visa End Date"],
-          ["Jane Doe", "jane@example.com", "+15551234567", "United States", "3", "Data Analyst", "Marketing person", "Technical POC name", "Recruiter name", "Active", "2026-07-18", "Acme", "Retail", "", "", "Graduate visa", "2026-03-04", "2028-03-04"]]), "Candidates");
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Candidate Name", "Email ID", "Phone Number", "Location", "Experience", "Assigned Domains", "Assigned To", "Active Status", "Date of Joining", "First Client Name", "First Client Sector", "Second Client Name", "Second Client Sector", "Visa Type", "Visa Start Date", "Visa End Date"],
+          ["Jane Doe", "jane@example.com", "+15551234567", "United States", "3", "Data Analyst", "Marketing person", "Active", "2026-07-18", "Acme", "Retail", "", "", "Graduate visa", "2026-03-04", "2028-03-04"]]), "Candidates");
         XLSX.writeFile(wb, "candidate_import_template.xlsx");
       }).catch(function (e) { toast(e.message); });
     };
@@ -1149,22 +1152,33 @@ var CORE = (function () {
       $$(".x_ck", d).forEach(function (b) { b.onchange = function () { X.list[+b.dataset.i].on = b.checked; draw(); }; });
       var go = $("#x_go", d); go.hidden = !X.list.length; go.disabled = !sel; go.textContent = "Apply " + sel + " row" + (sel === 1 ? "" : "s");
     }
-    $("#x_f", d).onchange = function () {
-      var file = this.files[0]; if (!file) return;
+    $("#x_tp", d).onchange = $("#x_rp", d).onchange = function () { readFile(); };
+    $("#x_f", d).onchange = function () { readFile(); };
+    function readFile() {
+      var file = $("#x_f", d).files[0]; if (!file) return;
+      var tp = $("#x_tp", d).value, rp = $("#x_rp", d).value;
       $("#x_w", d).innerHTML = '<div class="empty">Reading the sheet…</div>'; $("#x_go", d).hidden = true;
       loadXL().then(function () { return file.arrayBuffer(); }).then(function (buf) {
         var wb = XLSX.read(buf, { type: "array" }), objs = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "", raw: false });
         if (!objs.length) throw new Error("The first sheet has no rows.");
         var p = C.candRows(objs, LK.members, RECS());
         if (p.error) throw new Error(p.error);
-        X.list = p.rows; var send = X.list.filter(function (r) { return r.send; });
+        X.list = p.rows;
+        X.list.forEach(function (r) {   // the POCs come from the dropdowns only
+          r.notes = (r.notes || []).filter(function (t) { return !/^(Technical|Recruiter) POC "/.test(t); });
+          if (!r.send) return;
+          delete r.send.technical_poc_id; delete r.send.recruiter_poc_id;
+          if (tp) r.send.technical_poc_id = tp;
+          if (rp) r.send.recruiter_poc_id = rp;
+        });
+        var send = X.list.filter(function (r) { return r.send; });
         if (!send.length) { draw(); return; }
         return rpc("co_import_candidates", { p_rows: send.map(function (r) { return r.send; }), p_dry: true }).then(function (j) {
           send.forEach(function (r, i) { r.res = j.rows[i]; r.on = (r.res.act === "update") || (r.res.act === "add" && !(r.res.probable || []).length); });
           draw();
         });
       }).catch(function (e) { $("#x_w", d).innerHTML = '<div class="badbox">' + esc(e.message) + '</div>'; });
-    };
+    }
     $("#x_go", d).onclick = function () {
       var pick = X.list.filter(function (r) { return r.on; });
       if (!pick.length) return;

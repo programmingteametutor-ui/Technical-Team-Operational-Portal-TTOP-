@@ -97,7 +97,7 @@ async function mysqlQuery(sql, params) {
 async function sbRest(path, { method = 'GET', body, prefer, token } = {}) {
   const { sbUrl, sbKey } = cfg();
   if (!sbUrl || !sbKey) throw new HttpError(500, 'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing in Vercel');
-  const r = await fetch(`${sbUrl}/rest/v1/${path}`, { method, headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}`, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const r = await fetch(`${sbUrl}/rest/v1/${path}`, { method, headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}`, 'Content-Type': 'application/json', 'x-ttop-writer': 'interview-inbox', ...(prefer ? { Prefer: prefer } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const t = await r.text(); let d = null; try { d = t ? JSON.parse(t) : null } catch (e) { }
   if (!r.ok) { const e = new HttpError(502, 'Database error: ' + ((d && d.message) || t || r.status)); e.code = d && d.code; throw e }
   return d;

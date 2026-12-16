@@ -412,3 +412,11 @@ test('alert cards show the candidate domain (2026-12-14)', () => {
   assert.match(m, /nullif\(btrim\(cd\.assigned_domains\), ''\) as domains/);
   assert.match(m, /perform public\.co_require\(\);/);
 });
+
+test('Import candidates: Technical / Recruiter POC from dropdowns for every row, unassigned when left empty (2026-12-15)', () => {
+  assert.ok(html.includes('<select id="x_tp">\' + pocOpts("", "— Leave unassigned —")'));
+  assert.ok(html.includes('<select id="x_rp">\' + recOpts("", "— Leave unassigned —")'));
+  assert.ok(html.includes('delete r.send.technical_poc_id; delete r.send.recruiter_poc_id;'));   // the sheet columns are not used
+  assert.ok(html.includes('if (tp) r.send.technical_poc_id = tp;') && html.includes('if (rp) r.send.recruiter_poc_id = rp;'));
+  assert.ok(html.includes('$("#x_tp", d).onchange = $("#x_rp", d).onchange = function () { readFile(); };'));   // the preview follows the dropdowns
+});

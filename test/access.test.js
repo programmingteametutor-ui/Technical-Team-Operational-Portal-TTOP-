@@ -314,3 +314,14 @@ test('alert cards look and work the same in TTOP, Coordinator and Call Pilots (2
   assert.ok(rd('coordinator').includes('id="bd_alerts"') && rd('callpilots').includes('id="cp_alerts"'));
   assert.ok(rd('coordinator').includes('if (ME) ntcOpen(false);') && rd('callpilots').includes('if (ME) ntcOpen();'));   // a tapped alert shows the cards
 });
+
+test('calls and Tool Drives come only from the portal: outside service-key writes are refused (2026-12-16)', () => {
+  const m = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261216000001_block_outside_call_writes.sql'), 'utf8');
+  assert.match(m, /create trigger t_interviews_only_portal before insert or update on public\.interviews/);
+  assert.match(m, /if c is null then return new; end if;/);                                   // SQL Editor and pg_cron
+  assert.match(m, /if c ->> 'role' = 'authenticated' then return new; end if;/);              // signed-in users
+  assert.match(m, /in \('doc-sync', 'interview-inbox'\) then return new;/);                   // the portal's own jobs
+  const api = p => fs.readFileSync(path.join(__dirname, '..', 'portals', 'ttop', 'api', p), 'utf8');
+  assert.ok(api('sync-doc.js').includes("'x-ttop-writer': 'doc-sync'"));
+  assert.ok(api('_lib/inbox.js').includes("'x-ttop-writer': 'interview-inbox'"));
+});

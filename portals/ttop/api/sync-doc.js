@@ -31,7 +31,7 @@ const SECRET = process.env.CRON_SECRET || '';
 async function rest(path, { method = 'GET', body, prefer } = {}) {
   const r = await fetch(SB_URL + '/rest/v1/' + path, {
     method,
-    headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) },
+    headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json', 'x-ttop-writer': 'doc-sync', ...(prefer ? { Prefer: prefer } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
   const t = await r.text(); let d = null; try { d = t ? JSON.parse(t) : null } catch (e) { d = t }
