@@ -30,8 +30,8 @@ const when = i => i.interview_date ? dShort(i.interview_date) + ' ' + tm12(i.int
 const isTech = i => i.round != 'Round 1' || !!i.is_technical;
 const isOpen = i => i.interview_status == 'Scheduled' || i.interview_status == 'Date Pending';
 const isAsm = i => /assess/i.test(i.interview_type || '') || i.source == 'Assessment Based' || !!i.assessment_id;
-// needs a Technical POC: Round 2 and above, or a technical 1st round of 60 minutes or more
-const needsPoc = i => i.round != 'Round 1' || ((!!i.is_technical || /technical/i.test(i.interview_type || '')) && (+i.duration_minutes || 0) >= 60);
+// needs a Technical POC: Round 2 and above, or a technical 1st round (says technical, or longer than 60 minutes)
+const needsPoc = i => i.round != 'Round 1' || !!i.is_technical || /technical/i.test(i.interview_type || '') || (+i.duration_minutes || 0) > 60;
 const CP_TEAMS = ['HYD', 'Pradeep Anna'];
 const teamOfTd = td => CP_TEAMS.find(t => sp(td).startsWith(sp(t))) || '';
 const support = i => /support needed/i.test(i.tool_drive || '');

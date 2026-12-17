@@ -1,7 +1,7 @@
 // TTOP Portal: automatic Google Doc -> TTOP sync (back on 2026-12-12).
 // Called at 6:00 AM and 6:00 PM IST by Supabase pg_cron (supabase/migrations/20261212000002_doc_sync_on.sql).
 // It reads the Google Doc as plain text and brings into TTOP only Round 2 and above, and 1st rounds that say
-// technical (coding, system design ...) and are 60 minutes or longer. Every other 1st round is left out.
+// technical (coding, developer, system design ...) or are longer than 60 minutes. Every other 1st round is left out.
 // Never a duplicate:
 //   * a candidate is only matched, never created (a name not in the portal, or matching several, is reported);
 //   * the same candidate at the same date and time (any client spelling), or the same candidate, client and round
@@ -129,7 +129,7 @@ const prepOf = () => 'Pending';   // Prep always starts as Pending; the team upd
 const IVR = /\b(?:i?nterv[a-z]*|intrview\w*|intervew\w*)\b/i;
 const TR = /(\d{1,2})(?:\s*[:.]\s*(\d{2}))?\s*([ap])\.?m\b/i, MO = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' '), CT = /^\(?(uk|ireland|us|usa|canada|australia|uae|india)\)?$/i;
 // a 1st round counts only when its line says it is technical (technical / coding / system design ...)
-const TECHW = /\btechnical\b|\btech\s*(?:round|call|interview|screen)|coding|\bcode\b|system\s*design|programming|hacker\s*rank|codility|leet\s*code/i;
+const TECHW = /\btechnical\b|\btech\s*(?:round|call|interview|screen)|coding|\bcode\b|system\s*design|programming|developer|hacker\s*rank|codility|leet\s*code/i;
 const bpNorm = l => l.replace(/\)\s*-(?=[^\s-])/g, ') - ').replace(/([A-Za-z])-(?=\s*\d{1,2}(?::\d{2}|\s*[ap]\.?m\b))/gi, '$1 - ').replace(/([^\s-])-[ \t]+(?=\S)/g, '$1 - ').replace(/(\s)-(?=[^\s-])/g, ' - ').replace(/[ \t]{2,}/g, ' ');
 function parseDoc(text, team, clientNames, today, hl) {
   const pfind = n => team.find(t => nm(t.name) == nm(n) || nm(t.name.split(' ')[0]) == nm(n));
@@ -170,9 +170,9 @@ function parseDoc(text, team, clientNames, today, hl) {
     else { rows.push(r); rmap.set(key, r); if (!clx.includes(r.client)) clx.push(r.client) }
   });
   // a 1st round is a technical call only when its Doc line says "technical" (or coding, system design ...).
-  // Only Round 2 and above, and 1st rounds that are technical AND 60 minutes or longer (as written in
+  // Only Round 2 and above, and 1st rounds that say technical OR are longer than 60 minutes (as written in
   // the line), are imported: r.keep. Every other 1st round stays out of the portal.
-  rows.forEach(r => { if (!r.round) r.round = 'Round 1'; r.tech = r.round == 'Round 1' && !!r.t1; r.keep = r.round != 'Round 1' || (r.tech && r.mins >= 60) || !!r.onsite; delete r.t1; delete r.mins });
+  rows.forEach(r => { if (!r.round) r.round = 'Round 1'; r.tech = r.round == 'Round 1' && (!!r.t1 || r.mins > 60); r.keep = r.round != 'Round 1' || r.tech || !!r.onsite; delete r.t1; delete r.mins });
   return rows;
 }
 
@@ -234,8 +234,8 @@ async function runSync(dry) {
     // a day saved from the Coordinator's list: its calls come from that list only (the line is not marked as seen)
     // (onsite calls are always brought in, also on a Coordinator day: the Coordinator's list does not move them)
     if (row.date && coDays.has(row.date) && !row.onsite) { S.coordinator = (S.coordinator || 0) + 1; continue }
-    // 1st rounds that are not technical, or shorter than 60 minutes, are not imported (not marked as
-    // seen either, so the line is imported once the doc says "technical" and 60 min)
+    // 1st rounds that do not say technical and are 60 minutes or shorter are not imported (not marked as
+    // seen either, so the line is imported once the doc says "technical" or more than 60 min)
     if (!row.keep) { S.r1++; continue }
     if (row.onsite) S.onsite = (S.onsite || 0) + 1;
     const key = [nk(row.cand), ckey(row.client), row.round, row.date, row.time].join('|');

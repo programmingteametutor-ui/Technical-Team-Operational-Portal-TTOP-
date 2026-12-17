@@ -1,4 +1,4 @@
-// Doc sync (back 2026-12-12): Round 2+ and technical 60-minute 1st rounds only, and never a duplicate. Run: npm test
+// Doc sync (back 2026-12-12): Round 2+ and technical 1st rounds longer than 60 minutes only, and never a duplicate. Run: npm test
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
 process.env.SUPABASE_URL = 'http://sb.test'; process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-key';
@@ -9,7 +9,7 @@ const day = ist(Date.now() + 2 * 86400e3), coDay = ist(Date.now() + 3 * 86400e3)
 const head = d => { const [y, m, n] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, n)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' }) };
 const doc = [head(day),
   'Ravi Kumar (UK)(Java Developer) – Interview – Initrode – 4:00 PM IST – Duration: 60 Mins (2nd Round)-gopi',        // R2 Scheduled on another day -> updated
-  'Ravi Kumar (UK)(Java Developer) – Interview – Initrode – 5:00 PM IST – Duration: 60 Mins (1st Round) technical-gopi', // R1 Completed -> left alone
+  'Ravi Kumar (UK)(Java Developer) – Interview – Initrode – 5:00 PM IST – Duration: 90 Mins (1st Round) technical-gopi', // R1 Completed -> left alone
   'Sita Rao (UK)(Data Engineer) – Interview – Task Us – 6:00 PM IST – Duration: 60 Mins (3rd Round)-gopi',            // same time already under "TaskUs" -> already
   'Sita Rao (UK)(Data Engineer) – Interview – Globex – 7:00 PM IST – Duration: 60 Mins (2nd Round)-gopi',             // new -> added
   'Arjun Das (UK)(QA) – Interview – Globex – 8:00 PM IST – Duration: 60 Mins (2nd Round)-gopi',                       // not in the portal -> reported, never created

@@ -39,13 +39,15 @@ test('Technical POC: new candidate, new interview (connect for prep), assessment
   assert.ok(!plan([iv({ candidate_id: 12, created_at: ago(1) })]).some(x => x.user == 'u-raj'));
 });
 
-test('coordinator: Technical POC needed (Round 2+ or technical 60-min 1st round), counts at 10 AM, assessments, same client and round', () => {
-  const r2 = iv({ candidate_id: 11, created_at: ago(1) }), r1short = iv({ candidate_id: 11, round: 'Round 1', duration_minutes: 30, created_at: ago(1) });
+test('coordinator: Technical POC needed (Round 2+ or technical 1st round), counts at 10 AM, assessments, same client and round', () => {
+  const r2 = iv({ candidate_id: 11, created_at: ago(1) }), r1short = iv({ candidate_id: 11, round: 'Round 1', interview_type: 'Recruiter', duration_minutes: 30, created_at: ago(1) });
   let L = plan([r2]);
   assert.deepEqual(of(L, 'n-copoc', 'u-co').items.map(i => i.ref), ['11']);
   assert.equal(of(L, 'n-copoc').payload.url, '/coordinator/#candidates');
   assert.ok(!of(plan([r1short]), 'n-copoc'));                                                 // 30-min 1st round: no
-  assert.ok(of(plan([iv({ candidate_id: 11, round: 'Round 1', is_technical: true, duration_minutes: 60 })]), 'n-copoc'));
+  assert.ok(of(plan([iv({ candidate_id: 11, round: 'Round 1', is_technical: true, duration_minutes: 90 })]), 'n-copoc'));
+  assert.ok(of(plan([iv({ candidate_id: 11, round: 'Round 1', is_technical: true, duration_minutes: 60 })]), 'n-copoc'));    // says technical, 60 min: yes
+  assert.ok(!of(plan([iv({ candidate_id: 11, round: 'Round 1', interview_type: 'Recruiter', duration_minutes: 60 })]), 'n-copoc'));   // plain 60-min 1st round: no
   // 10:10 AM: today's adds (2 technical + 1 first round, a backfilled one not counted)
   const today = [iv({ created_at: ago(1) }), iv({ round: 'Final', created_at: ago(2) }), iv({ round: 'Round 1', created_at: ago(3) }), iv({ backfilled: true, created_at: ago(1) })];
   L = plan(today);

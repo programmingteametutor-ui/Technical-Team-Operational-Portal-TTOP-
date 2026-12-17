@@ -325,3 +325,13 @@ test('calls and Tool Drives come only from the portal: outside service-key write
   assert.ok(api('sync-doc.js').includes("'x-ttop-writer': 'doc-sync'"));
   assert.ok(api('_lib/inbox.js').includes("'x-ttop-writer': 'interview-inbox'"));
 });
+
+test('1st rounds are Recruiter calls unless the notes say technical / coding / developer or the call is longer than 60 minutes (2026-12-17)', () => {
+  const m = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261217000001_first_round_recruiter.sql'), 'utf8');
+  assert.ok(m.includes('select coalesce(p_minutes, 60) > 60\n     or concat_ws'));                 // the words, or longer than 60 (exactly 60 alone is not)
+  assert.ok(m.includes('|developer|'));
+  assert.ok(m.includes('before insert or update of round, duration_minutes, notes, call_type, interview_type'));
+  assert.ok(m.includes("new.interview_type := 'Recruiter'"));
+  assert.ok(m.includes("or tech or coalesce(type, '') ~* 'technical' or coalesce(dur, 0) > 60)"));   // Needs a Technical POC card
+  assert.ok(m.includes("where round = 'Round 1' and interview_status is distinct from 'Completed'"));   // open calls fixed, history kept
+});
