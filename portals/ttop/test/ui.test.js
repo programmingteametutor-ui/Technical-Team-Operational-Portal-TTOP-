@@ -246,3 +246,10 @@ test('cards of other POCs\' calls: the Tool Drive developer gets the status drop
   assert.ok(html.includes('${unaB(i)}${techCtl(i)}${tfbBtns(i)}</div>'));
   assert.ok(html.includes('tfbBtns=i=>i.status!='));
 });
+
+test('every card shows the feedback it has: normal and technical (2026-12-22)', () => {
+  assert.ok(html.includes("feedback:r.feedback||''"));                                            // other POCs' calls load it
+  assert.ok(html.includes('${tfbBtns(i)}</div>${i.feedback?`<div class="mu smt">Feedback: ${esc(i.feedback)}</div>`:\'\'}${i.tfb?'));
+  const m = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20261222000004_records_feedback.sql'), 'utf8');
+  assert.ok(m.includes('i.tool_drive_member_id, i.technical_feedback, i.feedback'));
+});
