@@ -212,11 +212,11 @@ test('Completed asks for the interview feedback (stars, Phone interview, require
   assert.match(html, /if\(k=='status'&&v=='Completed'&&i\.status!='Completed'\)return fbO\(id,'complete'\);i\[k\]=v;/);      // status dropdown
   assert.match(html, /regen\(\);cm_\(\);saved\(\);render\(\);if\(was!='Completed'&&i\.status=='Completed'\)fbO\(id,'add'\)\}/);  // Save update
   assert.match(html, /L\(`Edited interview #\$\{id\}[^`]*`\);cm_\(\);saved\(\);render\(\);if\(was!='Completed'&&i\.status=='Completed'\)fbO\(id,'add'\)\}/);  // Edit all fields
-  assert.match(html, /onclick="fbCopy\(\$\{i\.id\}\)">📋 Copy feedback<\/button>/);
+  assert.match(html, /onclick="fbCopy\(\$\{i\.id\}\)">📋 Copy technical feedback<\/button>/);
   const cp = fs.readFileSync(path.join(__dirname, '..', '..', 'callpilots', 'index.html'), 'utf8');
   const items = s => /FB_ITEMS ?= ?\[([^\]]*)\]/.exec(s)[1].replace(/["'\s]/g, '');
   assert.equal(items(html), items(cp), 'same 9 points as Call Pilots');
-  assert.ok(html.includes("'Interview feedback'+(phone?' (phone interview)':'')+' (out of 5): '"));
+  assert.ok(html.includes("'Technical feedback'+(phone?' (phone interview)':'')+' (out of 5): '"));          // TTOP: technical feedback (2026-12-22)
   assert.ok(cp.includes('"Interview feedback" + (phone ? " (phone interview)" : "") + " (out of 5): "'));
   assert.ok(!/wa\.me|Send to WhatsApp/.test(html));
 });
@@ -225,4 +225,18 @@ test('interviews are added only in the Coordinator portal (2026-12-12): no Add I
   assert.doesNotMatch(html, /go\('add'\)|\['add','Add Interview'|P\.add=\(\)=>\{IBS|function bpAll\(|function addSave\(|ibOpen=|lcMiss|prAddOld/);
   assert.match(html, /P\.rev=P\.revm=P\.add=P\.inbx=\(\)=>\{cur='int';return P\.int\(\)\};/);   // old links open Interviews
   assert.match(html, /Add them in the Coordinator portal \(Interviews → Paste & Import\)/);         // group-list check points there
+});
+
+test('technical feedback is apart from the normal feedback; the Tool Drive developer can complete the call and add it (2026-12-22)', () => {
+  const m = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'supabase', 'migrations', '20261222000003_technical_feedback.sql'), 'utf8');
+  assert.ok(m.includes('add column if not exists technical_feedback text'));
+  assert.ok(m.includes('or i.tool_drive_member_id = me.mid'));                                  // the Tool Drive person may
+  assert.ok(m.includes("raise exception 'Only the Tool Drive person, the candidate''s Technical POC or an admin can change this call'"));
+  assert.ok(m.includes('i.tool_drive_member_id, i.technical_feedback'));                        // other POCs' calls list
+  assert.ok(html.includes("tfb:x.technical_feedback||''") && html.includes("tfb:r.technical_feedback||''"));
+  assert.ok(html.includes("i.tfb=(String(i.tfb||'').trim()?"));                                // saved in its own field
+  assert.ok(!/i\.feedback=\(String\(i\.feedback/.test(html));                                  // the normal feedback is not written by the dialog
+  assert.ok(html.includes('qs=(id,k,v)=>{if(id<0)return tdQs(id,k,v);'));
+  assert.ok(html.includes('canWork=i=>!!i&&(i.id>0?mine(cOf(i)):(isA()||myTD(i)))'));
+  assert.ok(html.includes('Technical feedback: ${esc(i.tfb)}') && html.includes('Feedback: ${esc(i.feedback)}'));
 });
