@@ -240,3 +240,9 @@ test('technical feedback is apart from the normal feedback; the Tool Drive devel
   assert.ok(html.includes('canWork=i=>!!i&&(i.id>0?mine(cOf(i)):(isA()||myTD(i)))'));
   assert.ok(html.includes('Technical feedback: ${esc(i.tfb)}') && html.includes('Feedback: ${esc(i.feedback)}'));
 });
+
+test('cards of other POCs\' calls: the Tool Drive developer gets the status dropdown and the technical feedback buttons (2026-12-22)', () => {
+  assert.ok(html.includes("${canWork(i)&&i.status!='Rescheduled'&&i.status!='Date Pending'?ss(i,'status',['Scheduled','Completed','Cancelled']):pill(i.status)}"));
+  assert.ok(html.includes('${unaB(i)}${techCtl(i)}${tfbBtns(i)}</div>'));
+  assert.ok(html.includes('tfbBtns=i=>i.status!='));
+});
