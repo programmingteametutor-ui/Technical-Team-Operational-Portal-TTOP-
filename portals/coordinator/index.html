@@ -1813,24 +1813,24 @@ var CORE = (function () {
     var cnt = {}, day = "";
     go.forEach(function (r) { cnt[r.date] = (cnt[r.date] || 0) + 1; if (!day || cnt[r.date] > cnt[day]) day = r.date; });
     if (!confirm("Save " + go.length + " call(s)?" + (rest.length ? " " + rest.length + " row(s) not ticked or not complete are not saved." : "") +
-      " They are added to the calls already saved for " + C.fmtDate(day) + ". A call that is already in the portal is skipped and listed.")) return;
+      " They are added to the calls already saved for " + C.fmtDate(day) + ". A call that is already in the portal is skipped and listed. Other calls of that day that the Coordinator did not add (Google Doc sync, Coverage Desk, TTOP) are moved to Date Pending.")) return;
     var rows = go.map(function (r) {
       return Object.assign({ key: r.k, client: r.client, role: r.role, round: r.round, call_type: r.callType, duration: r.dur || 60, date: r.date, time: r.time, team: r.team,
         td_member_id: r.tdId || null, td_name: r.tdId ? null : r.tdName || null, flags: r.flags, notes: r.notes },
         r.cand ? { candidate_id: r.cand } : { new_candidate: { name: r.name, location: r.country } });
     });
     busy(btn, (rows.length ? rpc("co_save_interviews", { p_rows: rows }) : Promise.resolve([])).then(function (res) {
-      // a later list of the same day ADDS to the earlier one (2026-12-22): no call of the day is moved.
-      // The day is recorded as the Coordinator's, so the Google Doc sync leaves it alone.
+      // a later list of the same day ADDS to the earlier one (2026-12-22). The day keeps only the calls the
+      // Coordinator added: its other Scheduled calls (Google Doc sync, Coverage Desk, TTOP) go to Date Pending.
       var keep = res.filter(function (x) { return x.ok && x.id; }).map(function (x) { return x.id; });
       // the day's Tool Drive list, in the pasted order, each line with its call
       var imp = IMP, byK = {};
       imp.rows.forEach(function (r) { byK[r.k] = r; });
       res.forEach(function (x) { var r = byK[x.key]; if (x.ok && x.id && r && r.tLn != null) imp.tdIds[r.tLn] = x.id; });
       var tdl = (imp.td || []).length ? rpc("co_save_td_list", { p_day: day, p_lines: imp.td.map(function (t) { return { team: t.team, text: t.text, id: imp.tdIds[t.ln] || null }; }) }).catch(function (e) { toast("Tool Drive list not kept: " + e.message); }) : Promise.resolve();
-      return tdl.then(function () { return rpc("co_keep_list_day", { p_date: day, p_keep: keep, p_apply: false }); }).then(function (o) { return [res, o, keep]; }, function () { return [res, {}, keep]; });
+      return tdl.then(function () { return rpc("co_keep_list_day", { p_date: day, p_keep: keep, p_apply: true }); }).then(function (o) { return [res, o, keep]; }, function (e) { return [res, { error: e.message }, keep]; });
     })).then(function (a) {
-      var res = a[0], bad = res.filter(function (x) { return !x.ok; }), gaps = res.filter(function (x) { return x.ok && x.missing && x.missing.length; });
+      var res = a[0], off = a[1] || {}, bad = res.filter(function (x) { return !x.ok; }), gaps = res.filter(function (x) { return x.ok && x.missing && x.missing.length; });
       // calls that were already in the portal: skipped, and named so the Coordinator can see which
       var byKey = {}; R.forEach(function (r) { byKey[r.k] = r; });
       var already = res.filter(function (x) { return x.action === "exists" || x.action === "filled"; }).map(function (x) {
@@ -1843,7 +1843,10 @@ var CORE = (function () {
         (bad.length ? '<div class="badbox">' + bad.map(function (x) { var r = R[x.key]; return esc(r ? r.name : "") + ': ' + esc(x.error); }).join("<br>") + '</div>' : '') +
         (gaps.length ? '<div class="warnbox">' + gaps.length + ' call(s) have earlier rounds not on record. Add them under “Missing earlier rounds” (Backfilled).</div>' : '') +
         (already.length ? '<div class="note" id="o_already"><b>' + already.length + ' call(s) already added, skipped:</b><br>' + already.join("<br>") + '</div>' : '') +
-        '<p class="muted" style="font-size:13px">The calls saved earlier for ' + esc(C.fmtDate(day)) + ' are kept.</p>' +
+        (off.error ? '<div class="badbox">Other calls of ' + esc(C.fmtDate(day)) + ' were not checked: ' + esc(off.error) + '</div>' :
+          off.moved ? '<div class="warnbox" id="o_moved"><b>' + off.moved + ' call(s) of ' + esc(C.fmtDate(day)) + ' not added by the Coordinator were moved to Date Pending</b> (Google Doc sync, Coverage Desk, TTOP):<br>' +
+            (off.calls || []).map(function (c) { return esc(C.time12(c.time) + " " + c.name + " · " + c.client + " · " + c.round + (c.td ? " (" + c.td + ")" : "")); }).join("<br>") + '</div>' : '') +
+        '<p class="muted" style="font-size:13px">All the calls the Coordinator saved for ' + esc(C.fmtDate(day)) + ' are kept.</p>' +
         '<div class="row"><button class="p" data-close>OK</button></div>');
       if (!bad.length && !rest.length) { IMP = null; try { localStorage.removeItem("co_import_draft"); } catch (e) {} }
       else if (IMP) { var done = {}; res.forEach(function (x) { if (x.ok) done[x.key] = 1; }); IMP.rows = IMP.rows.filter(function (r) { return !done[r.k]; }); }

@@ -258,16 +258,19 @@ test('no Copy calls button on the day list (removed)', () => {
   assert.doesNotMatch(html, /id="d_copy"|Copy calls/);
 });
 
-test('a second list of the same day adds to the first: no call is moved, calls already added are listed (2026-12-22)', () => {
-  assert.match(html, /rpc\("co_keep_list_day", \{ p_date: day, p_keep: keep, p_apply: false \}\)/);
+test('a second list of the same day adds to the first; the day keeps only the calls the Coordinator added (2026-12-22)', () => {
+  assert.match(html, /rpc\("co_keep_list_day", \{ p_date: day, p_keep: keep, p_apply: true \}\)/);
+  assert.ok(html.includes("not added by the Coordinator were moved to Date Pending"));
   assert.ok(!html.includes('id="o_move"'));                                          // no "Move these to Date Pending"
   assert.ok(html.includes("call(s) already added, skipped:"));
   assert.ok(html.includes('They are added to the calls already saved for '));
   const sql = require('fs').readFileSync(require('path').join(__dirname, '../../../supabase/migrations/20261222000001_coordinator_lists_add.sql'), 'utf8');
-  const keepDay = sql.slice(sql.indexOf('function public.co_keep_list_day'), sql.indexOf('function public.co_save_td_list'));
-  assert.ok(keepDay.includes('perform public.co_require();') && keepDay.includes('insert into co_list_days'));
-  assert.ok(!/update interviews/.test(keepDay));                                    // never moves a call
   assert.ok(sql.includes('from jsonb_array_elements(old || add_)'));                 // the Tool Drive list keeps the earlier lines
+  const own = require('fs').readFileSync(require('path').join(__dirname, '../../../supabase/migrations/20261222000002_coordinator_keeps_own.sql'), 'utf8');
+  assert.ok(own.includes('add column if not exists co_added boolean not null default false'));
+  assert.ok(own.includes("and not x.co_added and not coalesce(x.backfilled, false) and not coalesce(x.onsite, false)"));   // only calls not added by the Coordinator move
+  assert.ok(own.includes('perform public.co_require();'));
+  assert.ok(own.includes("exception when unique_violation then"));
 });
 
 test('every script of the page parses', () => {
