@@ -1108,6 +1108,24 @@ var CORE = (function () {
     first_client_sector: "First client sector", second_client_name: "Second client", second_client_sector: "Second client sector", visa_type: "Visa",
     visa_start_date: "Visa start", visa_end_date: "Visa end" };
   var xVal = function (k, v) { return k === "technical_poc_id" || k === "recruiter_poc_id" ? memberName(v) || "#" + v : k === "active" ? (v === "true" ? "Active" : "Inactive") : v; };
+  // a big sheet is sent in batches (each one well inside the database's time limit), results joined in order
+  var XBATCH = 100;
+  function importRows(rows, dry, progress) {
+    var all = { added: 0, updated: 0, same: 0, bad: 0, rows: [] }, at = 0;
+    var next = function () {
+      if (at >= rows.length) return Promise.resolve(all);
+      var part = rows.slice(at, at + XBATCH);
+      if (progress) progress(at, rows.length);
+      return rpc("co_import_candidates", { p_rows: part, p_dry: dry }).then(function (j) {
+        ["added", "updated", "same", "bad"].forEach(function (k) { all[k] += j[k] || 0; });
+        all.rows = all.rows.concat(j.rows || []); at += part.length; return next();
+      }, function (e) {
+        var m = new Error((at ? "Rows " + (at + 1) + "–" + Math.min(at + XBATCH, rows.length) + ": " : "") + e.message +
+          (at && !dry ? " (the " + at + " rows before were saved)" : "")); m.done = all; throw m;
+      });
+    };
+    return next();
+  }
   function importCandidates() {
     var d = modal('<h3>Import candidates from Excel</h3>' +
       '<p class="muted" style="margin-top:0">The first sheet is read (.xlsx, .xls or .csv). Columns: <b>Candidate Name</b>, Email ID, Phone Number, Location, Experience, Assigned Domains, ' +
@@ -1173,7 +1191,9 @@ var CORE = (function () {
         });
         var send = X.list.filter(function (r) { return r.send; });
         if (!send.length) { draw(); return; }
-        return rpc("co_import_candidates", { p_rows: send.map(function (r) { return r.send; }), p_dry: true }).then(function (j) {
+        return importRows(send.map(function (r) { return r.send; }), true, function (a, n) {
+          $("#x_w", d).innerHTML = '<div class="empty">Checking the sheet: rows ' + (a + 1) + '–' + Math.min(a + XBATCH, n) + ' of ' + nf(n) + '…</div>';
+        }).then(function (j) {
           send.forEach(function (r, i) { r.res = j.rows[i]; r.on = (r.res.act === "update") || (r.res.act === "add" && !(r.res.probable || []).length); });
           draw();
         });
@@ -1182,7 +1202,8 @@ var CORE = (function () {
     $("#x_go", d).onclick = function () {
       var pick = X.list.filter(function (r) { return r.on; });
       if (!pick.length) return;
-      busy(this, rpc("co_import_candidates", { p_rows: pick.map(function (r) { return r.send; }), p_dry: false })).then(function (j) {
+      var goB = this;
+      busy(goB, importRows(pick.map(function (r) { return r.send; }), false, function (a, n) { goB.textContent = "Saving " + (a + 1) + "–" + Math.min(a + XBATCH, n) + " of " + nf(n) + "…"; })).then(function (j) {
         var bad = j.rows.filter(function (x) { return x.act === "bad"; });
         toast(j.added + " added, " + j.updated + " updated" + (bad.length ? ", " + bad.length + " not imported" : ""));
         if (bad.length) $("#x_w", d).innerHTML = '<div class="badbox"><b>Not imported:</b><br>' + bad.map(function (x) { return esc(x.name || "row") + ': ' + esc(x.error); }).join("<br>") + '</div>';

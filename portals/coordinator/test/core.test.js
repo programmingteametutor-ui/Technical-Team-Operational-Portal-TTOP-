@@ -364,7 +364,7 @@ test('Excel import and Assessments: preview first, never a duplicate, Coordinato
   assert.match(fn('co_delete_assessment'), /is linked to this assessment/);
   assert.match(html, /<button id="c_imp">⬆ Import Excel<\/button>/);
   assert.match(html, /\["assessments", "📝", "Assessments"\]/);
-  assert.match(html, /rpc\("co_import_candidates", \{ p_rows: send\.map\(function \(r\) \{ return r\.send; \}\), p_dry: true \}\)/);
+  assert.match(html, /return importRows\(send\.map\(function \(r\) \{ return r\.send; \}\), true,/);                    // the preview first (in batches, 2026-12-22)
   assert.match(html, /r\.on = \(r\.res\.act === "update"\) \|\| \(r\.res\.act === "add" && !\(r\.res\.probable \|\| \[\]\)\.length\)/);  // a maybe-duplicate is not added unless ticked
 });
 test('TTOP and Call Pilots: no adding or editing of candidates and assessments; interviews keep their candidate and round', () => {
@@ -425,4 +425,12 @@ test('Import candidates: Technical / Recruiter POC from dropdowns for every row,
   assert.ok(html.includes('delete r.send.technical_poc_id; delete r.send.recruiter_poc_id;'));   // the sheet columns are not used
   assert.ok(html.includes('if (tp) r.send.technical_poc_id = tp;') && html.includes('if (rp) r.send.recruiter_poc_id = rp;'));
   assert.ok(html.includes('$("#x_tp", d).onchange = $("#x_rp", d).onchange = function () { readFile(); };'));   // the preview follows the dropdowns
+});
+
+test('Import candidates: a big sheet goes in batches of 100 rows, so it never hits the statement timeout (2026-12-22)', () => {
+  assert.ok(html.includes('var XBATCH = 100;'));
+  assert.ok(html.includes('rpc("co_import_candidates", { p_rows: part, p_dry: dry })'));
+  assert.equal((html.match(/rpc\("co_import_candidates"/g) || []).length, 1);          // preview and Apply both use importRows
+  assert.ok(html.includes('return importRows(send.map(function (r) { return r.send; }), true,'));
+  assert.ok(html.includes('busy(goB, importRows(pick.map(function (r) { return r.send; }), false,'));
 });
