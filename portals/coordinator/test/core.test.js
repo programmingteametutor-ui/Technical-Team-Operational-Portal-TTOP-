@@ -258,13 +258,16 @@ test('no Copy calls button on the day list (removed)', () => {
   assert.doesNotMatch(html, /id="d_copy"|Copy calls/);
 });
 
-test('saving a list makes it the day: the other calls of that date go to Date Pending', () => {
-  assert.match(html, /rpc\("co_keep_list_day", \{ p_date: day, p_keep: keep, p_apply: whole \}\)/);
-  assert.match(html, /id="o_move"/);
-  const sql = require('fs').readFileSync(require('path').join(__dirname, '../../../supabase/migrations/20261209000012_coordinator_list_day.sql'), 'utf8');
-  assert.match(sql, /perform public\.co_require\(\)/);
-  assert.match(sql, /interview_status = 'Date Pending', interview_date = null, interview_time = null/);
-  assert.match(sql, /x\.interview_status = 'Scheduled'/);
+test('a second list of the same day adds to the first: no call is moved, calls already added are listed (2026-12-22)', () => {
+  assert.match(html, /rpc\("co_keep_list_day", \{ p_date: day, p_keep: keep, p_apply: false \}\)/);
+  assert.ok(!html.includes('id="o_move"'));                                          // no "Move these to Date Pending"
+  assert.ok(html.includes("call(s) already added, skipped:"));
+  assert.ok(html.includes('They are added to the calls already saved for '));
+  const sql = require('fs').readFileSync(require('path').join(__dirname, '../../../supabase/migrations/20261222000001_coordinator_lists_add.sql'), 'utf8');
+  const keepDay = sql.slice(sql.indexOf('function public.co_keep_list_day'), sql.indexOf('function public.co_save_td_list'));
+  assert.ok(keepDay.includes('perform public.co_require();') && keepDay.includes('insert into co_list_days'));
+  assert.ok(!/update interviews/.test(keepDay));                                    // never moves a call
+  assert.ok(sql.includes('from jsonb_array_elements(old || add_)'));                 // the Tool Drive list keeps the earlier lines
 });
 
 test('every script of the page parses', () => {

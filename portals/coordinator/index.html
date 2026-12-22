@@ -218,7 +218,7 @@ var CORE = (function () {
 
   /* Interview details:
      Candidate (Country) – Type – Client - Role – Time IST – Duration (Round) (flag)
-     Yasaswi Inaganti (Ireland) – Interview – Auralia - (Salesforce Marketing Analyst) – 2:30 PM IST – Duration: 30 Mins (1st Round) */
+     Jane Doe (Ireland) – Interview – Auralia - (Salesforce Marketing Analyst) – 2:30 PM IST – Duration: 30 Mins (1st Round) */
   function parseDetails(text, opt) {
     opt = opt || {};
     var today = opt.today || listToday(), date = opt.date || today, rows = [], skipped = [];
@@ -1715,7 +1715,7 @@ var CORE = (function () {
     var b = $("#i_body");
     var saved = {}; try { saved = JSON.parse(localStorage.getItem("co_import_draft") || "{}"); } catch (e) {}
     b.innerHTML = '<div class="card"><div class="cb"><div class="ctl" style="margin-bottom:10px"><label class="muted">List date</label><input type="date" id="p_date" value="' + esc(saved.date || ME.today) + '"><span class="muted" style="font-size:12px">A date heading in the text (for example “tomorrow (8th Dec)”) wins; check it in the preview.</span></div>' +
-      '<div class="cmp"><div><label><b>Interview details</b></label><textarea id="p_det" rows="10" placeholder="Yasaswi Inaganti (Ireland) – Interview – Auralia - (Salesforce Marketing Analyst) – 2:30 PM IST – Duration: 30 Mins (1st Round)">' + esc(saved.det || "") + '</textarea></div>' +
+      '<div class="cmp"><div><label><b>Interview details</b></label><textarea id="p_det" rows="10" placeholder="Jane Doe (Ireland) – Interview – Auralia - (Salesforce Marketing Analyst) – 2:30 PM IST – Duration: 30 Mins (1st Round)">' + esc(saved.det || "") + '</textarea></div>' +
       '<div><label><b>Tool Drive list</b></label><textarea id="p_td" rows="10" placeholder="HYD Team&#10;Candidate (UK) - 7:45 (Avinash)&#10;Candidate (UK) - 12:30 (*Candidate 1st Interview*)">' + esc(saved.td || "") + '</textarea></div></div>' +
       '<div class="row" style="justify-content:flex-start;margin-top:10px"><button class="p" id="p_parse">Preview</button><button id="p_clear">Clear</button><button id="p_sheet" title="Write this day to the Google Sheet (InterviewBot 2026): the details lines as pasted, and the Pradeep Anna Tool Drive list">📤 Send to Google Sheet</button></div><div class="muted" style="font-size:12px;margin-top:6px">1. Paste the day’s interview details and Tool Drive list · 2. Preview and fill in what is missing · 3. Save. Nothing is saved before step 3.</div></div></div><div id="p_prev"></div>';
     var keep = function () { try { localStorage.setItem("co_import_draft", JSON.stringify({ date: $("#p_date").value, det: $("#p_det").value, td: $("#p_td").value })); } catch (e) {} };
@@ -1812,41 +1812,39 @@ var CORE = (function () {
     // the list's day: the date most of its calls carry (calls after midnight stay on the list's date)
     var cnt = {}, day = "";
     go.forEach(function (r) { cnt[r.date] = (cnt[r.date] || 0) + 1; if (!day || cnt[r.date] > cnt[day]) day = r.date; });
-    if (!confirm("Save " + go.length + " call(s)?" + (rest.length ? " " + rest.length + " row(s) not ticked or not complete are not saved." :
-      " This list becomes the day: other Scheduled calls of " + C.fmtDate(day) + " that are not on it (Coverage Desk / TTOP copies) are moved to Date Pending."))) return;
+    if (!confirm("Save " + go.length + " call(s)?" + (rest.length ? " " + rest.length + " row(s) not ticked or not complete are not saved." : "") +
+      " They are added to the calls already saved for " + C.fmtDate(day) + ". A call that is already in the portal is skipped and listed.")) return;
     var rows = go.map(function (r) {
       return Object.assign({ key: r.k, client: r.client, role: r.role, round: r.round, call_type: r.callType, duration: r.dur || 60, date: r.date, time: r.time, team: r.team,
         td_member_id: r.tdId || null, td_name: r.tdId ? null : r.tdName || null, flags: r.flags, notes: r.notes },
         r.cand ? { candidate_id: r.cand } : { new_candidate: { name: r.name, location: r.country } });
     });
     busy(btn, (rows.length ? rpc("co_save_interviews", { p_rows: rows }) : Promise.resolve([])).then(function (res) {
-      // the list is the day: the other Scheduled calls of that date (Coverage Desk, TTOP) go to Date Pending.
-      // Only when the whole list was saved; otherwise they are shown, to move by hand.
+      // a later list of the same day ADDS to the earlier one (2026-12-22): no call of the day is moved.
+      // The day is recorded as the Coordinator's, so the Google Doc sync leaves it alone.
       var keep = res.filter(function (x) { return x.ok && x.id; }).map(function (x) { return x.id; });
-      var whole = !rest.length && !res.some(function (x) { return !x.ok; });
       // the day's Tool Drive list, in the pasted order, each line with its call
       var imp = IMP, byK = {};
       imp.rows.forEach(function (r) { byK[r.k] = r; });
       res.forEach(function (x) { var r = byK[x.key]; if (x.ok && x.id && r && r.tLn != null) imp.tdIds[r.tLn] = x.id; });
       var tdl = (imp.td || []).length ? rpc("co_save_td_list", { p_day: day, p_lines: imp.td.map(function (t) { return { team: t.team, text: t.text, id: imp.tdIds[t.ln] || null }; }) }).catch(function (e) { toast("Tool Drive list not kept: " + e.message); }) : Promise.resolve();
-      return tdl.then(function () { return rpc("co_keep_list_day", { p_date: day, p_keep: keep, p_apply: whole }); }).then(function (o) { return [res, o, keep]; }, function (e) { return [res, { error: e.message }, keep]; });
+      return tdl.then(function () { return rpc("co_keep_list_day", { p_date: day, p_keep: keep, p_apply: false }); }).then(function (o) { return [res, o, keep]; }, function () { return [res, {}, keep]; });
     })).then(function (a) {
-      var res = a[0], off = a[1] || {}, bad = res.filter(function (x) { return !x.ok; }), gaps = res.filter(function (x) { return x.ok && x.missing && x.missing.length; });
-      var offList = (off.calls || []).map(function (c) { return esc(C.time12(c.time) + " " + c.name + " · " + c.client + " · " + c.round + (c.td ? " (" + c.td + ")" : "")); }).join("<br>");
+      var res = a[0], bad = res.filter(function (x) { return !x.ok; }), gaps = res.filter(function (x) { return x.ok && x.missing && x.missing.length; });
+      // calls that were already in the portal: skipped, and named so the Coordinator can see which
+      var byKey = {}; R.forEach(function (r) { byKey[r.k] = r; });
+      var already = res.filter(function (x) { return x.action === "exists" || x.action === "filled"; }).map(function (x) {
+        var r = byKey[x.key] || {};
+        return esc(C.time12(r.time) + " " + (r.name || "") + " · " + (r.client || "") + " · " + (r.round || "")) + (x.action === "filled" ? ' <span class="muted">(team / Tool Drive filled in)</span>' : '');
+      });
       var added = res.filter(function (x) { return x.ok && x.action !== "exists" && x.action !== "filled"; }).length, ex = res.filter(function (x) { return x.action === "exists"; }).length,
         filled = res.filter(function (x) { return x.action === "filled"; }).length;
-      var d = modal('<h3>Import done</h3><p>' + added + ' call(s) saved' + (filled ? ', ' + filled + ' already recorded and filled in (team, Tool Drive…)' : '') + (ex ? ', ' + ex + ' already recorded' : '') + (rest.length ? ', ' + rest.length + ' row(s) not saved' : '') + '.</p>' +
+      var d = modal('<h3>Import done</h3><p>' + added + ' call(s) saved' + (filled ? ', ' + filled + ' already recorded and filled in (team, Tool Drive…)' : '') + (ex ? ', ' + ex + ' already added (skipped)' : '') + (rest.length ? ', ' + rest.length + ' row(s) not saved' : '') + '.</p>' +
         (bad.length ? '<div class="badbox">' + bad.map(function (x) { var r = R[x.key]; return esc(r ? r.name : "") + ': ' + esc(x.error); }).join("<br>") + '</div>' : '') +
         (gaps.length ? '<div class="warnbox">' + gaps.length + ' call(s) have earlier rounds not on record. Add them under “Missing earlier rounds” (Backfilled).</div>' : '') +
-        (off.error ? '<div class="badbox">Other calls of ' + esc(C.fmtDate(day)) + ' were not checked: ' + esc(off.error) + '</div>' :
-          off.moved ? '<div class="warnbox"><b>' + off.moved + ' other call(s) of ' + esc(C.fmtDate(day)) + ' were not on this list and were moved to Date Pending</b> (Coverage Desk / TTOP copies):<br>' + offList + '</div>' :
-          (off.calls || []).length ? '<div class="warnbox"><b>' + off.calls.length + ' other call(s) of ' + esc(C.fmtDate(day)) + ' are not on the saved calls.</b> Some rows of the list were not saved, so they were not moved yet:<br>' + offList +
-            '<div class="row"><button id="o_move">Move these to Date Pending</button></div></div>' : '') +
+        (already.length ? '<div class="note" id="o_already"><b>' + already.length + ' call(s) already added, skipped:</b><br>' + already.join("<br>") + '</div>' : '') +
+        '<p class="muted" style="font-size:13px">The calls saved earlier for ' + esc(C.fmtDate(day)) + ' are kept.</p>' +
         '<div class="row"><button class="p" data-close>OK</button></div>');
-      var mv = $("#o_move", d);
-      if (mv) mv.onclick = function () {
-        busy(mv, rpc("co_keep_list_day", { p_date: day, p_keep: a[2], p_apply: true })).then(function (o) { toast(o.moved + " call(s) moved to Date Pending"); mv.closest(".warnbox").remove(); pgInterviews(); }).catch(function (e) { toast(e.message); });
-      };
       if (!bad.length && !rest.length) { IMP = null; try { localStorage.removeItem("co_import_draft"); } catch (e) {} }
       else if (IMP) { var done = {}; res.forEach(function (x) { if (x.ok) done[x.key] = 1; }); IMP.rows = IMP.rows.filter(function (r) { return !done[r.k]; }); }
       loadCands(true); loadAlerts(false); pgInterviews();
